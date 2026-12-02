@@ -24,6 +24,34 @@ REFERENCE = json.loads((Path(__file__).parent / "fixtures/sixline_reference.json
 BY_NAME = {case["name"]: case for case in REFERENCE["hexagrams"]}
 BY_BITS = {case["bits"]: case for case in REFERENCE["hexagrams"]}
 DEFAULT_TIME = datetime(2024, 1, 1, 12)
+PURE_NAJIA = REFERENCE["pure_najia"]
+TRIGRAM_NAJIA = {BY_NAME[name]["bits"][:3]: row for name, row in PURE_NAJIA.items()}
+PALACE_ELEMENTS = dict(zip("乾兑离震巽坎艮坤", "金金火木木水土土", strict=True))
+RELATIVE_BY_OFFSET = ("兄弟", "子孙", "妻财", "官鬼", "父母")
+COMBINING_BRANCHES = {"子丑", "寅亥", "卯戌", "辰酉", "巳申", "午未"}
+CLASHING_BRANCHES = {"子午", "丑未", "寅申", "卯酉", "辰戌", "巳亥"}
+
+
+def expected_najia(bits, palace):
+    """Join the two fixed pure-hexagram tables, then apply the six-relative verse."""
+    inner, outer = TRIGRAM_NAJIA[bits[:3]], TRIGRAM_NAJIA[bits[3:]]
+    stages = "木火土金水"
+    fields = {field: inner[field][:3] + outer[field][3:] for field in ("gan", "zhi", "wuxing")}
+    return [
+        {
+            "gan": gan, "zhi": zhi, "wuxing": element,
+            "relative": RELATIVE_BY_OFFSET[(stages.index(element) - stages.index(PALACE_ELEMENTS[palace])) % 5],
+        }
+        for gan, zhi, element in zip(fields["gan"], fields["zhi"], fields["wuxing"], strict=True)
+    ]
+
+
+def expected_pair_labels(lines):
+    pairs = {
+        "".join(sorted((low["zhi"], high["zhi"]), key="子丑寅卯辰巳午未申酉戌亥".index))
+        for low, high in zip(lines[:3], lines[3:], strict=True)
+    }
+    return {name for name, rule in (("六合卦", COMBINING_BRANCHES), ("六冲卦", CLASHING_BRANCHES)) if pairs <= rule}
 
 
 def chart(now=DEFAULT_TIME, **kwargs):
@@ -111,19 +139,46 @@ class TestSixlineContract(unittest.TestCase):
         self.assertEqual(legacy["yao_2"]["origin"]["zhi"], "辰")
         self.assertEqual(legacy["yao_2"]["variant"]["zhi"], "卯")
 
-    def test_all_4096_casts_have_correct_named_origin_variant_and_motion(self):
+    def test_all_4096_casts_against_classical_najia_and_palaces(self):
         truth = {6: ("0", "1", True), 7: ("1", "1", False), 8: ("0", "0", False), 9: ("1", "0", True)}
+        nalines = {
+            (bits, palace): expected_najia(bits, palace)
+            for bits in BY_BITS
+            for palace in PURE_NAJIA
+        }
         for values in product((6, 7, 8, 9), repeat=6):
             with self.subTest(values=values):
                 result = chart(line_values=values)
-                self.assertEqual(result["benguaming"], BY_BITS["".join(truth[v][0] for v in values)]["name"])
-                self.assertEqual(result["bianguaming"], BY_BITS["".join(truth[v][1] for v in values)]["name"])
+                base = BY_BITS["".join(truth[v][0] for v in values)]
+                changed = BY_BITS["".join(truth[v][1] for v in values)]
+                palace = base["palace"]
+                self.assertEqual(result["benguaming"], base["name"])
+                self.assertEqual(result["bianguaming"], changed["name"])
+                self.assertEqual(result["guagong"], palace)
+                expected_origin = nalines[base["bits"], palace]
+                expected_variant = nalines[changed["bits"], palace]
+                pair_labels = {"六合卦", "六冲卦"}
+                self.assertEqual(set(result["bengua_type"]) & pair_labels, expected_pair_labels(expected_origin))
+                self.assertEqual(set(result["biangua_type"]) & pair_labels, expected_pair_labels(expected_variant))
+                missing = set(RELATIVE_BY_OFFSET) - {line["relative"] for line in expected_origin}
+                pure = nalines[BY_NAME[palace]["bits"], palace]
                 for i, value in enumerate(values, 1):
                     yao = result[f"yao_{i}"]
                     origin, variant, moving = truth[value]
                     self.assertEqual(yao["origin"]["line"], "⚊" if origin == "1" else "⚋")
                     self.assertEqual(yao["variant"]["line"], "⚊" if variant == "1" else "⚋")
                     self.assertIs(yao["origin"]["is_changed"], moving)
+                    self.assertIs(yao["origin"]["is_subject"], i == base["shi"])
+                    self.assertIs(yao["origin"]["is_object"], i == base["ying"])
+                    for side, expected in (("origin", expected_origin), ("variant", expected_variant)):
+                        for field, value in expected[i - 1].items():
+                            self.assertEqual(yao[side][field], value, (i, side, field))
+                    hidden = pure[i - 1]
+                    self.assertEqual(
+                        yao["origin"].get("fushen"),
+                        hidden if hidden["relative"] in missing else None,
+                        (i, "fushen"),
+                    )
 
     def test_random_three_coin_weights_and_replay(self):
         observed = Counter()

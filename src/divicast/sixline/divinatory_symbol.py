@@ -516,9 +516,9 @@ class DivinatorySymbol:
             Dizhi.Yin: Dizhi.Xu,
             Dizhi.Wu: Dizhi.Xu,
             Dizhi.Xu: Dizhi.Xu,
-            Dizhi.Si: Dizhi.You,
-            Dizhi.You: Dizhi.You,
-            Dizhi.Chou: Dizhi.You,
+            Dizhi.Si: Dizhi.Chou,
+            Dizhi.You: Dizhi.Chou,
+            Dizhi.Chou: Dizhi.Chou,
         }
         self.daemons[Daemon.Huagai] = [huagai_dict[self.bazi.day.zhi]]
 
