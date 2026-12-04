@@ -19,7 +19,7 @@ from divicast.time_utils import (
     normalize_calc_rules,
 )
 
-from .casting import CastingInput, CoinSide, check_legacy_code, normalize_casting
+from .casting import CastingInput, CoinSide, check_legacy_code, meihua_time_line_values, normalize_casting
 
 
 def create_relative(obj: Wuxing, sub: Wuxing) -> Relative:
@@ -241,6 +241,20 @@ class DivinatorySymbol:
         d._assemble_daemon()  # 8. 装神煞, 和时间有关
 
         return d
+
+    @classmethod
+    def from_meihua_time(
+        cls, now: datetime.datetime, *, calc_rules: Mapping[str, str] | None = None,
+    ) -> Self:
+        """Cast by lunar year/month/day and double-hour, then apply 六爻 chart rules.
+
+        The input is caller-normalized UTC+08:00 civil time. The lunar date used
+        for casting is independent of `calc_rules`, which governs the chart pillars.
+        """
+        values = meihua_time_line_values(now)
+        chart = cls.create(now=now, line_values=values, calc_rules=calc_rules)
+        chart.casting = CastingInput(input_format="meihua_time", values=values)
+        return chart
 
     @property
     def line_values(self) -> tuple[int, ...]:
@@ -516,9 +530,9 @@ class DivinatorySymbol:
             Dizhi.Yin: Dizhi.Xu,
             Dizhi.Wu: Dizhi.Xu,
             Dizhi.Xu: Dizhi.Xu,
-            Dizhi.Si: Dizhi.You,
-            Dizhi.You: Dizhi.You,
-            Dizhi.Chou: Dizhi.You,
+            Dizhi.Si: Dizhi.Chou,
+            Dizhi.You: Dizhi.Chou,
+            Dizhi.Chou: Dizhi.Chou,
         }
         self.daemons[Daemon.Huagai] = [huagai_dict[self.bazi.day.zhi]]
 

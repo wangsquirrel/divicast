@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import random
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from tyme4py.solar import SolarDay
+
+from divicast.time_utils import check_naive_datetime
 
 
 CoinSide = Literal["text", "back"]
@@ -17,11 +21,11 @@ class CastingInput(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    input_format: Literal["legacy_yaogua", "line_values", "coin_counts", "random_three_coins"] = Field(
-        description="输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数或模拟三硬币"
+    input_format: Literal["legacy_yaogua", "line_values", "coin_counts", "random_three_coins", "meihua_time"] = Field(
+        description="输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数、模拟三硬币或梅花年月日时"
     )
     values: tuple[int, ...] | None = Field(
-        default=None, min_length=6, max_length=6, description="手动输入的原始六值，初爻到上爻；随机起卦不伪造此记录"
+        default=None, min_length=6, max_length=6, description="手动输入的原始六值或梅花时间法导出的六爻值，初爻到上爻；随机起卦不伪造此记录"
     )
     coin_side: CoinSide | None = Field(default=None, description="仅用于coin_counts：text=传统字面、back=传统背面")
 
@@ -72,3 +76,29 @@ def normalize_casting(
         return values, CastingInput(input_format="legacy_yaogua", values=values)
     codes = tuple(random.randrange(8).bit_count() for _ in range(6))
     return codes, CastingInput(input_format="random_three_coins")
+
+
+# 先天卦数: 乾兑离震巽坎艮坤. In each trigram, read initial to top.
+_TRIGRAMS = ("111", "110", "101", "100", "011", "010", "001", "000")
+
+
+def meihua_time_line_values(now: datetime) -> tuple[int, ...]:
+    """Return a one-moving-line cast from caller-normalized UTC+08:00 civil time.
+
+    Lunar date changes at civil midnight. The 子 double-hour begins at 23:00.
+    A leap month uses its nominal month number, not its ordinal in that year.
+    """
+    now = check_naive_datetime(now)
+    lunar_day = SolarDay.from_ymd(now.year, now.month, now.day).get_lunar_day()
+    month = lunar_day.get_lunar_month()
+    year_branch = month.get_lunar_year().get_sixty_cycle().get_earth_branch().get_index() + 1
+    hour_branch = ((now.hour + 1) // 2) % 12 + 1
+    upper_total = year_branch + month.get_month() + lunar_day.get_day()
+    total = upper_total + hour_branch
+    upper = _TRIGRAMS[(upper_total - 1) % 8]
+    lower = _TRIGRAMS[(total - 1) % 8]
+    moving = (total - 1) % 6
+    return tuple(
+        (9 if bit == "1" else 6) if i == moving else (7 if bit == "1" else 8)
+        for i, bit in enumerate(lower + upper)
+    )
