@@ -103,12 +103,13 @@
       "description": "Immutable input provenance; JSON values preserve initial-to-top ordering.",
       "properties": {
         "input_format": {
-          "description": "输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数或模拟三硬币",
+          "description": "输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数、模拟三硬币或梅花年月日时",
           "enum": [
             "legacy_yaogua",
             "line_values",
             "coin_counts",
-            "random_three_coins"
+            "random_three_coins",
+            "meihua_time"
           ],
           "title": "Input Format",
           "type": "string"
@@ -128,7 +129,7 @@
             }
           ],
           "default": null,
-          "description": "手动输入的原始六值，初爻到上爻；随机起卦不伪造此记录",
+          "description": "手动输入的原始六值或梅花时间法导出的六爻值，初爻到上爻；随机起卦不伪造此记录",
           "title": "Values"
         },
         "coin_side": {

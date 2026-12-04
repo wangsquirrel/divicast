@@ -96,6 +96,13 @@ print(output.model_dump_json(exclude_none=True))
 领域符号、干支、四柱及 Python API 的调整见[领域对象与迁移说明](docs/domain_values.md)。
 当前已确认的规则缺陷和后续改进项见[已知问题](docs/known_issues.md)。
 
+### 用时间起卦（可选）
+
+`DivinatorySymbol.from_meihua_time(now)` 按《梅花易数》年月日时法起一卦，
+再按六爻规则排盘。`now` 是已换算为 UTC+08:00 的无时区时间；取农历年月日，
+午夜换日期，23:00 进入子时，闰月按本月序号。原 `create(now=...)` 仍是随机
+模拟三枚硬币，不会变成按时间起卦。详见[独立回归基准](tests/fixtures/sixline_reference.md#只给时间梅花年月日时法)。
+
 ## 时间约定
 
 - 本库不处理时区、地点、真太阳时换算。

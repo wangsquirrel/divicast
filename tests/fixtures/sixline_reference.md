@@ -91,3 +91,36 @@ CLI 项目另保留参数、退出码、JSON 通道与协议等价的集成测�
 离线重放：`uv run --locked --group test python -m unittest tests.test_sixline_crosscheck`。
 全量是卦象与所列字段的覆盖，不等于所有公历时刻、节气精度、神煞规则或其他流派
 都已穷举。保留前一轮有出处的 17 份原例和历法锚点。
+
+## 只给时间：梅花年月日时法
+
+`DivinatorySymbol.from_meihua_time(now)` 是显式入口；原来只传
+`DivinatorySymbol.create(now=...)` 仍模拟三枚硬币，不是时间映射。
+新入口仅按梅花法取得六个爻值，之后照既有六爻规则装盘。
+
+- **算法原文**：[《梅花易数》卷一](https://zh.wikisource.org/wiki/梅花易數/卷一)
+  的《周易卦数》《卦以八除》《爻以六除》《年月日時起例》。农历年支序 +
+  月 + 日定上卦，再加时支序定下卦和一个动爻；除尽分别取八和六。
+  《观梅占》（革初爻变咸）和《牡丹占》（姤五爻变鼎）都用现代同农历条件重放；
+  这些公历时间不是原事发生日期。
+- **日期来源**：香港天文台
+  [2025 年 CSV](https://data.weather.gov.hk/weatherAPI/hko_data/calendar/nongli_calendar_2025.csv)、
+  [2026 年 CSV](https://data.weather.gov.hk/weatherAPI/hko_data/calendar/nongli_calendar_2026.csv)。
+  用其公农历对照表计算预期值，不用 Divicast 或 Tyme 生成期望。
+  本次核对了这两年 730 天的农历年支、月日、闰月标志。
+  取正月初一换农历年，不能用按立春取值的 Tyme `LunarDay.get_year_sixty_cycle()`；
+  例如 2025 年正月初一是巳年，而 2026 年立春当天起卦仍取巳年。
+- **项目口径**：输入调用方转换好的 UTC+08:00 民用时间（无时区 datetime）。
+  农历日期在 00:00 换，23:00 先进入子时；闰月同本月编号。这是本入口的
+  明示口径，不宣称原书规定了现代时区、闰月和晚子时细节。六爻装盘的日柱换日
+  仍由既有 `calc_rules` 决定，并不反过来改变时间起卦。
+- **覆盖证明**：下卦取总数模 8，动爻取同一总数模 6，两者奇偶必须相同
+  （余零分别记作 8 和 6，奇偶不变），因此每个本卦最多对应 3 个动爻，
+  上限为 64 × 3 = 192。遍历天文台公历日期与 12 时辰后实际找到全部
+  192 对；CSV 每对给一个可重放时间，本卦、变卦各覆盖 64 个。另保留两条
+  古例和 12 条边界样例。不是且不能替代铜钱法的 4,096 对。
+
+`sixline_meihua_time.csv` 已固定进仓库，单测不联网。重新编制时先下载上述
+两份来源 CSV，再运行
+`uv run python tests/fixtures/generate_meihua_time.py hko2025.csv hko2026.csv`；
+生成器校验来源文件 SHA-256，使用固定上下卦名表与外部卦图，不导入生产代码。

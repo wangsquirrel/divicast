@@ -286,7 +286,9 @@ def casting_to_str(ds: DivinatorySymbol) -> str:
     if casting.input_format == "coin_counts":
         side = "字面" if casting.coin_side == "text" else "背面"
         return f"{side}枚数: " + " ".join(map(str, casting.values)) + "; 标准爻值: " + standard
-    label = "模拟三枚硬币" if casting.input_format == "random_three_coins" else "标准爻值"
+    label = {"random_three_coins": "模拟三枚硬币", "meihua_time": "梅花年月日时"}.get(
+        casting.input_format, "标准爻值"
+    )
     return f"{label}: {standard}"
 
 
