@@ -124,3 +124,29 @@ CLI 项目另保留参数、退出码、JSON 通道与协议等价的集成测�
 两份来源 CSV，再运行
 `uv run python tests/fixtures/generate_meihua_time.py hko2025.csv hko2026.csv`；
 生成器校验来源文件 SHA-256，使用固定上下卦名表与外部卦图，不导入生产代码。
+
+## 真实时间 + 铜钱计数联动回归
+
+`sixline_coin_time.json` 保存 8 组北京时间与六次背面枚数（均由初爻到上爻）。
+测试只把时间、钱面枚数和明确的子时口径传给 `DivinatorySymbol.create`，
+不注入四柱、标准爻值或随机结果；以互补的字面枚数再重放一次，共 16 次。
+
+- **钱面**：[《卜筮正宗》卷一](https://www.shidianguji.com/zh/book/HY0057/chapter/1lqy84czpirdb)与
+  [《卜筮全书·以钱代蓍法》](https://www.shidianguji.com/zh/book/HY1394/chapter/1l3wdooougilw)
+  按零、一、二、三背对应交、单、拆、重（6、7、8、9），自下向上装卦。
+  困之恒、大过之鼎是在香港天文台年历中找出同月支、同日干支的现代时间，
+  依据原盘爻象还原等价的铜钱计数，不是声称古籍记录了实际币面或现代时间。
+  芒种例借用《增删卜易》夬之姤的卦形；剩下的未济之中孚是外部基准中的
+  对照盘，不是历史占例。
+- **时间**：[香港天文台 2026 年六月历](https://www.hko.gov.hk/tc/gts/astron2026/files/2026cal06.pdf#page=1)
+  给出 6 月 5 日庚戌、6 日辛亥、8 日癸丑、9 日甲寅。芒种为 6 月 5 日
+  23:48（UTC+08:00），与[日本国立天文台](https://eco.mtk.nao.ac.jp/koyomi/yoko/2026/rekiyou262.html)
+  的 6 月 6 日 00:48（JST）相符。用 23:15 和 23:55 检查换月而不换卦，
+  不假定精确到秒。另在 6 月 8 日 23:00 前后检查默认换日导致的日柱、旬空、
+  六神和华盖变化，并明确测试同一时刻的午夜换日选项。天文台年历是时间锚点，
+  不表示天文台背书子时流派或安卦规则。
+- **盘面**：纳甲、五行、六亲、伏神及世应取已外部核对的
+  `sixline_crosscheck.json`；两种同刻不同币面得不同卦，同币面跨交节或换日
+  保持原卦和动位。测试不比较断词或尚未单独校验的其他神煞。
+
+离线运行：`uv run --locked --group test python -m unittest tests.test_sixline_coin_time`。
