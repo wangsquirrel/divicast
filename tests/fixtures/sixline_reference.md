@@ -195,3 +195,19 @@ choose those values. The literal output also includes the input timestamp,
 which is not a finite chart-state identifier. The new tests do not
 independently certify every decorative field, other years, time-zone
 adapters, or the absolute astronomical accuracy of Tyme's seconds.
+
+**Known seconds-level discrepancy.** The separate
+`sixline_jie_de421_audit.csv` is reproducible with
+`check_sixline_jie_seconds.py`. It brackets the roots of the Sun's
+geocentric apparent ecliptic longitude of date using Skyfield and
+the JPL DE421 kernel. All 12 DE421 roots round to the recorded official
+minutes. Tyme 1.3.4 cuts over 16.1–18.5 seconds earlier within this set.
+The fractional digits record the calculation, not an uncertainty bound.
+
+Example: with the fixed back-face counts (3,1,1,1,1,0) at Beijing
+2026-06-05 23:48:10, the real entry point gives 夬→姤 and 午月, whereas
+DE421 has not yet reached 75° (root about 23:48:22), so the month is
+still 巳 under that astronomical reference. This is a calendar
+disagreement, not a coin-casting failure. The pinned-second suite
+describes the dependency's behavior; the audit does not count it as
+astronomically correct or apply a fixed offset in production.
