@@ -5,9 +5,9 @@ from __future__ import annotations
 import random
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_serializer, field_validator
 from tyme4py.solar import SolarDay
 
 from divicast.time_utils import check_naive_datetime
@@ -19,15 +19,53 @@ CoinSide = Literal["text", "back"]
 class CastingInput(BaseModel):
     """Immutable input provenance; JSON values preserve initial-to-top ordering."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        json_schema_extra={
+            "if": {"properties": {"input_format": {"const": "meihua_time"}}},
+            "then": {
+                "required": ["values"],
+                "properties": {
+                    "values": {
+                        "type": "array",
+                        "minItems": 6,
+                        "maxItems": 6,
+                        "items": {"enum": [6, 7, 8, 9]},
+                        "contains": {"enum": [6, 9]},
+                        "minContains": 1,
+                        "maxContains": 1,
+                    },
+                    "coin_side": {"type": "null"},
+                },
+            },
+        },
+    )
 
     input_format: Literal["legacy_yaogua", "line_values", "coin_counts", "random_three_coins", "meihua_time"] = Field(
         description="输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数、模拟三硬币或梅花年月日时"
     )
     values: tuple[int, ...] | None = Field(
-        default=None, min_length=6, max_length=6, description="手动输入的原始六值或梅花时间法导出的六爻值，初爻到上爻；随机起卦不伪造此记录"
+        default=None, validate_default=True, min_length=6, max_length=6,
+        description="手动输入的原始六值或梅花时间法导出的六爻值，初爻到上爻；随机起卦不伪造此记录",
     )
     coin_side: CoinSide | None = Field(default=None, description="仅用于coin_counts：text=传统字面、back=传统背面")
+
+    @field_validator("values", mode="before")
+    @classmethod
+    def _validate_meihua_values(cls, values: Any, info: ValidationInfo) -> Any:
+        if info.data.get("input_format") != "meihua_time":
+            return values
+        lines = _six_values(values, 6, 9)
+        if sum(value in (6, 9) for value in lines) != 1:
+            raise ValueError("meihua_time requires exactly one moving line (6 or 9)")
+        return lines
+
+    @field_validator("coin_side")
+    @classmethod
+    def _validate_meihua_coin_side(cls, side: CoinSide | None, info: ValidationInfo) -> CoinSide | None:
+        if info.data.get("input_format") == "meihua_time" and side is not None:
+            raise ValueError("meihua_time has no coin_side")
+        return side
 
     @field_serializer("values")
     def serialize_values(self, values: tuple[int, ...] | None) -> list[int] | None:

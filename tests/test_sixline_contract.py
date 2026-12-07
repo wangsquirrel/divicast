@@ -11,7 +11,7 @@ from itertools import product
 from pathlib import Path
 from unittest.mock import patch
 
-from jsonschema import validate
+from jsonschema import Draft202012Validator, validate
 from pydantic import ValidationError
 from tyme4py.lunar import LunarHour
 
@@ -254,6 +254,13 @@ class TestSixlineContract(unittest.TestCase):
                 rich_draw_divination(ds)
             self.assertIn(label + "枚数", stream.getvalue())
 
+        meihua = DivinatorySymbol.from_meihua_time(DEFAULT_TIME)
+        self.assertIn("梅花年月日时", plain_draw_divination(meihua))
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            rich_draw_divination(meihua)
+        self.assertIn("梅花年月日时", stream.getvalue())
+
     def test_lichun_minute_and_second_boundaries(self):
         for minute, second, year, month in [
             (0, 0, "乙巳", "己丑"),
@@ -356,3 +363,39 @@ class TestSixlineContract(unittest.TestCase):
         for invalid in ([1] * 5, [1] * 7, [True] * 6, [1.0] * 6, [4] * 6):
             with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
                 StandardDivinatorySymbolOutput.model_validate(legacy | {"yaogua": invalid})
+
+    def test_meihua_provenance_in_model_and_json_schema(self):
+        schema_path = Path(__file__).parents[1] / "src/divicast/sixline/schema.json"
+        validators = (
+            Draft202012Validator(json.loads(schema_path.read_text(encoding="utf-8"))),
+            Draft202012Validator(StandardDivinatorySymbolOutput.model_json_schema(mode="serialization")),
+        )
+        # The two year-boundary witnesses have a moving 6 and a moving 9, respectively.
+        charts = [to_standard_format(DivinatorySymbol.from_meihua_time(now)) for now in (
+            datetime(2020, 1, 24, 23, 59, 59), datetime(2020, 1, 25),
+        )]
+        for chart in charts:
+            for exclude_none in (False, True):
+                with self.subTest(now=chart.time, exclude_none=exclude_none):
+                    payload = chart.model_dump_json(exclude_none=exclude_none)
+                    self.assertEqual(StandardDivinatorySymbolOutput.model_validate_json(payload), chart)
+                    for validator in validators:
+                        validator.validate(json.loads(payload))
+
+        wire = charts[0].model_dump(mode="json", exclude_none=True)
+        valid_values = wire["casting"]["values"]
+        invalid_records = [
+            {}, {"values": None},
+            {"values": [6] + [7] * 4}, {"values": [6] + [7] * 6},
+            {"values": [6, 0, 7, 7, 7, 7]}, {"values": [6, 7, 8, 8, 8, 10]},
+            {"values": [7] * 6}, {"values": [6, 9, 7, 7, 7, 7]},
+            {"values": [6, "7", 7, 7, 7, 7]}, {"values": [6, True, 7, 7, 7, 7]},
+            {"values": valid_values, "coin_side": "text"}, {"values": valid_values, "coin_side": "back"},
+        ]
+        for fields in invalid_records:
+            with self.subTest(fields=fields):
+                invalid = wire | {"casting": {"input_format": "meihua_time", **fields}}
+                for validator in validators:
+                    self.assertFalse(validator.is_valid(invalid))
+                with self.assertRaises(ValidationError):
+                    StandardDivinatorySymbolOutput.model_validate(invalid)

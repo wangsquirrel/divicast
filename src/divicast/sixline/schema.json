@@ -101,6 +101,13 @@
     },
     "CastingInput": {
       "description": "Immutable input provenance; JSON values preserve initial-to-top ordering.",
+      "if": {
+        "properties": {
+          "input_format": {
+            "const": "meihua_time"
+          }
+        }
+      },
       "properties": {
         "input_format": {
           "description": "输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数、模拟三硬币或梅花年月日时",
@@ -153,6 +160,37 @@
       "required": [
         "input_format"
       ],
+      "then": {
+        "properties": {
+          "values": {
+            "contains": {
+              "enum": [
+                6,
+                9
+              ]
+            },
+            "items": {
+              "enum": [
+                6,
+                7,
+                8,
+                9
+              ]
+            },
+            "maxContains": 1,
+            "maxItems": 6,
+            "minContains": 1,
+            "minItems": 6,
+            "type": "array"
+          },
+          "coin_side": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "values"
+        ]
+      },
       "title": "CastingInput",
       "type": "object"
     },

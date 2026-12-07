@@ -89,6 +89,11 @@ DivinatorySymbol.create(
 - 显式 `bazi` 与 `calc_rules` 互斥。此时元数据标为 `pillar_source=provided`，
   不声称四柱由 `now` 推导，也不编造其日界或节气口径
 
+按农历年月日时起卦使用 `DivinatorySymbol.from_meihua_time(now, *, calc_rules=None)`。
+传入已换算为 UTC+08:00 的无时区 `datetime`。年支在农历正月初一换年，
+农历日期在午夜更替，23:00 进入子时，闰月沿用本月编号。`calc_rules` 决定装盘的四柱日界。
+只传 `now` 给 `DivinatorySymbol.create` 会模拟三枚硬币。
+
 ### 2. 起卦时间四柱
 
 当前已实现：
@@ -208,7 +213,7 @@ StandardDivinatorySymbolOutput
 
 - `yaogua`
 - `line_values`（标准 6–9 爻值）
-- `casting`（输入方式、手动原始六值及适用时的计数面）
+- `casting`（起卦方式、手动输入或按时间推导的六值，以及适用的钱面）
 - `calendar`（实际历法规则或显式四柱来源）
 - `time`
 - `bazi`
@@ -226,9 +231,12 @@ StandardDivinatorySymbolOutput
 - `biangua_type`
 - `yao_1` ~ `yao_6`
 
-`yaogua` 保持旧引擎编码；原始手动输入在 `casting.values`，不能将两者混用。
-`casting.input_format` 为 `legacy_yaogua`、`line_values`、`coin_counts` 或
-`random_three_coins`；随机起卦不伪造手动输入。`line_values` 可用于复现。
+`yaogua` 使用旧引擎编码。`casting.input_format` 有五个取值。
+`legacy_yaogua`、`line_values` 和 `coin_counts` 在 `casting.values` 保存手动输入的六值。
+`random_three_coins` 的 `casting.values` 为空，顶层 `line_values` 可用于复现。
+`meihua_time` 的 `casting.values` 必须包含六个 6–9 的整数，初爻在前，恰有一个动爻（6 或 9）。
+梅花盘的 `casting.coin_side` 为空，使用 `exclude_none=True` 时省略。
+使用旧版四项枚举的客户端需要更新 Schema 才能读取梅花盘。
 
 `calendar` 含 `time_basis`、`solar_terms`、`year_boundary`、`month_boundary`、
 `day_boundary`、`zi_hour`、`pillar_source`。显式四柱的未知口径为 `None`，
@@ -337,6 +345,7 @@ StandardDivinatorySymbolOutput
 - `tests/test_divinatory_symbol.py`
 - `tests/test_sixline_contract.py`：64 卦固定表、八纯卦纳甲、伏神、4096 种动静组合、
   随机权重、边界时刻、输入隔离、按次历法及全局 provider 干扰回归
+- `tests/test_sixline_meihua_time.py` 覆盖 192 个可达卦对、农历跨年、闰月和两种日界下的四柱。
 - `tests/fixtures/sixline_reference.json` 和 `sixline_reference.md`：独立基准及来源说明
 
 此外也有基础实体与时间约束测试，间接支持六爻模块：

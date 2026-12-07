@@ -17,6 +17,9 @@ class TestSixlineMeihuaTime(unittest.TestCase):
     def test_all_reachable_casts_and_witnesses(self):
         with FIXTURE.open(encoding="utf-8", newline="") as source:
             cases = list(csv.DictReader(source))
+        year_branches = {case["time_utc8"]: case["year_branch"] for case in cases}
+        self.assertEqual(year_branches["2020-01-24T23:59:59"], "亥")
+        self.assertEqual(year_branches["2020-01-25T00:00:00"], "子")
         coverage = {}
         with patch("divicast.sixline.casting.random.randrange", side_effect=AssertionError("no random")):
             for case in cases:
@@ -32,6 +35,7 @@ class TestSixlineMeihuaTime(unittest.TestCase):
                     ds = DivinatorySymbol.from_meihua_time(now)
                     chart = to_standard_format(ds).model_dump(mode="json", exclude_none=True)
                     values = list(map(int, case["line_values"]))
+                    self.assertEqual(chart["time"], now.isoformat(sep=" "))
                     self.assertEqual(chart["line_values"], values)
                     self.assertEqual(chart["casting"], {"input_format": "meihua_time", "values": values})
                     origin, variant = chart["benguaming"], chart["bianguaming"]
@@ -49,10 +53,19 @@ class TestSixlineMeihuaTime(unittest.TestCase):
 
     def test_time_cast_is_independent_of_pillar_day_boundary(self):
         now = datetime(2025, 1, 28, 23)
-        default = DivinatorySymbol.from_meihua_time(now)
-        midnight = DivinatorySymbol.from_meihua_time(now, calc_rules={"zi_hour": "lunar_sect2_day_same"})
-        self.assertEqual(default.line_values, midnight.line_values)
-        self.assertNotEqual(default.bazi.day, midnight.bazi.day)
+        cases = [
+            (None, "default_next_day", "23:00", "甲辰 丁丑 戊戌 壬子"),
+            ({"zi_hour": "lunar_sect2_day_same"}, "lunar_sect2_day_same", "00:00", "甲辰 丁丑 丁酉 壬子"),
+        ]
+        for rules, zi_hour, boundary, pillars in cases:
+            with self.subTest(zi_hour=zi_hour):
+                chart = to_standard_format(DivinatorySymbol.from_meihua_time(now, calc_rules=rules))
+                self.assertEqual(chart.time, "2025-01-28 23:00:00")
+                self.assertEqual(chart.bazi, pillars)
+                self.assertEqual(chart.calendar.zi_hour, zi_hour)
+                self.assertEqual(chart.calendar.day_boundary, boundary)
+                self.assertEqual(chart.calendar.pillar_source, "time")
+                self.assertEqual(chart.line_values, [8, 8, 7, 8, 9, 8])
 
     def test_random_entry_is_unchanged_and_aware_input_is_rejected(self):
         with self.assertRaises(ValueError):

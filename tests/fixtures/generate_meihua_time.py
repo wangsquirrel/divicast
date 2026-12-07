@@ -91,6 +91,13 @@ for s in ['2025-01-28T22:59:59','2025-01-28T23:00:00','2025-01-28T23:59:59','202
           '2025-01-29T00:59:59','2025-01-29T01:00:00','2025-07-24T23:59:59','2025-07-25T00:00:00',
           '2025-06-25T12:00:00','2025-07-25T12:00:00','2026-02-04T03:59:00','2026-02-04T04:30:00']:
     extras['边界'+s]=datetime.fromisoformat(s)
+# Two civil dates transcribed from the HKO 2020 conversion table (see sixline_reference.md).
+for when, lunar_date in (
+    (datetime(2020, 1, 24, 23, 59, 59), ('亥', 12, 30, False)),
+    (datetime(2020, 1, 25), ('子', 1, 1, False)),
+):
+    inputs[when.date()] = lunar_date
+    extras['边界' + when.isoformat()] = when
 assert eval_case(extras['古例观梅'])[5:8]==('革',1,'咸')
 assert eval_case(extras['古例牡丹'])[5:8]==('姤',5,'鼎')
 w=csv.writer(sys.stdout,lineterminator='\n')
