@@ -1,7 +1,7 @@
 import pickle
 import unittest
 from dataclasses import FrozenInstanceError, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,11 +10,13 @@ from tyme4py.lunar import LunarHour
 from tyme4py.solar import SolarTime
 
 from divicast.birth_chart.birth import BirthChart
+from divicast.birth_chart.output import to_standard_format
 from divicast.entities.ganzhi import SixtyJiazi, Tiangan
 from divicast.entities.misc import Gender
 from divicast.entities.pillars import FourPillars
 from divicast.sixline import DivinatorySymbol
 from divicast.time_utils import create_four_pillars, four_pillars_from_tyme
+from tests.helpers import audited_cutovers
 
 
 def sample_pillars() -> FourPillars:
@@ -68,6 +70,46 @@ class TestFourPillars(unittest.TestCase):
 
 
 class TestSharedPillars(unittest.TestCase):
+    def test_de421_jie_seconds_for_both_charts_and_target_flow(self) -> None:
+        cutovers = audited_cutovers("sixline_jie_de421_audit.csv")
+        months = "戊子 己丑 庚寅 辛卯 壬辰 癸巳 甲午 乙未 丙申 丁酉 戊戌 己亥 庚子".split()
+        for i, cutover in enumerate(cutovers.values()):
+            for crossed, dt in enumerate((cutover - timedelta(seconds=1), cutover)):
+                year = "乙巳" if i + crossed < 2 else "丙午"
+                month = months[i + crossed]
+                for rule in ("default_next_day", "lunar_sect2_day_same"):
+                    with self.subTest(dt=dt, rule=rule):
+                        rules = {"zi_hour": rule}
+                        six = DivinatorySymbol.create(now=dt, line_values=[7] * 6, calc_rules=rules)
+                        birth = BirthChart.create(dt, Gender.Male, calc_rules=rules)
+                        self.assertEqual(six.bazi, birth.pillars)
+                        self.assertEqual((str(six.bazi.year), str(six.bazi.month)), (year, month))
+                        self.assertEqual(six.calendar.solar_terms, "de421_UTC+08:00")
+                        self.assertEqual(str(birth._child_limit.get_eight_char()), str(birth.pillars))
+                        output = to_standard_format(birth, dt)
+                        self.assertEqual((output.target_flow.year_pillar, output.target_flow.month_pillar), (year, month))
+                        self.assertEqual(output.natal_chart.calc_rules["solar_terms"], "de421_UTC+08:00")
+                        self.assertEqual(birth.term.get_solar_term().is_jie(), bool(crossed))
+                        if crossed:
+                            instant = SolarTime.from_ymd_hms(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second)
+                            self.assertEqual(output.personal_info.birth_term_time, str(instant))
+                            start = next(m for m in output.target_flow.flow_months if m.month_pillar == month)
+                            self.assertEqual(start.start_date, dt.date().isoformat())
+
+    def test_calibration_range_and_year_turn(self) -> None:
+        for year, source in ((1971, "tyme"), (1972, "de421"), (2052, "de421"), (2053, "tyme")):
+            for month, day in ((1, 1), (12, 31)):
+                dt = datetime(year, month, day, 12)
+                with self.subTest(dt=dt):
+                    six = DivinatorySymbol.create(now=dt, line_values=[7] * 6)
+                    birth = BirthChart.create(dt, Gender.Male)
+                    self.assertEqual(six.calendar.solar_terms, f"{source}_UTC+08:00")
+                    self.assertEqual(six.bazi, birth.pillars)
+                    self.assertEqual((str(six.bazi.month.zhi), birth.term.get_name()), ("子", "冬至"))
+                    if source == "tyme":
+                        hour = SolarTime.from_ymd_hms(year, month, day, 12, 0, 0).get_lunar_hour()
+                        self.assertEqual(str(six.bazi), str(DefaultEightCharProvider().get_eight_char(hour)))
+
     def test_tyme_adapter_converts_existing_values_without_calendar_recalculation(self) -> None:
         lunar_hour = SolarTime.from_ymd_hms(2026, 9, 16, 23, 0, 0).get_lunar_hour()
         eight_char = DefaultEightCharProvider().get_eight_char(lunar_hour)

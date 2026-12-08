@@ -11,6 +11,7 @@ from divicast.entities.pillars import FourPillars
 from divicast.entities.relative import Relative
 from divicast.entities.trigram import Hexagram, Line, Trigram
 from divicast.entities.wuxing import Wuxing
+from divicast.solar_terms import solar_terms_source
 from divicast.time_utils import (
     CalendarConvention,
     TimeBasis,
@@ -238,7 +239,8 @@ class DivinatorySymbol:
         d.bazi = bazi if bazi is not None else create_four_pillars(d._time, calc_rules=rules)
         d.calendar = (
             CalendarConvention.for_provided_pillars(time_basis=time_basis)
-            if bazi is not None else CalendarConvention.from_rules(rules, time_basis=time_basis)
+            if bazi is not None
+            else CalendarConvention.from_rules(rules, time_basis=time_basis, solar_terms=solar_terms_source(d._time.year))
         )
         d._roll(d._cnts)  # 1. 摇卦
         d._assemble_tiangan()  # 2. 装天干

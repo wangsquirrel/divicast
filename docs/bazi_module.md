@@ -102,6 +102,11 @@ BirthChart.create(dt, gender, calc_rules=None)
 - `minggua`：命卦
 - `term`：出生时所在节气及节气第几天
 
+年柱、月柱、出生节气、起运顺逆及所取的节、流年和流月共用交节时刻。
+1972–2052 年使用 JPL DE421 的北京时间整秒表，其他年份使用 Tyme。
+出生时刻的来源记在 `natal_chart.calc_rules.solar_terms`，流年和流月按目标时刻各自查表。
+例如 2026 年立春当天 04:02:07 仍属大寒，04:02:08 起属立春。
+
 其中：
 
 - `minggong` 默认使用 `tyme4py` 的 `get_own_sign()`

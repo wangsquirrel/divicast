@@ -67,9 +67,9 @@ class TestBirthChart(unittest.TestCase):
         self.assertEqual("己", str(next_day_chart.dayzhu.gan))
 
     def test_zodiac_switches_at_lichun_with_year_pillar(self):
-        # 生肖随节气年年柱地支取值；2020 立春交节秒点为 2020-02-04 17:03:12。
-        before_lichun = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 11), Gender.Male)
-        at_lichun = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 12), Gender.Male)
+        # DE421 gives 17:03:19.940 for 2020 立春.
+        before_lichun = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 19), Gender.Male)
+        at_lichun = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 20), Gender.Male)
 
         self.assertEqual("己亥", f"{before_lichun.yearzhu.gan}{before_lichun.yearzhu.zhi}")
         self.assertEqual("猪", before_lichun.chinese_zodiac)
@@ -78,7 +78,7 @@ class TestBirthChart(unittest.TestCase):
 
     def test_taiyuan_uses_month_pillar_next_stem_and_third_branch(self):
         # 胎元通行口径：月干进一位、月支进三位，依赖当前八字月柱。
-        chart = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 12), Gender.Male)
+        chart = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 20), Gender.Male)
 
         self.assertEqual("戊寅", f"{chart.monthzhu.gan}{chart.monthzhu.zhi}")
         self.assertEqual("己巳", chart.taiyuan)

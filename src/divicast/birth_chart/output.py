@@ -4,9 +4,10 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 
 from pydantic import BaseModel, Field, validator
-from tyme4py import sixtycycle, solar
+from tyme4py import sixtycycle
 
 from divicast.birth_chart.analysis_models import ChartAnalysis as InternalChartAnalysis
+from divicast.solar_terms import ChartSolarTerm, civil_datetime, solar_terms_source
 from divicast.time_utils import check_naive_datetime, four_pillars_from_tyme
 
 from ..entities.ganzhi import Tiangan
@@ -768,16 +769,8 @@ def _resolve_flow_year(target_dt: datetime, strategy: str) -> int:
     # 以立春为年界，确定流年所属的节气年（预留流派扩展入口）
     if strategy != "lichun_boundary":
         pass
-    lichun = solar.SolarTerm.from_name(target_dt.year, "立春")
-    lichun_time = lichun.get_julian_day().get_solar_time()
-    lichun_dt = datetime(
-        lichun_time.get_year(),
-        lichun_time.get_month(),
-        lichun_time.get_day(),
-        lichun_time.get_hour(),
-        lichun_time.get_minute(),
-        lichun_time.get_second(),
-    )
+    lichun = ChartSolarTerm.from_name(target_dt.year, "立春")
+    lichun_dt = civil_datetime(lichun.get_julian_day().get_solar_time())
     return target_dt.year - 1 if target_dt < lichun_dt else target_dt.year
 
 
@@ -802,24 +795,13 @@ def _build_flow_months(birth_chart: BirthChart, flow_year: int, strategy: str) -
     flow_months: list[FlowMonth] = []
     for idx, name in enumerate(term_names, start=1):
         term_year = flow_year + 1 if name == "小寒" else flow_year
-        term = solar.SolarTerm.from_name(term_year, name)
-        term_time = term.get_julian_day().get_solar_time()
-        term_dt = datetime(
-            term_time.get_year(),
-            term_time.get_month(),
-            term_time.get_day(),
-            term_time.get_hour(),
-            term_time.get_minute(),
-            term_time.get_second(),
-        )
-        solar_time = birth_chart._solar_time.__class__.from_ymd_hms(
-            term_dt.year, term_dt.month, term_dt.day, term_dt.hour, term_dt.minute, term_dt.second
-        )
+        term = ChartSolarTerm.from_name(term_year, name)
+        solar_time = term.get_julian_day().get_solar_time()
         month_pillar = (
             BirthChart.calc_eightchar(solar_time.get_lunar_hour(), birth_chart._calc_rules).get_month().get_name()
         )
         month_tg, month_element, month_yinyang = _pillar_tengod_element_yinyang(birth_chart, month_pillar)
-        start_date = term_dt.strftime("%Y-%m-%d")
+        start_date = civil_datetime(solar_time).strftime("%Y-%m-%d")
         flow_months.append(
             FlowMonth(
                 index=idx,
@@ -858,6 +840,7 @@ def _find_minor_pillar_for_year(birth_chart: BirthChart, target_year: int) -> Op
 
 def _resolved_calc_rules(birth_chart: BirthChart) -> dict[str, str]:
     return {
+        "solar_terms": solar_terms_source(birth_chart._birth_solar.year),
         "minggua": birth_chart._calc_rules.get("minggua", "bazhai"),
         "minggong": birth_chart._calc_rules.get("minggong", "eightchar_own_sign"),
         "zi_hour": birth_chart._calc_rules.get("zi_hour", "lunar_sect2_day_same"),

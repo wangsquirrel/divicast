@@ -81,7 +81,7 @@ DivinatorySymbol.create(
 - 调用方必须先完成时区、地点、真太阳时等归一化
 - 库内不做时区换算和真太阳时修正
 - 省略 `now` 时，`create` 从系统时钟读取当前北京时间（UTC+08:00），按此时间排盘
-- 完整保留分秒；节气时刻以 tyme 的 UTC+08:00 为基准，调用方负责明确时间基准
+- 以北京时间整秒比较节气。1972–2052 年使用随包的 DE421 表，其他年份使用 Tyme
 - 默认按立春换年、十二节交接换月、23 点换日，不读取或修改全局 `LunarHour.provider`
 - `calc_rules={"zi_hour": "default_next_day"}` 为默认规则；
   `lunar_sect2_day_same` 为 Tyme 流派 2，晚子时日柱仍属当天、0 点换日，时柱沿用该流派算法
@@ -246,6 +246,8 @@ StandardDivinatorySymbolOutput
 `day_boundary`、`zi_hour`、`pillar_source`。显式四柱的未知口径为 `None`，
 使用 `exclude_none=True` 序列化时省略。回读 `pillar_source="provided"` 的记录时，缺省的历法规则仍为 `None`，已记录的规则保留原值。
 `pillar_source` 记录四柱来源，`time_basis` 单独记录盘面时间来源。
+按时间推导的四柱会标明 `solar_terms="de421_UTC+08:00"` 或 `"tyme_UTC+08:00"`。
+旧客户端如限制了此枚举，需更新随包的 JSON Schema。旧盘原有的 Tyme 标记可以继续读取。
 显式传入 `now` 对应 `caller_normalized_naive`，省略 `now` 对应 `system_clock_utc8`。固定旧枚举的客户端需更新 Schema 才能校验后一种盘。
 旧 JSON 整体缺少 `calendar` 时读回为空。已有 `calendar` 对象但缺少 `time_basis` 时沿用旧默认值 `caller_normalized_naive`。历史记录无法据此还原生成机器的时区。
 

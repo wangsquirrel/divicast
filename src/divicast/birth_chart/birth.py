@@ -8,7 +8,8 @@ from tyme4py.eightchar.provider.impl import DefaultEightCharProvider, LunarSect2
 
 from divicast.entities.pillars import FourPillars
 from divicast.entities.trigram import Trigram  # type: ignore
-from divicast.time_utils import check_naive_datetime, four_pillars_from_tyme
+from divicast.solar_terms import ChartSolarTerm
+from divicast.time_utils import check_naive_datetime, eight_char_at, four_pillars_from_tyme
 
 from ..entities.daemon import Daemon
 from ..entities.ganzhi import Canggan, Dizhi, Nayin, Shishen, SixtyJiazi, Tiangan, TwelveZhangsheng
@@ -67,6 +68,19 @@ class ZhuInfo:
     @property
     def kongwang(self) -> tuple[Dizhi, Dizhi]:
         return self.sixty_jiazi.get_kongwang()
+
+
+class _ChartChildLimit(eightchar.ChildLimit):
+    """Supply the chart's actual pillars and jie to Tyme's fortune calculation."""
+
+    def __init__(self, birth_time: solar.SolarTime, gender: enums.Gender, pillars: eightchar.EightChar):
+        self._eight_char = pillars
+        self._gender = gender
+        yang_year = pillars.get_year().get_heaven_stem().get_yin_yang() == enums.YinYang.YANG
+        self._forward = yang_year == (gender == enums.Gender.MAN)
+        term = ChartSolarTerm.at(birth_time)
+        last_jie = term if term.is_jie() else term.next(-1)
+        self._info = self.provider.get_info(birth_time, last_jie.next(2) if self._forward else last_jie)
 
 
 class BirthChart:
@@ -129,7 +143,7 @@ class BirthChart:
         cls, lunar_hour: lunar.LunarHour, calc_rules: dict[str, str] | None = None
     ) -> eightchar.EightChar:
         """按本次调用指定口径计算八字，不依赖 tyme4py 的全局 provider。"""
-        return cls.get_eightchar_provider(calc_rules).get_eight_char(lunar_hour)
+        return eight_char_at(lunar_hour, cls.get_eightchar_provider(calc_rules))
 
     def __init__(
         self, birth_solar: datetime.datetime, gender: Gender, calc_rules: dict[str, str] | None = None
@@ -150,12 +164,7 @@ class BirthChart:
         )
         self._bazi = self.calc_eightchar(self._solar_time.get_lunar_hour(), self._calc_rules)
         self._pillars = four_pillars_from_tyme(self._bazi)
-        previous_provider = lunar.LunarHour.provider
-        lunar.LunarHour.provider = self.get_eightchar_provider(self._calc_rules)
-        try:
-            self._child_limit = eightchar.ChildLimit(self._solar_time, enums.Gender(gender.num))
-        finally:
-            lunar.LunarHour.provider = previous_provider
+        self._child_limit = _ChartChildLimit(self._solar_time, enums.Gender(gender.num), self._bazi)
 
         self.assemble()
         self.analyze()
@@ -184,7 +193,9 @@ class BirthChart:
             .get_constellation()
             .get_name()
         )
-        self.term = self._solar_time.get_solar_day().get_term_day()
+        term = ChartSolarTerm.at(self._solar_time)
+        days = self._solar_time.get_solar_day().subtract(term.get_julian_day().get_solar_day())
+        self.term = solar.SolarTermDay(term, days)
 
         self.taiyuan = self._bazi.get_fetal_origin().get_name()
         self.taixi = self._bazi.get_fetal_breath().get_name()
