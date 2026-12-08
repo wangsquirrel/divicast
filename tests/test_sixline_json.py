@@ -88,10 +88,30 @@ class TestSixlineJson(unittest.TestCase):
                 compact = chart.model_dump_json(exclude_none=True, exclude_defaults=True)
                 self.assertEqual(self.assert_accepts(compact).calendar, chart.calendar)
 
+    def test_compact_provided_calendar_keeps_explicit_rules(self):
+        wire = self.year_turn[0].model_dump(mode="json", exclude_none=True)
+        known = {
+            "solar_terms": "tyme_UTC+08:00", "year_boundary": "lichun", "month_boundary": "jie",
+            "day_boundary": "23:00", "zi_hour": "default_next_day",
+        }
+        for rules in ({"day_boundary": "23:00"}, known):
+            external = {"pillar_source": "provided", **rules}
+            chart = self.assert_accepts(json.dumps(wire | {"calendar": external}))
+            for exclude_none in (True, False):
+                with self.subTest(rules=rules, exclude_none=exclude_none):
+                    payload = chart.model_dump_json(exclude_defaults=True, exclude_none=exclude_none)
+                    self.assertEqual(self.assert_accepts(payload).calendar, chart.calendar)
+                    if exclude_none:
+                        self.assertEqual(json.loads(payload)["calendar"], external)
+        selected = chart.model_dump(exclude_defaults=True, include={"calendar": {"day_boundary"}})
+        self.assertEqual(selected, {"calendar": {"day_boundary": "23:00"}})
+        filtered = chart.model_dump(exclude_defaults=True, exclude={"calendar": {"zi_hour"}})
+        self.assertNotIn("zi_hour", filtered["calendar"])
+
     def test_invalid_manual_and_random_records(self):
         chart = to_standard_format(DivinatorySymbol.from_line_values([7] * 6, now=datetime(2024, 1, 1)))
         wire = chart.model_dump(mode="json", exclude_none=True)
-        coins = {"input_format": "coin_counts", "coin_side": "text"}
+        coins = {"input_format": "coin_counts", "coin_side": "back"}
         invalid = (
             coins, coins | {"values": None}, coins | {"values": [1] * 5}, coins | {"values": [1] * 7},
             {"input_format": "coin_counts", "values": [1] * 6},
@@ -106,10 +126,48 @@ class TestSixlineJson(unittest.TestCase):
         for record in invalid:
             with self.subTest(record=record):
                 self.assert_rejects(wire | {"casting": record})
-        # JSON Schema cannot distinguish 1 from 1.0. The manual input reader requires integer literals.
-        float_counts = wire | {"casting": coins | {"values": [1.0] * 6}}
-        with self.assertRaises(ValidationError):
-            StandardDivinatorySymbolOutput.model_validate_json(json.dumps(float_counts))
+
+    def test_manual_records_match_the_chart(self):
+        lines = [6, 7, 8, 9, 7, 8]
+        chart = DivinatorySymbol.from_line_values(lines, now=datetime(2024, 1, 1))
+        wire = to_standard_format(chart).model_dump(mode="json", exclude_none=True)
+        codes = wire["yaogua"]
+        records = (
+            {"input_format": "line_values", "values": lines},
+            {"input_format": "legacy_yaogua", "values": codes},
+            {"input_format": "coin_counts", "coin_side": "back", "values": codes},
+            {"input_format": "coin_counts", "coin_side": "text", "values": [3 - code for code in codes]},
+        )
+        for record in records:
+            with self.subTest(record=record, representation="JSON number"):
+                numeric = record | {"values": [float(value) for value in record["values"]]}
+                restored = self.assert_accepts(json.dumps(wire | {"casting": numeric}))
+                self.assertEqual(json.loads(restored.model_dump_json(exclude_none=True))["casting"], record)
+                self.assertTrue(all(type(value) is int for value in restored.casting.values))
+                with self.assertRaises(ValidationError):
+                    CastingInput.model_validate(numeric)
+
+            with self.subTest(record=record, representation="omitted line_values"):
+                compact = {key: value for key, value in wire.items() if key != "line_values"} | {"casting": record}
+                self.assertIsNone(self.assert_accepts(json.dumps(compact)).line_values)
+                for index in range(6):
+                    changed = codes.copy()
+                    changed[index] = (changed[index] + 1) % 4
+                    with self.subTest(position=index + 1):
+                        self.assert_rejects(compact | {"yaogua": changed})
+        self.assert_rejects(wire | {"casting": records[-1] | {"coin_side": "back"}})
+
+    def test_top_level_values_match_yaogua_without_a_manual_record(self):
+        wire = legacy_fields(self.year_turn[0].model_dump(mode="json", exclude_none=True))
+        lines = [code + 6 for code in wire["yaogua"]]
+        for provenance in ({}, {"casting": None}, {"casting": {"input_format": "random_three_coins"}}):
+            with self.subTest(provenance=provenance):
+                payload = wire | provenance
+                self.assertIsNone(self.assert_accepts(json.dumps(payload)).line_values)
+                self.assertEqual(self.assert_accepts(json.dumps(payload | {"line_values": lines})).line_values, lines)
+                changed = lines.copy()
+                changed[-1] = 6 + (lines[-1] - 6 + 1) % 4
+                self.assert_rejects(payload | {"line_values": changed})
 
     def test_legacy_records_and_optional_fields(self):
         wire = self.year_turn[0].model_dump(mode="json", exclude_none=True)

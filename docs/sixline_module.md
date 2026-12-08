@@ -57,6 +57,7 @@
 
 兼容入口 `DivinatorySymbol.create(cnts=None, now=None, bazi=None, *, line_values=None, coin_counts=None, coin_side=None, calc_rules=None)`
 已弃用，调用时发出 `DeprecationWarning`。旧入口的三种记录互斥，全部为 `None` 时随机起卦。
+已有子类若重写了 `create()`，`from_meihua_time()` 会继续调用该重写方法装盘。
 回放历史 `yaogua` 可用 `create(cnts=yaogua)` 保留 `legacy_yaogua` 来源。
 若改用 `from_line_values([code + 6 for code in yaogua])`，则按相同爻值排盘，来源记作 `line_values`。
 
@@ -223,19 +224,21 @@ StandardDivinatorySymbolOutput
 `random_three_coins` 的 `casting.values` 为空，顶层 `line_values` 可用于复现。
 `meihua_time` 的 `casting.values` 必须包含六个 6–9 的整数，初爻在前，恰有一个动爻（6 或 9）。
 同一个总数按八取余定下卦，按六取余定动爻，余零分别取八和六。因此下卦卦数与动爻位同奇偶，梅花盘共有 192 种可达爻值组合。
-逐爻将 `yaogua` 加 6 必须得到 `casting.values`，提供了 `line_values` 时也必须逐爻相等。
 梅花盘的 `casting.coin_side` 为空，使用 `exclude_none=True` 时省略。
 使用旧版四项枚举的客户端需要更新 Schema 才能读取梅花盘。
 
 `calendar` 含 `time_basis`、`solar_terms`、`year_boundary`、`month_boundary`、
 `day_boundary`、`zi_hour`、`pillar_source`。显式四柱的未知口径为 `None`，
 使用 `exclude_none=True` 序列化时省略。回读 `pillar_source="provided"` 的记录时，缺省的历法规则仍为 `None`，已记录的规则保留原值。
+用 `exclude_defaults=True` 精简保存时，也会保留外部四柱中明确注明的规则，例如 `day_boundary="23:00"`。
 `pillar_source` 记录四柱来源，`time_basis` 单独记录盘面时间来源。
 显式传入 `now` 对应 `caller_normalized_naive`，省略 `now` 对应 `system_clock_utc8`。固定旧枚举的客户端需更新 Schema 才能校验后一种盘。
 旧 JSON 整体缺少 `calendar` 时读回为空。已有 `calendar` 对象但缺少 `time_basis` 时沿用旧默认值 `caller_normalized_naive`。历史记录无法据此还原生成机器的时区。
 
 模型与随包的 `schema.json` 都要求 `yaogua` 恰好有六项合法编码。
 回读 `casting` 时也按记录方式校验。例如铜钱记录必须含六个 0–3 的整数，并注明 `coin_side` 为 `text` 或 `back`。
+对每个爻位 `i`，标准爻值是 `yaogua[i] + 6`。若来源是传统铜钱计数，
+背面枚数应等于 `yaogua[i]`，字面枚数应等于 `3 - yaogua[i]`。旧存档可以只提供 `yaogua` 这一组爻值。
 
 可以把排好的盘保存为 JSON，再读回同一份记录。
 
@@ -246,10 +249,10 @@ payload = to_standard_format(chart).model_dump_json(exclude_none=True)
 restored = StandardDivinatorySymbolOutput.model_validate_json(payload)
 ```
 
-`model_validate_json()` 读取并校验记录中的字段，遇到矛盾的梅花爻值会抛出 `ValidationError`。
+`model_validate_json()` 读取并校验记录中的字段，遇到相互矛盾的爻值会抛出 `ValidationError`。
 随包的 `schema.json` 声明 JSON Schema Draft 2020-12，第三方可以依此执行相同的爻值检查。
-梅花时间记录中的爻值按 JSON Schema 的整数语义读取，`7` 与 `7.0` 都表示整数七。
-手动录入的 `casting.values` 和 Python 起卦方法均要求整数，使用 `7` 这样的写法。
+爻值和铜钱计数都只取整数。Python 起卦方法要求传入 `int`。JSON 按数值判断整数，
+例如存档里的 `1.0` 会读为整数 `1`，`1.5`、字符串和布尔值会被拒绝。
 
 ### 2. 时间与背景信息
 

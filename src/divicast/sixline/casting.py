@@ -93,13 +93,14 @@ class CastingInput(BaseModel):
     @classmethod
     def _validate_values(cls, values: Any, info: ValidationInfo) -> Any:
         input_format = info.data.get("input_format")
+        values = _json_integer_array(values, info)
         if input_format in _MANUAL_RANGES:
             return _six_values(values, *_MANUAL_RANGES[input_format])
         if input_format == "random_three_coins" and values is not None:
             raise ValueError("random_three_coins cannot carry manual values")
         if input_format != "meihua_time":
             return values
-        lines = _six_values(_json_integer_array(values, info), 6, 9)
+        lines = _six_values(values, 6, 9)
         moving = [i for i, value in enumerate(lines, 1) if value in (6, 9)]
         if len(moving) != 1:
             raise ValueError("meihua_time requires exactly one moving line (6 or 9)")
@@ -139,6 +140,15 @@ def _six_values(values: Sequence[int], minimum: int, maximum: int) -> tuple[int,
     return snapshot
 
 
+def _legacy_codes(values: Sequence[int], input_format: str, coin_side: CoinSide | None = None) -> tuple[int, ...]:
+    if input_format in ("line_values", "meihua_time"):
+        return tuple(value - 6 for value in values)
+    if coin_side == "text":
+        # With n traditional text faces the line value is 9 - n, so its legacy code is 3 - n.
+        return tuple(3 - count for count in values)
+    return tuple(values)
+
+
 def normalize_casting(
     cnts: Sequence[int] | None = None,
     *,
@@ -153,14 +163,13 @@ def normalize_casting(
         if coin_side not in ("text", "back"):
             raise ValueError("coin_counts requires coin_side='text' or 'back'")
         values = _six_values(coin_counts, *_MANUAL_RANGES["coin_counts"])
-        # Traditional text=2 and back=3. The sum is 6..9; engine code=sum-6.
-        codes = tuple(3 - count if coin_side == "text" else count for count in values)
+        codes = _legacy_codes(values, "coin_counts", coin_side)
         return codes, CastingInput(input_format="coin_counts", values=values, coin_side=coin_side)
     if coin_side is not None:
         raise ValueError("coin_side can only be used with coin_counts")
     if line_values is not None:
         values = _six_values(line_values, *_MANUAL_RANGES["line_values"])
-        return tuple(value - 6 for value in values), CastingInput(input_format="line_values", values=values)
+        return _legacy_codes(values, "line_values"), CastingInput(input_format="line_values", values=values)
     if cnts is not None:
         values = _six_values(cnts, *_MANUAL_RANGES["legacy_yaogua"])
         return values, CastingInput(input_format="legacy_yaogua", values=values)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
+from inspect import getattr_static
 from typing import List, Self
 
 from typing_extensions import deprecated
@@ -329,7 +330,11 @@ class DivinatorySymbol:
         for casting is independent of `calc_rules`, which governs the chart pillars.
         """
         values = meihua_time_line_values(now)
-        chart = cls.from_line_values(values, now=now, calc_rules=calc_rules)
+        if getattr_static(cls, "create") is getattr_static(DivinatorySymbol, "create"):
+            chart = cls.from_line_values(values, now=now, calc_rules=calc_rules)
+        else:
+            # This factory historically delegated to subclasses' create() overrides.
+            chart = cls.create(now=now, line_values=values, calc_rules=calc_rules)
         chart.casting = CastingInput(input_format="meihua_time", values=values)
         return chart
 

@@ -39,12 +39,34 @@ class TestSixlineContract(unittest.TestCase):
                         legacy = DivinatorySymbol.create(now=dt, calc_rules=rules, **kwargs)
                 self.assertEqual(to_standard_format(current), to_standard_format(legacy))
 
+    def test_meihua_time_honors_an_inherited_create_override(self):
+        class LegacyChart(DivinatorySymbol):
+            @classmethod
+            def create(cls, **options):
+                chart = super().create(**options)
+                chart.factory_options = options
+                return chart
+
+        class ChildChart(LegacyChart):
+            pass
+
+        rules = {"zi_hour": "lunar_sect2_day_same"}
+        with self.assertWarns(DeprecationWarning):  # The override explicitly calls super().create().
+            chart = ChildChart.from_meihua_time(DEFAULT_TIME, calc_rules=rules)
+        self.assertIs(type(chart), ChildChart)
+        self.assertEqual(
+            chart.factory_options, {"now": DEFAULT_TIME, "line_values": chart.line_values, "calc_rules": rules},
+        )
+        self.assertEqual(chart.casting.input_format, "meihua_time")
+
     def test_manual_factories_require_valid_records(self):
         with patch("divicast.sixline.casting.random.randrange") as random_draw:
-            for values in (None, [], [6] * 5, [10] * 6):
+            for values in (None, [], [6] * 5, [10] * 6, [7.0] * 6):
                 with self.subTest(line_values=values), self.assertRaises(ValueError):
                     DivinatorySymbol.from_line_values(values)
-            for counts, side in ((None, "text"), (None, None), ([], "back"), ([4] * 6, "text"), ([1] * 6, "heads")):
+            for counts, side in (
+                (None, "text"), (None, None), ([], "back"), ([4] * 6, "text"), ([1.0] * 6, "back"), ([1] * 6, "heads"),
+            ):
                 with self.subTest(coin_counts=counts, coin_side=side), self.assertRaises(ValueError):
                     DivinatorySymbol.from_coin_counts(counts, coin_side=side)
             with self.assertRaises(TypeError):

@@ -5,7 +5,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any, Literal, TypedDict, cast
 
-from pydantic import ConfigDict, model_validator
+from pydantic import ConfigDict, SerializationInfo, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic_core import to_jsonable_python
 from tyme4py import eightchar, solar  # type: ignore
 from tyme4py.eightchar.provider import EightCharProvider
 from tyme4py.eightchar.provider.impl import DefaultEightCharProvider, LunarSect2EightCharProvider
@@ -20,6 +21,7 @@ _EIGHT_CHAR_PROVIDERS = {
     "default_next_day": DefaultEightCharProvider,
     "lunar_sect2_day_same": LunarSect2EightCharProvider,
 }
+_CALENDAR_RULE_FIELDS = ("solar_terms", "year_boundary", "month_boundary", "day_boundary", "zi_hour")
 
 
 class CalendarRules(TypedDict):
@@ -41,9 +43,8 @@ def normalize_calc_rules(calc_rules: Mapping[str, str] | None = None) -> Calenda
 
 def _calendar_schema(schema: dict[str, Any]) -> None:
     # A rule with an unknown default for supplied pillars has no universal JSON default.
-    for name, value in asdict(CalendarConvention.for_provided_pillars()).items():
-        if value is None:
-            schema["properties"][name].pop("default", None)
+    for name in _CALENDAR_RULE_FIELDS:
+        schema["properties"][name].pop("default", None)
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,18 @@ class CalendarConvention:
         if isinstance(data, Mapping) and data.get("pillar_source") == "provided":
             return {**asdict(cls.for_provided_pillars()), **data}
         return data
+
+    @model_serializer(mode="wrap")
+    def _serialize_calendar(self, handler: SerializerFunctionWrapHandler, info: SerializationInfo):
+        result = handler(self)
+        if info.exclude_defaults and self.pillar_source == "provided":
+            # Time-derived defaults are meaningful evidence when supplied by an external record.
+            known_rules = {
+                name: value for name, value in asdict(self).items()
+                if name in _CALENDAR_RULE_FIELDS and value is not None
+            }
+            result.update(to_jsonable_python(known_rules, include=info.include, exclude=info.exclude))
+        return result
 
     @classmethod
     def from_rules(
