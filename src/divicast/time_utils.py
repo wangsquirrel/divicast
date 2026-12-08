@@ -13,6 +13,7 @@ from divicast.entities.pillars import FourPillars
 from divicast.entities.protocols import HasGanzhi
 
 ZiHourRule = Literal["default_next_day", "lunar_sect2_day_same"]
+TimeBasis = Literal["caller_normalized_naive", "system_clock_utc8"]
 
 
 class CalendarRules(TypedDict):
@@ -36,9 +37,12 @@ def normalize_calc_rules(calc_rules: Mapping[str, str] | None = None) -> Calenda
 class CalendarConvention:
     """Actual per-call calendar conventions; unknown rules remain absent for supplied pillars."""
 
-    time_basis: Literal["caller_normalized_naive"] = field(
+    time_basis: TimeBasis = field(
         default="caller_normalized_naive",
-        metadata={"description": "调用方已归一化的无时区时间；库不做时区或真太阳时转换"},
+        metadata={"description": (
+            "caller_normalized_naive 表示调用方传入的无时区时间，"
+            "system_clock_utc8 表示库读取的北京时间（UTC+08:00）"
+        )},
     )
     solar_terms: Literal["tyme_UTC+08:00"] | None = field(
         default="tyme_UTC+08:00", metadata={"description": "节气时刻采用tyme的UTC+08:00基准；显式四柱时未知"}
@@ -60,14 +64,17 @@ class CalendarConvention:
     )
 
     @classmethod
-    def from_rules(cls, calc_rules: Mapping[str, str] | None = None) -> CalendarConvention:
+    def from_rules(
+        cls, calc_rules: Mapping[str, str] | None = None, *, time_basis: TimeBasis = "caller_normalized_naive"
+    ) -> CalendarConvention:
         rule = normalize_calc_rules(calc_rules)["zi_hour"]
-        return cls(day_boundary="23:00" if rule == "default_next_day" else "00:00", zi_hour=rule)
+        return cls(time_basis=time_basis, day_boundary="23:00" if rule == "default_next_day" else "00:00", zi_hour=rule)
 
     @classmethod
-    def for_provided_pillars(cls) -> CalendarConvention:
+    def for_provided_pillars(cls, *, time_basis: TimeBasis = "caller_normalized_naive") -> CalendarConvention:
         # Caller-supplied pillars have no provable relationship to the displayed time.
         return cls(
+            time_basis=time_basis,
             solar_terms=None,
             year_boundary=None,
             month_boundary=None,

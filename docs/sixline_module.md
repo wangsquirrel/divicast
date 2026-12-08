@@ -80,7 +80,7 @@ DivinatorySymbol.create(
 - 只接受 `naive datetime`
 - 调用方必须先完成时区、地点、真太阳时等归一化
 - 库内不做时区换算和真太阳时修正
-- 不传 `now` 时，默认使用当前本地 `naive datetime`
+- 省略 `now` 时，`create` 从系统时钟读取当前北京时间（UTC+08:00），按此时间排盘
 - 完整保留分秒；节气时刻以 tyme 的 UTC+08:00 为基准，调用方负责明确时间基准
 - 默认按立春换年、十二节交接换月、23 点换日，不读取或修改全局 `LunarHour.provider`
 - `calc_rules={"zi_hour": "default_next_day"}` 为默认规则；
@@ -88,6 +88,11 @@ DivinatorySymbol.create(
 - 未知规则会报错；共享四柱函数同样按次调用选择日界
 - 显式 `bazi` 与 `calc_rules` 互斥。此时元数据标为 `pillar_source=provided`，
   不声称四柱由 `now` 推导，也不编造其日界或节气口径
+
+按农历年月日时起卦使用 `DivinatorySymbol.from_meihua_time(now, *, calc_rules=None)`。
+传入已换算为 UTC+08:00 的无时区 `datetime`。年支在农历正月初一换年，
+农历日期在午夜更替，23:00 进入子时，闰月沿用本月编号。`calc_rules` 决定装盘的四柱日界。
+只传 `now` 给 `DivinatorySymbol.create` 会模拟三枚硬币。
 
 ### 2. 起卦时间四柱
 
@@ -180,7 +185,9 @@ DivinatorySymbol.create(
 - 灾煞
 - 谋星
 
-六爻神煞取法采用 `sixline/divinatory_symbol.py` 中的固定规则；不同流派对天乙贵人、天医等可能存在条件变体，当前暂未提供流派配置或变体切换。
+天乙贵人、文昌、禄神、阳刃按日干取，天喜、天医按月支取，其余七项按日支三合局取。
+本库的阳刃取日干帝旺，从禄位起阳干顺行一支、阴干逆行一支。乙日取寅，丁己日取巳，辛日取申，癸日取亥。
+《卜筮正宗·禄马羊刃歌》另有阴干也顺行的取法，其中乙日取辰。[取法与核对来源](../tests/fixtures/sixline_reference.md#十三项六爻神煞)
 
 此外，还实现了：
 
@@ -208,7 +215,7 @@ StandardDivinatorySymbolOutput
 
 - `yaogua`
 - `line_values`（标准 6–9 爻值）
-- `casting`（输入方式、手动原始六值及适用时的计数面）
+- `casting`（起卦方式、手动输入或按时间推导的六值，以及适用的钱面）
 - `calendar`（实际历法规则或显式四柱来源）
 - `time`
 - `bazi`
@@ -226,16 +233,34 @@ StandardDivinatorySymbolOutput
 - `biangua_type`
 - `yao_1` ~ `yao_6`
 
-`yaogua` 保持旧引擎编码；原始手动输入在 `casting.values`，不能将两者混用。
-`casting.input_format` 为 `legacy_yaogua`、`line_values`、`coin_counts` 或
-`random_three_coins`；随机起卦不伪造手动输入。`line_values` 可用于复现。
+`yaogua` 使用旧引擎编码。`casting.input_format` 有五个取值。
+`legacy_yaogua`、`line_values` 和 `coin_counts` 在 `casting.values` 保存手动输入的六值。
+`random_three_coins` 的 `casting.values` 为空，顶层 `line_values` 可用于复现。
+`meihua_time` 的 `casting.values` 必须包含六个 6–9 的整数，初爻在前，恰有一个动爻（6 或 9）。
+同一个总数按八取余定下卦，按六取余定动爻，余零分别取八和六。因此下卦卦数与动爻位同奇偶，梅花盘共有 192 种可达爻值组合。
+逐爻将 `yaogua` 加 6 必须得到 `casting.values`，提供了 `line_values` 时也必须逐爻相等。
+梅花盘的 `casting.coin_side` 为空，使用 `exclude_none=True` 时省略。
+使用旧版四项枚举的客户端需要更新 Schema 才能读取梅花盘。
 
 `calendar` 含 `time_basis`、`solar_terms`、`year_boundary`、`month_boundary`、
 `day_boundary`、`zi_hour`、`pillar_source`。显式四柱的未知口径为 `None`，
-使用 `exclude_none=True` 序列化时省略。读取旧 JSON 时允许缺少新增字段，保持未知，
-不会自动补造输入或历法来源。新建盘面总会提供这三项元数据。
+使用 `exclude_none=True` 序列化时省略。回读 `pillar_source="provided"` 的记录时，缺省的历法规则仍为 `None`，已记录的规则保留原值。
+`pillar_source` 记录四柱来源，`time_basis` 单独记录盘面时间来源。
+显式传入 `now` 对应 `caller_normalized_naive`，省略 `now` 对应 `system_clock_utc8`。固定旧枚举的客户端需更新 Schema 才能校验后一种盘。
+旧 JSON 整体缺少 `calendar` 时读回为空。已有 `calendar` 对象但缺少 `time_basis` 时沿用旧默认值 `caller_normalized_naive`。历史记录无法据此还原生成机器的时区。
 
-模型与随包的 `schema.json` 同步维护；`yaogua` 校验恰好六项合法编码。
+可以把排好的盘保存为 JSON，再读回同一份记录。
+
+```python
+from divicast.sixline import StandardDivinatorySymbolOutput, to_standard_format
+
+payload = to_standard_format(chart).model_dump_json(exclude_none=True)
+restored = StandardDivinatorySymbolOutput.model_validate_json(payload)
+```
+
+`model_validate_json()` 读取并校验记录中的字段，遇到矛盾的梅花爻值会抛出 `ValidationError`。
+随包的 `schema.json` 声明 JSON Schema Draft 2020-12，第三方可以依此执行相同的爻值检查。
+在 JSON 中，`7` 与 `7.0` 都表示整数七。`DivinatorySymbol.create(line_values=...)` 的 Python 调用仍要求传入整数。
 
 ### 2. 时间与背景信息
 
@@ -335,8 +360,12 @@ StandardDivinatorySymbolOutput
 主要测试文件包括：
 
 - `tests/test_divinatory_symbol.py`
-- `tests/test_sixline_contract.py`：64 卦固定表、八纯卦纳甲、伏神、4096 种动静组合、
-  随机权重、边界时刻、输入隔离、按次历法及全局 provider 干扰回归
+- `tests/test_sixline_contract.py` 检查各种起卦输入、随机权重、边界时刻、输入隔离和按次历法。
+- `tests/test_sixline_crosscheck.py` 对照古籍和外部卦表，再逐爻核对全部 4,096 种本变组合。
+- `tests/test_sixline_meihua_time.py` 覆盖 192 个可达卦对、两条古例、春节、闰月和两种四柱日界。十二个时辰交界各测前一秒和整点，日期覆盖十二年支及十二个月份。
+- `tests/test_sixline_witnesses.py` 重放古籍盘例，并对照固定表检查六十甲子日和十二个月支的十三项神煞。
+- `tests/test_sixline_coin_time.py` 用同一组日期分别重放标准爻值、铜钱字面和背面三种输入。
+- `tests/test_sixline_json.py` 用五种来源的实盘检查 JSON 往返、旧盘兼容以及模型和 Schema 对错误记录的处理。
 - `tests/fixtures/sixline_reference.json` 和 `sixline_reference.md`：独立基准及来源说明
 
 此外也有基础实体与时间约束测试，间接支持六爻模块：

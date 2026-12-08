@@ -12,7 +12,7 @@ d = DivinatorySymbol.create(
 
 # 传统字面枚数可改用 coin_counts=[2, 0, 3, 2, 3, 3], coin_side="text"。
 # 旧 cnts=[1, 3, 0, 1, 0, 0] 编码仍兼容，但不应称为传统字面枚数。
-# 不传记录时才随机；不传时间时使用当前本地 naive datetime。
+# 省略起卦记录时模拟三枚硬币。省略 now 时使用当前北京时间（UTC+08:00）。
 
 rich_draw_divination(d)
 print(plain_draw_divination(d))

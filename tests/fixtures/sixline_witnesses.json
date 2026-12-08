@@ -1,0 +1,493 @@
+{
+  "ordering": "initial_to_top",
+  "cases": [
+    {
+      "id": "zengshan-kuai-gou",
+      "locator": "增删卜易·八宫图第三",
+      "source": "https://upload.wikimedia.org/wikipedia/commons/4/42/NLC416-12jh005345-45344_%E5%A2%9E%E5%88%AA%E5%8D%9C%E6%98%93.pdf#page=44",
+      "origin": "夬",
+      "variant": "姤",
+      "palace": "坤",
+      "shi": 5,
+      "values": [9, 7, 7, 7, 7, 6],
+      "lines": [
+        "子财",
+        "寅官",
+        "辰兄",
+        "亥财",
+        "酉子",
+        "未兄"
+      ],
+      "changed": {
+        "1": "丑兄",
+        "6": "戌兄"
+      }
+    },
+    {
+      "id": "zengshan-fu",
+      "locator": "增删卜易·飞伏神章，卯月丙辰日第一卦",
+      "source": "https://changxianyi.com/guji/zengshan/wz-20260914/chapter-035/",
+      "origin": "复",
+      "variant": "复",
+      "palace": "坤",
+      "shi": 1,
+      "values": [7, 8, 8, 8, 8, 8],
+      "lines": [
+        "子财",
+        "寅官",
+        "辰兄",
+        "丑兄",
+        "亥财",
+        "酉子"
+      ],
+      "changed": {},
+      "hidden": {
+        "2": "巳父"
+      },
+      "month": "卯",
+      "day": "丙辰",
+      "empty": "子丑"
+    },
+    {
+      "id": "zengshan-sun",
+      "locator": "增删卜易·飞伏神章，卯月丙辰日第二卦",
+      "source": "https://changxianyi.com/guji/zengshan/wz-20260914/chapter-035/",
+      "origin": "损",
+      "variant": "损",
+      "palace": "艮",
+      "shi": 3,
+      "values": [7, 7, 8, 8, 8, 7],
+      "lines": [
+        "巳父",
+        "卯官",
+        "丑兄",
+        "戌兄",
+        "子财",
+        "寅官"
+      ],
+      "changed": {},
+      "hidden": {},
+      "month": "卯",
+      "day": "丙辰",
+      "empty": "子丑"
+    },
+    {
+      "id": "zengshan-jian-xun",
+      "locator": "增删卜易·飞伏神章，卯月丙辰日第三卦",
+      "source": "https://changxianyi.com/guji/zengshan/wz-20260914/chapter-035/",
+      "origin": "渐",
+      "variant": "巽",
+      "palace": "艮",
+      "shi": 3,
+      "values": [8, 6, 7, 8, 7, 7],
+      "lines": [
+        "辰兄",
+        "午父",
+        "申子",
+        "未兄",
+        "巳父",
+        "卯官"
+      ],
+      "changed": {
+        "2": "亥财"
+      },
+      "hidden": {},
+      "month": "卯",
+      "day": "丙辰",
+      "empty": "子丑"
+    },
+    {
+      "id": "zengshan-kun-dui",
+      "locator": "增删卜易·飞伏神章，子月戊寅日",
+      "source": "https://changxianyi.com/guji/zengshan/wz-20260914/chapter-035/",
+      "origin": "困",
+      "variant": "兑",
+      "palace": "兑",
+      "shi": 1,
+      "values": [6, 7, 8, 7, 7, 8],
+      "lines": [
+        "寅财",
+        "辰父",
+        "午官",
+        "亥子",
+        "酉兄",
+        "未父"
+      ],
+      "changed": {
+        "1": "巳官"
+      },
+      "hidden": {},
+      "month": "子",
+      "day": "戊寅",
+      "empty": "申酉"
+    },
+    {
+      "id": "zengshan-guan-cui",
+      "locator": "增删卜易·飞伏神章，辛卯年丙申月丙子日",
+      "source": "https://upload.wikimedia.org/wikipedia/commons/4/42/NLC416-12jh005345-45344_%E5%A2%9E%E5%88%AA%E5%8D%9C%E6%98%93.pdf#page=116",
+      "origin": "观",
+      "variant": "萃",
+      "palace": "乾",
+      "shi": 4,
+      "values": [8, 8, 8, 6, 7, 9],
+      "lines": [
+        "未父",
+        "巳官",
+        "卯财",
+        "未父",
+        "巳官",
+        "卯财"
+      ],
+      "changed": {
+        "4": "亥子",
+        "6": "未父"
+      },
+      "hidden": {},
+      "month": "申",
+      "day": "丙子",
+      "empty": "申酉"
+    },
+    {
+      "id": "zengshan-bo-guan",
+      "locator": "增删卜易·六神章，戊子日",
+      "source": "https://changxianyi.com/guji/zengshan/wz-20260914/chapter-021/",
+      "origin": "剥",
+      "variant": "观",
+      "palace": "乾",
+      "shi": 5,
+      "values": [8, 8, 8, 8, 6, 7],
+      "lines": [
+        "未父",
+        "巳官",
+        "卯财",
+        "戌父",
+        "子子",
+        "寅财"
+      ],
+      "changed": {
+        "5": "巳官"
+      },
+      "hidden": {},
+      "month": null,
+      "day": "戊子",
+      "empty": "午未",
+      "spirits": [
+        "勾陈",
+        "腾蛇",
+        "白虎",
+        "玄武",
+        "青龙",
+        "朱雀"
+      ]
+    },
+    {
+      "id": "zengshan-tun-zhen",
+      "locator": "增删卜易·六神章，申月甲辰日",
+      "source": "https://changxianyi.com/guji/zengshan/wz-20260914/chapter-021/",
+      "origin": "屯",
+      "variant": "震",
+      "palace": "坎",
+      "shi": 2,
+      "values": [7, 8, 8, 6, 9, 8],
+      "lines": [
+        "子兄",
+        "寅子",
+        "辰官",
+        "申父",
+        "戌官",
+        "子兄"
+      ],
+      "changed": {
+        "4": "午财",
+        "5": "申父"
+      },
+      "hidden": {},
+      "month": "申",
+      "day": "甲辰",
+      "empty": "寅卯",
+      "spirits": [
+        "青龙",
+        "朱雀",
+        "勾陈",
+        "腾蛇",
+        "白虎",
+        "玄武"
+      ]
+    },
+    {
+      "id": "zengshan-bi",
+      "locator": "增删卜易·飞伏神章，卯月壬辰日",
+      "source": "https://changxianyi.com/guji/zengshan/wz-20260914/chapter-035/",
+      "origin": "贲",
+      "variant": "贲",
+      "palace": "艮",
+      "shi": 1,
+      "values": [7, 8, 7, 8, 8, 7],
+      "lines": [
+        "卯官",
+        "丑兄",
+        "亥财",
+        "戌兄",
+        "子财",
+        "寅官"
+      ],
+      "changed": {},
+      "hidden": {
+        "2": "午父"
+      },
+      "month": "卯",
+      "day": "壬辰",
+      "empty": "午未"
+    },
+    {
+      "id": "zhengzong-jiji-ge",
+      "locator": "卜筮正宗·十八问答附占验·第一问，辰月丙申日",
+      "source": "https://changxianyi.com/guji/bushi/wz-20260915/chapter-133/",
+      "origin": "既济",
+      "variant": "革",
+      "palace": "坎",
+      "shi": 3,
+      "values": [7, 8, 7, 6, 7, 8],
+      "lines": [
+        "卯子",
+        "丑官",
+        "亥兄",
+        "申父",
+        "戌官",
+        "子兄"
+      ],
+      "changed": {
+        "4": "亥兄"
+      },
+      "hidden": {},
+      "month": "辰",
+      "day": "丙申"
+    },
+    {
+      "id": "zhengzong-kun-heng",
+      "locator": "卜筮正宗·十八问答附占验·第一问，午月丁未日",
+      "source": "https://changxianyi.com/guji/bushi/wz-20260915/chapter-133/",
+      "origin": "困",
+      "variant": "恒",
+      "palace": "兑",
+      "shi": 1,
+      "values": [8, 7, 6, 7, 9, 8],
+      "lines": [
+        "寅财",
+        "辰父",
+        "午官",
+        "亥子",
+        "酉兄",
+        "未父"
+      ],
+      "changed": {
+        "3": "酉兄",
+        "5": "申兄"
+      },
+      "hidden": {},
+      "month": "午",
+      "day": "丁未"
+    },
+    {
+      "id": "zhengzong-daguo-ding",
+      "locator": "卜筮正宗·十八问答附占验·第一问，巳月乙未日",
+      "source": "https://changxianyi.com/guji/bushi/wz-20260915/chapter-133/",
+      "origin": "大过",
+      "variant": "鼎",
+      "palace": "震",
+      "shi": 4,
+      "values": [8, 7, 7, 7, 9, 6],
+      "lines": [
+        "丑财",
+        "亥父",
+        "酉官",
+        "亥父",
+        "酉官",
+        "未财"
+      ],
+      "changed": {
+        "5": "未财",
+        "6": "巳子"
+      },
+      "hidden": {},
+      "month": "巳",
+      "day": "乙未"
+    },
+    {
+      "id": "zhengzong-dun",
+      "locator": "卜筮正宗·卦爻呈象并飞伏神卦身定例·乾宫八卦",
+      "source": "https://changxianyi.com/guji/bushi/wz-20260915/chapter-056/",
+      "origin": "遁",
+      "variant": "遁",
+      "palace": "乾",
+      "shi": 2,
+      "values": [8, 8, 7, 7, 7, 7],
+      "lines": [
+        "丙辰父",
+        "丙午官",
+        "丙申兄",
+        "壬午官",
+        "壬申兄",
+        "壬戌父"
+      ],
+      "changed": {},
+      "hidden": {
+        "1": "甲子子",
+        "2": "甲寅财"
+      }
+    },
+    {
+      "id": "zhengzong-jin",
+      "locator": "卜筮正宗·卦爻呈象并飞伏神卦身定例·乾宫八卦",
+      "source": "https://changxianyi.com/guji/bushi/wz-20260915/chapter-056/",
+      "origin": "晋",
+      "variant": "晋",
+      "palace": "乾",
+      "shi": 4,
+      "values": [8, 8, 8, 7, 8, 7],
+      "lines": [
+        "乙未父",
+        "乙巳官",
+        "乙卯财",
+        "己酉兄",
+        "己未父",
+        "己巳官"
+      ],
+      "changed": {},
+      "hidden": {
+        "1": "甲子子"
+      }
+    },
+    {
+      "id": "zhengzong-dayou",
+      "locator": "卜筮正宗·卦爻呈象并飞伏神卦身定例·乾宫八卦",
+      "source": "https://changxianyi.com/guji/bushi/wz-20260915/chapter-056/",
+      "origin": "大有",
+      "variant": "大有",
+      "palace": "乾",
+      "shi": 3,
+      "values": [7, 7, 7, 7, 8, 7],
+      "lines": [
+        "甲子子",
+        "甲寅财",
+        "甲辰父",
+        "己酉兄",
+        "己未父",
+        "己巳官"
+      ],
+      "changed": {},
+      "hidden": {}
+    },
+    {
+      "id": "zhengzong-sheng",
+      "locator": "卜筮正宗·第九问，酉月丙辰日",
+      "source": "https://changxianyi.com/guji/bushi/wz-20260915/chapter-141/",
+      "origin": "升",
+      "variant": "升",
+      "palace": "震",
+      "shi": 4,
+      "values": [8, 7, 7, 8, 8, 8],
+      "lines": [
+        "辛丑财",
+        "辛亥父",
+        "辛酉官",
+        "癸丑财",
+        "癸亥父",
+        "癸酉官"
+      ],
+      "changed": {},
+      "hidden": {
+        "4": "庚午子"
+      },
+      "month": "酉",
+      "day": "丙辰"
+    },
+    {
+      "id": "zengshan-yi",
+      "locator": "增删卜易·六冲章，巳月戊戌日",
+      "source": "https://changxianyi.com/guji/zengshan/wz-20260914/chapter-023/",
+      "origin": "益",
+      "variant": "益",
+      "palace": "巽",
+      "shi": 3,
+      "values": [7, 8, 8, 8, 7, 7],
+      "lines": [
+        "子父",
+        "寅兄",
+        "辰财",
+        "未财",
+        "巳子",
+        "卯兄"
+      ],
+      "changed": {},
+      "month": "巳",
+      "day": "戊戌",
+      "empty": "辰巳"
+    }
+  ],
+  "shensha": {
+    "day_stem": {
+      "stars": ["天乙贵人", "文昌", "禄神", "阳刃"],
+      "rows": {
+        "甲": ["丑未", "巳", "寅", "卯"],
+        "乙": ["子申", "午", "卯", "寅"],
+        "丙": ["亥酉", "申", "巳", "午"],
+        "丁": ["亥酉", "酉", "午", "巳"],
+        "戊": ["丑未", "申", "巳", "午"],
+        "己": ["子申", "酉", "午", "巳"],
+        "庚": ["午寅", "亥", "申", "酉"],
+        "辛": ["午寅", "子", "酉", "申"],
+        "壬": ["卯巳", "寅", "亥", "子"],
+        "癸": ["卯巳", "卯", "子", "亥"]
+      }
+    },
+    "day_branch": {
+      "stars": ["驿马", "桃花", "劫煞", "华盖", "将星", "灾煞", "谋星"],
+      "rows": {
+        "申子辰": ["寅", "酉", "巳", "辰", "子", "午", "戌"],
+        "巳酉丑": ["亥", "午", "寅", "丑", "酉", "卯", "未"],
+        "寅午戌": ["申", "卯", "亥", "戌", "午", "子", "辰"],
+        "亥卯未": ["巳", "子", "申", "未", "卯", "酉", "丑"]
+      }
+    },
+    "month_branch": {
+      "stars": ["天喜", "天医"],
+      "rows": {
+        "寅": ["戌", "丑"], "卯": ["戌", "寅"], "辰": ["戌", "卯"],
+        "巳": ["丑", "辰"], "午": ["丑", "巳"], "未": ["丑", "午"],
+        "申": ["辰", "未"], "酉": ["辰", "申"], "戌": ["辰", "酉"],
+        "亥": ["未", "戌"], "子": ["未", "亥"], "丑": ["未", "子"]
+      }
+    }
+  },
+  "solar_terms": [
+    {
+      "source": "https://www.hko.gov.hk/en/gts/astron2026/files/2026cal03.pdf",
+      "term": "惊蛰 2026-03-05 21:59 UTC+08:00",
+      "before": [
+        "2026-03-05T21:55:00",
+        "丙午",
+        "庚寅"
+      ],
+      "after": [
+        "2026-03-05T22:05:00",
+        "丙午",
+        "辛卯"
+      ]
+    },
+    {
+      "source": "https://www.hko.gov.hk/en/gts/astron2026/files/2026cal03.pdf",
+      "term": "春分 2026-03-20 22:46 UTC+08:00（中气不换月）",
+      "before": [
+        "2026-03-20T22:40:00",
+        "丙午",
+        "辛卯"
+      ],
+      "after": [
+        "2026-03-20T22:50:00",
+        "丙午",
+        "辛卯"
+      ]
+    }
+  ]
+}

@@ -4,26 +4,85 @@ from __future__ import annotations
 
 import random
 from collections.abc import Sequence
-from typing import Literal
+from datetime import datetime
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_serializer, field_validator
+from tyme4py.solar import SolarDay
+
+from divicast.time_utils import check_naive_datetime
 
 
 CoinSide = Literal["text", "back"]
+_STATIC_LINE = {"enum": [7, 8]}
+
+
+def _json_integer_array(values: Any, info: ValidationInfo) -> Any:
+    """JSON Schema treats 7.0 and 7 as the same integer. Python casting inputs are strict."""
+    if info.mode != "json" or not isinstance(values, list):
+        return values
+    return [int(v) if isinstance(v, float) and v.is_integer() else v for v in values]
 
 
 class CastingInput(BaseModel):
     """Immutable input provenance; JSON values preserve initial-to-top ordering."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        json_schema_extra={
+            "if": {"properties": {"input_format": {"const": "meihua_time"}}},
+            "then": {
+                "required": ["values"],
+                "properties": {
+                    "values": {
+                        "type": "array",
+                        "minItems": 6,
+                        "maxItems": 6,
+                        "items": {"enum": [6, 7, 8, 9]},
+                        "contains": {"enum": [6, 9]},
+                        "minContains": 1,
+                        "maxContains": 1,
+                        # A yang third line makes the lower trigram number odd, so even positions must be static.
+                        "if": {"prefixItems": [{}, {}, {"enum": [7, 9]}]},
+                        "then": {"prefixItems": [{}, _STATIC_LINE, {}, _STATIC_LINE, {}, _STATIC_LINE]},
+                        "else": {"prefixItems": [_STATIC_LINE, {}, _STATIC_LINE, {}, _STATIC_LINE]},
+                    },
+                    "coin_side": {"type": "null"},
+                },
+            },
+        },
+    )
 
-    input_format: Literal["legacy_yaogua", "line_values", "coin_counts", "random_three_coins"] = Field(
-        description="输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数或模拟三硬币"
+    input_format: Literal["legacy_yaogua", "line_values", "coin_counts", "random_three_coins", "meihua_time"] = Field(
+        description="输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数、模拟三硬币或梅花年月日时"
     )
     values: tuple[int, ...] | None = Field(
-        default=None, min_length=6, max_length=6, description="手动输入的原始六值，初爻到上爻；随机起卦不伪造此记录"
+        default=None, validate_default=True, min_length=6, max_length=6,
+        description="手动输入的原始六值或梅花时间法导出的六爻值，初爻到上爻；随机起卦不伪造此记录",
     )
     coin_side: CoinSide | None = Field(default=None, description="仅用于coin_counts：text=传统字面、back=传统背面")
+
+    @field_validator("values", mode="before")
+    @classmethod
+    def _validate_meihua_values(cls, values: Any, info: ValidationInfo) -> Any:
+        if info.data.get("input_format") != "meihua_time":
+            return values
+        lines = _six_values(_json_integer_array(values, info), 6, 9)
+        moving = [i for i, value in enumerate(lines, 1) if value in (6, 9)]
+        if len(moving) != 1:
+            raise ValueError("meihua_time requires exactly one moving line (6 or 9)")
+        # The lower trigram number (mod 8) and moving position (mod 6) come from the same sum.
+        lower_is_odd = lines[2] in (7, 9)
+        if (moving[0] % 2 == 1) != lower_is_odd:
+            raise ValueError("meihua_time moving position and lower trigram number must have the same parity")
+        return lines
+
+    @field_validator("coin_side")
+    @classmethod
+    def _validate_meihua_coin_side(cls, side: CoinSide | None, info: ValidationInfo) -> CoinSide | None:
+        if info.data.get("input_format") == "meihua_time" and side is not None:
+            raise ValueError("meihua_time has no coin_side")
+        return side
 
     @field_serializer("values")
     def serialize_values(self, values: tuple[int, ...] | None) -> list[int] | None:
@@ -72,3 +131,29 @@ def normalize_casting(
         return values, CastingInput(input_format="legacy_yaogua", values=values)
     codes = tuple(random.randrange(8).bit_count() for _ in range(6))
     return codes, CastingInput(input_format="random_three_coins")
+
+
+# 先天卦数: 乾兑离震巽坎艮坤. In each trigram, read initial to top.
+_TRIGRAMS = ("111", "110", "101", "100", "011", "010", "001", "000")
+
+
+def meihua_time_line_values(now: datetime) -> tuple[int, ...]:
+    """Return a one-moving-line cast from caller-normalized UTC+08:00 civil time.
+
+    Lunar date changes at civil midnight. The 子 double-hour begins at 23:00.
+    A leap month uses its nominal month number, not its ordinal in that year.
+    """
+    now = check_naive_datetime(now)
+    lunar_day = SolarDay.from_ymd(now.year, now.month, now.day).get_lunar_day()
+    month = lunar_day.get_lunar_month()
+    year_branch = month.get_lunar_year().get_sixty_cycle().get_earth_branch().get_index() + 1
+    hour_branch = ((now.hour + 1) // 2) % 12 + 1
+    upper_total = year_branch + month.get_month() + lunar_day.get_day()
+    total = upper_total + hour_branch
+    upper = _TRIGRAMS[(upper_total - 1) % 8]
+    lower = _TRIGRAMS[(total - 1) % 8]
+    moving = (total - 1) % 6
+    return tuple(
+        (9 if bit == "1" else 6) if i == moving else (7 if bit == "1" else 8)
+        for i, bit in enumerate(lower + upper)
+    )
