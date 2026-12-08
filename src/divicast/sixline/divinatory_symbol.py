@@ -4,6 +4,8 @@ import datetime
 from collections.abc import Mapping, Sequence
 from typing import List, Self
 
+from typing_extensions import deprecated
+
 from divicast.entities.daemon import Daemon
 from divicast.entities.ganzhi import Dizhi, Tiangan
 from divicast.entities.liushen import Liushen
@@ -130,9 +132,10 @@ def create_line_position(n: int) -> LinePosition:
 
 
 class DivinatorySymbol:
-    """
-    六爻卦象
+    """六爻卦象。
 
+    起卦时可用 now 指定已归一化的无时区时间，省略时取本地当前时间。
+    四柱默认根据时间和 calc_rules 推算，也可用 bazi 直接提供四柱。bazi 与 calc_rules 互斥。
     """
 
     """
@@ -195,6 +198,49 @@ class DivinatorySymbol:
         self.lines = []
 
     @classmethod
+    def cast_random(
+        cls,
+        *,
+        now: datetime.datetime | None = None,
+        bazi: FourPillars | None = None,
+        calc_rules: Mapping[str, str] | None = None,
+    ) -> Self:
+        """从初爻到上爻各模拟一次三枚公平硬币，生成卦盘。"""
+        return cls._create(now=now, bazi=bazi, calc_rules=calc_rules)
+
+    @classmethod
+    def from_line_values(
+        cls,
+        line_values: Sequence[int],
+        *,
+        now: datetime.datetime | None = None,
+        bazi: FourPillars | None = None,
+        calc_rules: Mapping[str, str] | None = None,
+    ) -> Self:
+        """按初爻到上爻的六个标准爻值排盘，6 老阴、7 少阳、8 少阴、9 老阳。"""
+        if line_values is None:
+            raise ValueError("from_line_values requires six line values in 6..9")
+        return cls._create(line_values=line_values, now=now, bazi=bazi, calc_rules=calc_rules)
+
+    @classmethod
+    def from_coin_counts(
+        cls,
+        coin_counts: Sequence[int],
+        *,
+        coin_side: CoinSide,
+        now: datetime.datetime | None = None,
+        bazi: FourPillars | None = None,
+        calc_rules: Mapping[str, str] | None = None,
+    ) -> Self:
+        """按初爻到上爻的六次铜钱计数（每次 0–3 枚）排盘，text 记录字面枚数，back 记录背面枚数。"""
+        if coin_counts is None:
+            raise ValueError("from_coin_counts requires six coin counts in 0..3")
+        return cls._create(coin_counts=coin_counts, coin_side=coin_side, now=now, bazi=bazi, calc_rules=calc_rules)
+
+    @classmethod
+    @deprecated(
+        "DivinatorySymbol.create() is deprecated. Use cast_random(), from_line_values(), or from_coin_counts()."
+    )
     def create(
         cls,
         cnts: Sequence[int] | None = None,
@@ -207,7 +253,7 @@ class DivinatorySymbol:
         calc_rules: Mapping[str, str] | None = None,
     ) -> Self:
         """
-        创建一个六爻卦象实例。
+        已弃用的兼容入口。新代码请用 cast_random、from_line_values 或 from_coin_counts。
         :param cnts: 旧版 0–3 编码，初爻到上爻；保留旧调用，不表示传统字面数
         :param now: 当前排盘时间，必须是调用方已归一化的 naive datetime，默认为当前本地时间
         :param bazi: 显式 FourPillars；提供时不推算历法，不能同时指定 calc_rules
@@ -216,6 +262,28 @@ class DivinatorySymbol:
         :param coin_side: text=字面，back=背面，采用传统铜钱法
         :param calc_rules: zi_hour=default_next_day（默认23点）或 lunar_sect2_day_same（0点日界）
         """
+        return cls._create(
+            cnts=cnts,
+            now=now,
+            bazi=bazi,
+            line_values=line_values,
+            coin_counts=coin_counts,
+            coin_side=coin_side,
+            calc_rules=calc_rules,
+        )
+
+    @classmethod
+    def _create(
+        cls,
+        *,
+        now: datetime.datetime | None,
+        bazi: FourPillars | None,
+        calc_rules: Mapping[str, str] | None,
+        cnts: Sequence[int] | None = None,
+        line_values: Sequence[int] | None = None,
+        coin_counts: Sequence[int] | None = None,
+        coin_side: CoinSide | None = None,
+    ) -> Self:
         d = cls()
         d._time = check_naive_datetime(now) if now is not None else datetime.datetime.now()
         if bazi is not None and not isinstance(bazi, FourPillars):
@@ -372,16 +440,11 @@ class DivinatorySymbol:
             return
 
         # 伏神
-        d = DivinatorySymbol.create(
-            [
-                2 - (self.origin_hexagram.belongs_to_trigram().num >> 0 & 0b001),
-                2 - (self.origin_hexagram.belongs_to_trigram().num >> 1 & 0b001),
-                2 - (self.origin_hexagram.belongs_to_trigram().num >> 2 & 0b001),
-                2 - (self.origin_hexagram.belongs_to_trigram().num >> 0 & 0b001),
-                2 - (self.origin_hexagram.belongs_to_trigram().num >> 1 & 0b001),
-                2 - (self.origin_hexagram.belongs_to_trigram().num >> 2 & 0b001),
-            ],
-            self._time,
+        palace = self.origin_hexagram.belongs_to_trigram()
+        trigram_values = [7 if palace.num & (1 << i) else 8 for i in range(3)]
+        d = DivinatorySymbol.from_line_values(
+            trigram_values * 2,
+            now=self._time,
             bazi=self.bazi,  # 飞伏装配与时间无关，复用四柱，避免额外读取当前时钟。
         )
         for r in diffs:

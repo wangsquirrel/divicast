@@ -42,40 +42,24 @@
 
 ### 1. 起卦入口
 
-当前提供的主入口是：
+三个类方法均返回装配完成的 `DivinatorySymbol`。手动录入顺序统一为初爻到上爻。
 
-```python
-DivinatorySymbol.create(
-    cnts=None, now=None, bazi=None,
-    *, line_values=None, coin_counts=None, coin_side=None, calc_rules=None,
-)
-```
-
-已经实现：
-
-- 支持直接传入 6 次摇卦结果
-- 不传摇卦结果时自动随机生成
-- 支持显式传入起卦时间
-- 支持显式传入八字
-- 不传八字时根据时间自动生成起卦四柱
-
-三种记录入口互斥，顺序统一为初爻到上爻：
-
-| 输入 | 含义 |
+| 起卦方法 | 用途 |
 | --- | --- |
-| `cnts` | 旧版编码：0 老阴、1 少阳、2 少阴、3 老阳，保持既有盘面兼容 |
-| `line_values` | 标准值：6 老阴、7 少阳、8 少阴、9 老阳；推荐新调用使用 |
-| `coin_counts` + `coin_side` | 传统铜钱计数；`text` 字面或 `back` 背面必须显式指定 |
+| `DivinatorySymbol.cast_random()` | 每爻模拟三枚公平硬币，6、7、8、9 的权重为 1∶3∶3∶1 |
+| `DivinatorySymbol.from_line_values(line_values)` | 录入六个标准爻值，6 老阴、7 少阳、8 少阴、9 老阳 |
+| `DivinatorySymbol.from_coin_counts(coin_counts, coin_side="text")` | 录入六次铜钱计数，每次 0–3 枚。必须用关键字 `coin_side` 声明数的是字面（`"text"`）还是背面（`"back"`） |
 
-传统铜钱法按字面计 2、背面计 3 相加；字面数 0/1/2/3 对应标准值 9/8/7/6，
-背面数则对应 6/7/8/9。旧文档把 `cnts`／`yaogua` 称为字面数有误；不能因此
-自动翻转历史记录。现代硬币应先明确字面与背面的对应，不作猜测。
+传统铜钱法按字面计 2、背面计 3 相加。字面枚数 0/1/2/3 对应标准值 9/8/7/6，
+背面枚数则对应 6/7/8/9。使用现代硬币时，先约定哪一面对应传统字面。
+手动输入会被保存为不可变记录，传入 `None`、空序列或非法数值会抛出 `ValueError`。
 
-只在三种记录都为 `None` 时模拟三枚公平硬币，四种爻值权重为 1:3:3:1。
-空记录、非六项、越界、浮点数、布尔值、互斥参数或未声明计数面均抛出 `ValueError`。
-输入被复制为不可变记录，修改调用方的列表不会影响已生成的盘面。
+兼容入口 `DivinatorySymbol.create(cnts=None, now=None, bazi=None, *, line_values=None, coin_counts=None, coin_side=None, calc_rules=None)`
+已弃用，调用时发出 `DeprecationWarning`。旧入口的三种记录互斥，全部为 `None` 时随机起卦。
+回放历史 `yaogua` 可用 `create(cnts=yaogua)` 保留 `legacy_yaogua` 来源。
+若改用 `from_line_values([code + 6 for code in yaogua])`，则按相同爻值排盘，来源记作 `line_values`。
 
-时间约定：
+三个方法均接受仅限关键字的 `now`、`bazi` 和 `calc_rules`。
 
 - 只接受 `naive datetime`
 - 调用方必须先完成时区、地点、真太阳时等归一化
@@ -235,7 +219,8 @@ StandardDivinatorySymbolOutput
 使用 `exclude_none=True` 序列化时省略。读取旧 JSON 时允许缺少新增字段，保持未知，
 不会自动补造输入或历法来源。新建盘面总会提供这三项元数据。
 
-模型与随包的 `schema.json` 同步维护；`yaogua` 校验恰好六项合法编码。
+模型与随包的 `schema.json` 都要求 `yaogua` 恰好有六项合法编码。
+回读 `casting` 时也按记录方式校验。例如铜钱记录必须含六个 0–3 的整数，并注明 `coin_side` 为 `text` 或 `back`。
 
 ### 2. 时间与背景信息
 

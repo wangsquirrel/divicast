@@ -84,7 +84,7 @@ class TestSharedPillars(unittest.TestCase):
     def test_both_charts_share_domain_types_and_preserve_different_defaults(self) -> None:
         dt = datetime(2026, 9, 16, 23)
         birth_chart = BirthChart.create(dt, Gender.Male)
-        sixline = DivinatorySymbol.create(now=dt, line_values=[7] * 6)
+        sixline = DivinatorySymbol.from_line_values([7] * 6, now=dt)
         self.assertIs(type(birth_chart.pillars), FourPillars)
         self.assertIs(type(sixline.bazi), FourPillars)
         self.assertEqual("癸巳", str(birth_chart.pillars.day))
@@ -111,7 +111,7 @@ class TestSharedPillars(unittest.TestCase):
                 with self.subTest(time=dt, rule=rule):
                     rules = {"zi_hour": rule}
                     birth_chart = BirthChart.create(dt, Gender.Male, calc_rules=rules)
-                    sixline = DivinatorySymbol.create(now=dt, line_values=[7] * 6, calc_rules=rules)
+                    sixline = DivinatorySymbol.from_line_values([7] * 6, now=dt, calc_rules=rules)
                     self.assertEqual(birth_chart.pillars, sixline.bazi)
 
     def test_explicit_pillars_are_shared_without_copying_or_recalculation(self) -> None:
@@ -121,7 +121,7 @@ class TestSharedPillars(unittest.TestCase):
             side_effect=AssertionError("do not recalculate"),
         ):
             # 姤需要装伏神，连同辅助卦一起验证显式四柱的复用。
-            chart = DivinatorySymbol.create(cnts=[2, 1, 1, 1, 1, 1], now=datetime(2024, 1, 1), bazi=pillars)
+            chart = DivinatorySymbol.from_line_values([8, 7, 7, 7, 7, 7], now=datetime(2024, 1, 1), bazi=pillars)
         self.assertIs(chart.bazi, pillars)
         self.assertEqual("provided", chart.calendar.pillar_source)
         self.assertIsNone(chart.calendar.zi_hour)
@@ -131,4 +131,4 @@ class TestSharedPillars(unittest.TestCase):
         lookalike = SimpleNamespace(year=pillars.year, month=pillars.month, day=pillars.day, hour=pillars.hour)
         for invalid in (str(pillars), tuple(pillars), lookalike):
             with self.subTest(value=invalid), self.assertRaises(TypeError):
-                DivinatorySymbol.create(now=datetime(2024, 1, 1), line_values=[7] * 6, bazi=invalid)
+                DivinatorySymbol.from_line_values([7] * 6, now=datetime(2024, 1, 1), bazi=invalid)

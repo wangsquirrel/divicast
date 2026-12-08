@@ -19,7 +19,6 @@
               "type": "null"
             }
           ],
-          "default": "tyme_UTC+08:00",
           "description": "节气时刻采用tyme的UTC+08:00基准；显式四柱时未知",
           "title": "Solar Terms"
         },
@@ -33,7 +32,6 @@
               "type": "null"
             }
           ],
-          "default": "lichun",
           "description": "按立春交接时刻换年；显式四柱时未知",
           "title": "Year Boundary"
         },
@@ -47,7 +45,6 @@
               "type": "null"
             }
           ],
-          "default": "jie",
           "description": "按十二节交接时刻换月，不按公历或农历月初；显式四柱时未知",
           "title": "Month Boundary"
         },
@@ -64,7 +61,6 @@
               "type": "null"
             }
           ],
-          "default": "23:00",
           "description": "本次日柱换日时刻；时柱算法由zi_hour标识；显式四柱时未知",
           "title": "Day Boundary"
         },
@@ -81,7 +77,6 @@
               "type": "null"
             }
           ],
-          "default": "default_next_day",
           "description": "本次实际采用的Tyme晚子时算法；显式四柱时未知",
           "title": "Zi Hour"
         },
@@ -101,6 +96,82 @@
     },
     "CastingInput": {
       "description": "Immutable input provenance; JSON values preserve initial-to-top ordering.",
+      "oneOf": [
+        {
+          "properties": {
+            "input_format": {
+              "const": "legacy_yaogua"
+            },
+            "values": {
+              "items": {
+                "maximum": 3,
+                "minimum": 0
+              },
+              "type": "array"
+            },
+            "coin_side": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "values"
+          ]
+        },
+        {
+          "properties": {
+            "input_format": {
+              "const": "line_values"
+            },
+            "values": {
+              "items": {
+                "maximum": 9,
+                "minimum": 6
+              },
+              "type": "array"
+            },
+            "coin_side": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "values"
+          ]
+        },
+        {
+          "properties": {
+            "input_format": {
+              "const": "coin_counts"
+            },
+            "values": {
+              "items": {
+                "maximum": 3,
+                "minimum": 0
+              },
+              "type": "array"
+            },
+            "coin_side": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "values",
+            "coin_side"
+          ]
+        },
+        {
+          "properties": {
+            "input_format": {
+              "const": "random_three_coins"
+            },
+            "values": {
+              "type": "null"
+            },
+            "coin_side": {
+              "type": "null"
+            }
+          }
+        }
+      ],
       "properties": {
         "input_format": {
           "description": "输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数或模拟三硬币",

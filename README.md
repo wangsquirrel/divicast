@@ -36,8 +36,8 @@ pip install .
 ```python
 from divicast.sixline import DivinatorySymbol, rich_draw_divination, to_standard_format
 
-# 创建一个六爻卦象
-d = DivinatorySymbol.create()
+# 模拟摇三枚铜钱，共摇六次
+d = DivinatorySymbol.cast_random()
 
 # 输出文本排版格式的卦象
 rich_draw_divination(d)
@@ -46,27 +46,31 @@ rich_draw_divination(d)
 print(to_standard_format(d).model_dump_json(exclude_none=True))
 ```
 
-从 0.2.4 起，新调用推荐使用标准爻值，顺序为初爻到上爻：
+手动录入时，可用标准爻值或铜钱计数。两者都从初爻排到上爻。
 
 ```python
 from datetime import datetime
 
-d = DivinatorySymbol.create(
+from divicast.sixline import DivinatorySymbol
+
+d = DivinatorySymbol.from_line_values(
+    [6, 7, 8, 9, 6, 7],
     now=datetime(2026, 2, 4, 4, 30, 0),
-    line_values=[6, 7, 8, 9, 6, 7],
     calc_rules={"zi_hour": "default_next_day"},
 )
-# 同一盘的传统铜钱字面计数：
-d = DivinatorySymbol.create(
+# 同一盘也可以用传统铜钱的字面枚数录入
+d = DivinatorySymbol.from_coin_counts(
+    [3, 2, 1, 0, 3, 2], coin_side="text",
     now=datetime(2026, 2, 4, 4, 30, 0),
-    coin_counts=[3, 2, 1, 0, 3, 2], coin_side="text",
 )
 ```
 
-`line_values` 中 6 老阴、7 少阳、8 少阴、9 老阳。`coin_side` 必须指定为 `text`
-（字面）或 `back`（背面）；三种输入互斥。旧 `cnts` 和 JSON `yaogua` 仍保持原来的
-0–3 编码，**不表示传统铜钱字面枚数**。空列表和非法输入会报错，只有未提供记录时才随机。
-输出新增 `line_values`、`casting` 和 `calendar`，供 CLI、MCP 和 Python 调用统一消费。
+`line_values` 中 6 老阴、7 少阳、8 少阴、9 老阳。`coin_side` 必须指定为 `"text"`
+（字面）或 `"back"`（背面）。两个手动入口都要求六个有效整数。
+
+`DivinatorySymbol.create(...)` 已标记为弃用，仍接受原有参数，调用时发出 `DeprecationWarning`。
+旧 `cnts` 和 JSON `yaogua` 的 0–3 依次表示老阴、少阳、少阴、老阳。要把旧编码转为标准爻值，每项加 6 即可。
+输出包含 `line_values`、`casting` 和 `calendar`，供 CLI、MCP 和 Python 调用统一消费。
 详见[六爻模块说明](docs/sixline_module.md)。
 
 ### 八字
@@ -99,7 +103,7 @@ print(output.model_dump_json(exclude_none=True))
 ## 时间约定
 
 - 本库不处理时区、地点、真太阳时换算。
-- 传入 `BirthChart.create()`、`to_standard_format()`、`DivinatorySymbol.create()` 的时间，必须是调用方已经归一化好的排盘时间。
+- 传入八字 `BirthChart.create()`、`to_standard_format()` 及六爻起卦方法的时间，必须是调用方已经归一化好的排盘时间。
 - 当前只接受 `naive datetime`。如果传入带 `tzinfo` 的 aware `datetime`，库会直接拒绝。
 - 如果你的业务口径是“当地真太阳时排盘”，请先在调用方完成转换，再把转换后的 `naive datetime` 传入本库。
 - 六爻和共享四柱函数完整保留分秒，默认立春换年、十二节换月、23 点换日；
