@@ -8,6 +8,7 @@ from divicast.entities.relative import Relative
 from divicast.entities.trigram import Hexagram, Trigram
 from divicast.entities.wuxing import Wuxing
 from divicast.sixline.divinatory_symbol import DivinatorySymbol
+from tests.sixline_cases import expected_stars
 
 
 class TestHexagram(unittest.TestCase):
@@ -111,19 +112,10 @@ class TestDivinatorySymbol(unittest.TestCase):
         self.assertEqual(d.lines[1].variant.zhi, Dizhi["丑"])
         self.assertEqual(d.lines[1].variant.wuxing, Wuxing["土"])
         # 神煞
-        self.assertEqual(d.daemons[Daemon.Tianyiguiren], [Dizhi.Hai, Dizhi.You])
-        self.assertEqual(d.daemons[Daemon.Yima], [Dizhi.Shen])
-        self.assertEqual(d.daemons[Daemon.Taohua], [Dizhi.Mou])
-        self.assertEqual(d.daemons[Daemon.Wenchang], [Dizhi.Shen])
-        self.assertEqual(d.daemons[Daemon.Lushen], [Dizhi.Si])
-        self.assertEqual(d.daemons[Daemon.Jiesha], [Dizhi.Hai])
-        self.assertEqual(d.daemons[Daemon.Huagai], [Dizhi.Xu])
-        self.assertEqual(d.daemons[Daemon.Jiangxing], [Dizhi.Wu])
-        self.assertEqual(d.daemons[Daemon.Tianxi], [Dizhi.Chou])
-        self.assertEqual(d.daemons[Daemon.Tianyi], [Dizhi.Si])
-        self.assertEqual(d.daemons[Daemon.Yangren], [Dizhi.Wu])
-        self.assertEqual(d.daemons[Daemon.Zaisha], [Dizhi.Zi])
-        self.assertEqual(d.daemons[Daemon.Mouxing], [Dizhi.Chen])
+        self.assertEqual(d.daemons, {
+            Daemon[name]: [Dizhi[branch] for branch in positions]
+            for name, positions in expected_stars("丙午", "午").items()
+        })
 
         # 卦身
         self.assertEqual(d.guashen, Dizhi.Shen)

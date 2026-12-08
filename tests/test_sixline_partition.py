@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from itertools import product
 
 from divicast.sixline import DivinatorySymbol, to_standard_format
-from tests.sixline_cases import BRANCHES, CROSSCHECK, FIXTURES, KINSHIPS, STEMS, WITNESSES, reference_cast
+from tests.sixline_cases import BRANCHES, CROSSCHECK, DAY_BRANCH_STARS, FIXTURES, KINSHIPS, STEMS, reference_cast
 
 STYLES = ("default_next_day", "lunar_sect2_day_same")
 HKO_JIAZI = date(2026, 12, 16)
@@ -71,7 +71,7 @@ class TestSixlinePartition(unittest.TestCase):
         self.assertEqual(tuple(map(str, chart.six_denties)),
                          tuple(name.replace("螣", "腾") for name in spirits))
         huagai = next(value for name, value in chart.daemons.items() if str(name) == "华盖")
-        self.assertEqual("".join(map(str, huagai)), WITNESSES["huagai"]["expected_by_day_branch"][day[1]])
+        self.assertEqual("".join(map(str, huagai)), DAY_BRANCH_STARS[day[1]]["华盖"])
 
     def check_cast(self, chart, back, ref, *, detailed=False):
         a, b, base, variant = ref

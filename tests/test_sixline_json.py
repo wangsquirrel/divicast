@@ -62,7 +62,9 @@ class TestSixlineJson(unittest.TestCase):
                 to_standard_format(DivinatorySymbol.create(now=datetime.fromisoformat(case["now"]), **kwargs))
                 for kwargs in inputs
             ]
-        for chart in charts + self.year_turn:
+        default_clock = to_standard_format(DivinatorySymbol.create(line_values=case["expected"]["line_values"]))
+        self.assertEqual(default_clock.calendar.time_basis, "system_clock_utc8")
+        for chart in [*charts, *self.year_turn, default_clock]:
             self.validators[0].validate(chart.model_dump())
             for exclude_none in (False, True):
                 with self.subTest(source=chart.casting, time=chart.time, exclude_none=exclude_none):
@@ -70,6 +72,9 @@ class TestSixlineJson(unittest.TestCase):
 
     def test_legacy_records_and_optional_fields(self):
         wire = self.year_turn[0].model_dump(mode="json", exclude_none=True)
+        old_calendar = wire["calendar"].copy()
+        del old_calendar["time_basis"]
+        self.assertEqual(self.assert_accepts(json.dumps(wire | {"calendar": old_calendar})), self.year_turn[0])
         legacy = legacy_fields(wire)
         for record in (legacy, legacy | dict.fromkeys(("line_values", "casting", "calendar"))):
             result = self.assert_accepts(json.dumps(record))

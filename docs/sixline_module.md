@@ -80,7 +80,7 @@ DivinatorySymbol.create(
 - 只接受 `naive datetime`
 - 调用方必须先完成时区、地点、真太阳时等归一化
 - 库内不做时区换算和真太阳时修正
-- 不传 `now` 时，默认使用当前本地 `naive datetime`
+- 省略 `now` 时，`create` 从系统时钟读取当前北京时间（UTC+08:00），按此时间排盘
 - 完整保留分秒；节气时刻以 tyme 的 UTC+08:00 为基准，调用方负责明确时间基准
 - 默认按立春换年、十二节交接换月、23 点换日，不读取或修改全局 `LunarHour.provider`
 - `calc_rules={"zi_hour": "default_next_day"}` 为默认规则；
@@ -185,7 +185,9 @@ DivinatorySymbol.create(
 - 灾煞
 - 谋星
 
-六爻神煞取法采用 `sixline/divinatory_symbol.py` 中的固定规则；不同流派对天乙贵人、天医等可能存在条件变体，当前暂未提供流派配置或变体切换。
+天乙贵人、文昌、禄神、阳刃按日干取，天喜、天医按月支取，其余七项按日支三合局取。
+本库的阳刃取日干帝旺，从禄位起阳干顺行一支、阴干逆行一支。乙日取寅，丁己日取巳，辛日取申，癸日取亥。
+《卜筮正宗·禄马羊刃歌》另有阴干也顺行的取法，其中乙日取辰。[取法与核对来源](../tests/fixtures/sixline_reference.md#十三项六爻神煞)
 
 此外，还实现了：
 
@@ -242,8 +244,9 @@ StandardDivinatorySymbolOutput
 
 `calendar` 含 `time_basis`、`solar_terms`、`year_boundary`、`month_boundary`、
 `day_boundary`、`zi_hour`、`pillar_source`。显式四柱的未知口径为 `None`，
-使用 `exclude_none=True` 序列化时省略。读取旧 JSON 时允许缺少新增字段，保持未知，
-不会自动补造输入或历法来源。新建盘面总会提供这三项元数据。
+使用 `exclude_none=True` 序列化时省略。`pillar_source` 记录四柱来源，`time_basis` 单独记录盘面时间来源。
+显式传入 `now` 对应 `caller_normalized_naive`，省略 `now` 对应 `system_clock_utc8`。固定旧枚举的客户端需更新 Schema 才能校验后一种盘。
+旧 JSON 整体缺少 `calendar` 时读回为空。已有 `calendar` 对象但缺少 `time_basis` 时沿用旧默认值 `caller_normalized_naive`。历史记录无法据此还原生成机器的时区。
 
 可以把排好的盘保存为 JSON，再读回同一份记录。
 
@@ -358,7 +361,8 @@ restored = StandardDivinatorySymbolOutput.model_validate_json(payload)
 - `tests/test_divinatory_symbol.py`
 - `tests/test_sixline_contract.py` 检查各种起卦输入、随机权重、边界时刻、输入隔离和按次历法。
 - `tests/test_sixline_crosscheck.py` 对照古籍和外部卦表，再逐爻核对全部 4,096 种本变组合。
-- `tests/test_sixline_meihua_time.py` 覆盖 192 个可达卦对、农历跨年、闰月和两种日界下的四柱。
+- `tests/test_sixline_meihua_time.py` 覆盖 192 个可达卦对、两条古例、春节、闰月和两种四柱日界。十二个时辰交界各测前一秒和整点，日期覆盖十二年支及十二个月份。
+- `tests/test_sixline_witnesses.py` 重放古籍盘例，并对照固定表检查六十甲子日和十二个月支的十三项神煞。
 - `tests/test_sixline_coin_time.py` 用同一组日期分别重放标准爻值、铜钱字面和背面三种输入。
 - `tests/test_sixline_json.py` 用五种来源的实盘检查 JSON 往返、旧盘兼容以及模型和 Schema 对错误记录的处理。
 - `tests/fixtures/sixline_reference.json` 和 `sixline_reference.md`：独立基准及来源说明

@@ -108,6 +108,7 @@ print(output.model_dump_json(exclude_none=True))
 - 本库不处理时区、地点、真太阳时换算。
 - 传入 `BirthChart.create()`、`to_standard_format()`、`DivinatorySymbol.create()` 的时间，必须是调用方已经归一化好的排盘时间。
 - 当前只接受 `naive datetime`。如果传入带 `tzinfo` 的 aware `datetime`，库会直接拒绝。
+- 六爻 `DivinatorySymbol.create()` 省略 `now` 时读取当前北京时间（UTC+08:00），在 JSON 中标为 `calendar.time_basis="system_clock_utc8"`。显式传入的时间标为 `caller_normalized_naive`。
 - 如果你的业务口径是“当地真太阳时排盘”，请先在调用方完成转换，再把转换后的 `naive datetime` 传入本库。
 - 六爻和共享四柱函数完整保留分秒，默认立春换年、十二节换月、23 点换日；
   `calc_rules={"zi_hour": "lunar_sect2_day_same"}` 可选择 Tyme 流派 2 的日界，

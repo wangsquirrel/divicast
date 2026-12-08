@@ -24,6 +24,23 @@ with (FIXTURES / "sixline_meihua_time.csv").open(encoding="utf-8", newline="") a
 MEIHUA_YEAR_TURN = ("2020-01-24T23:59:59", "2020-01-25T00:00:00")
 
 
+def _star_table(basis):
+    table = WITNESSES["shensha"][basis]
+    return {
+        symbol: dict(zip(table["stars"], cells, strict=True))
+        for group, cells in table["rows"].items() for symbol in group
+    }
+
+
+STEM_STARS = _star_table("day_stem")
+DAY_BRANCH_STARS = _star_table("day_branch")
+MONTH_STARS = _star_table("month_branch")
+
+
+def expected_stars(day, month):
+    return STEM_STARS[day[0]] | DAY_BRANCH_STARS[day[1]] | MONTH_STARS[month]
+
+
 def chart(now=DEFAULT_TIME, **inputs):
     return to_standard_format(DivinatorySymbol.create(now=now, **inputs)).model_dump(mode="json", exclude_none=True)
 

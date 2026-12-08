@@ -3,7 +3,7 @@
 import unittest
 from datetime import datetime
 
-from tests.sixline_cases import BRANCHES, WITNESSES, chart, chart_from_record
+from tests.sixline_cases import BRANCHES, CROSSCHECK, WITNESSES, chart, chart_from_record, expected_stars
 
 RELATIVES = dict(zip("父兄子财官", ("父母", "兄弟", "子孙", "妻财", "官鬼"), strict=True))
 
@@ -49,13 +49,16 @@ class TestSixlineWitnesses(unittest.TestCase):
                 if "spirits" in case:
                     self.assertEqual([x["liushen"] for x in lines], case["spirits"])
 
-    def test_huagai_is_the_tomb_branch_of_the_day_branch_trine(self):
-        for branch, expected in WITNESSES["huagai"]["expected_by_day_branch"].items():
-            with self.subTest(day_branch=branch):
-                day = "甲乙"[BRANCHES.index(branch) % 2] + branch
-                result = chart_from_record([7] * 6, day=day)
-                stars = {x["name"]: x["zhi"] for x in result["shensha"]}
-                self.assertEqual(stars["华盖"], [expected])
+    def test_thirteen_stars_across_sixty_days_and_twelve_months(self):
+        cases = [(day, "寅") for day in CROSSCHECK["calendar_by_day"]]
+        cases.extend(("甲子", month) for month in BRANCHES if month != "寅")
+        for day, month in cases:
+            with self.subTest(day=day, month=month):
+                stars = chart_from_record([7] * 6, day=day, month=month)["shensha"]
+                expected = expected_stars(day, month)
+                self.assertEqual(len(stars), 13)
+                self.assertEqual({row["name"]: row["zhi"] for row in stars},
+                                 {name: list(positions) for name, positions in expected.items()})
 
     def test_month_changes_at_jie_but_not_at_zhongqi(self):
         for term in WITNESSES["solar_terms"]:

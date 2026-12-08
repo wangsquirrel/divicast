@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import os
+import time
 import unittest
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -138,6 +140,28 @@ class TestSixlineContract(unittest.TestCase):
             rich_draw_divination(meihua)
         self.assertIn("梅花年月日时", stream.getvalue())
 
+    @unittest.skipUnless(hasattr(time, "tzset"), "requires a selectable host time zone")
+    def test_default_clock_uses_beijing_time_in_both_host_zones(self):
+        instant = datetime(2026, 6, 8, 15, 30, tzinfo=timezone.utc).timestamp()
+
+        class FrozenClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls.fromtimestamp(instant, tz)
+
+        self.addCleanup(time.tzset)
+        with patch.dict(os.environ), patch("divicast.sixline.divinatory_symbol.datetime", FrozenClock):
+            for zone in ("UTC", "Asia/Shanghai"):
+                with self.subTest(zone=zone):
+                    os.environ["TZ"] = zone
+                    time.tzset()
+                    result = to_standard_format(DivinatorySymbol.create(line_values=[7] * 6))
+                    self.assertEqual(result.time, "2026-06-08 23:30:00")
+                    self.assertEqual(result.bazi, "丙午 甲午 甲寅 甲子")
+                    self.assertEqual(result.kongwang, "子丑")
+                    self.assertEqual(result.calendar.time_basis, "system_clock_utc8")
+                    self.assertEqual(result.calendar.pillar_source, "time")
+
     def test_lichun_minute_and_second_boundaries(self):
         for minute, second, year, month in [
             (0, 0, "乙巳", "己丑"),
@@ -206,7 +230,11 @@ class TestSixlineContract(unittest.TestCase):
         ):
             # 姤 needs a hidden line, so this also checks the subsidiary palace chart.
             result = chart(cnts=[2, 1, 1, 1, 1, 1], bazi=bazi)
+            implicit = to_standard_format(DivinatorySymbol.create(cnts=[2, 1, 1, 1, 1, 1], bazi=bazi))
         self.assertEqual(result["bazi"], str(bazi))
         self.assertEqual(result["calendar"], {"time_basis": "caller_normalized_naive", "pillar_source": "provided"})
+        self.assertEqual(implicit.bazi, str(bazi))
+        self.assertEqual(implicit.model_dump(exclude_none=True)["calendar"],
+                         {"time_basis": "system_clock_utc8", "pillar_source": "provided"})
         with self.assertRaises(ValueError):
             chart(cnts=[1] * 6, bazi=bazi, calc_rules={"zi_hour": "default_next_day"})

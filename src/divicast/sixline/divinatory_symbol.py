@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import datetime
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta, timezone
 from typing import List, Self
 
 from divicast.entities.daemon import Daemon
@@ -13,6 +13,7 @@ from divicast.entities.trigram import Hexagram, Line, Trigram
 from divicast.entities.wuxing import Wuxing
 from divicast.time_utils import (
     CalendarConvention,
+    TimeBasis,
     check_naive_datetime,
     create_four_pillars,
     create_kongwang,
@@ -20,6 +21,8 @@ from divicast.time_utils import (
 )
 
 from .casting import CastingInput, CoinSide, check_legacy_code, meihua_time_line_values, normalize_casting
+
+_BEIJING_TIMEZONE = timezone(timedelta(hours=8))
 
 
 def create_relative(obj: Wuxing, sub: Wuxing) -> Relative:
@@ -173,7 +176,7 @@ class DivinatorySymbol:
     }
 
     # 以下和时间有关
-    _time: datetime.datetime
+    _time: datetime
     bazi: FourPillars
     kongwang: tuple[Dizhi, Dizhi]  # 空亡
     daemons: dict[Daemon, List[Dizhi]]  # 神煞
@@ -198,7 +201,7 @@ class DivinatorySymbol:
     def create(
         cls,
         cnts: Sequence[int] | None = None,
-        now: datetime.datetime | None = None,
+        now: datetime | None = None,
         bazi: FourPillars | None = None,
         *,
         line_values: Sequence[int] | None = None,
@@ -209,7 +212,7 @@ class DivinatorySymbol:
         """
         创建一个六爻卦象实例。
         :param cnts: 旧版 0–3 编码，初爻到上爻；保留旧调用，不表示传统字面数
-        :param now: 当前排盘时间，必须是调用方已归一化的 naive datetime，默认为当前本地时间
+        :param now: 调用方已归一化的 naive datetime。省略时取当前北京时间（UTC+08:00）
         :param bazi: 显式 FourPillars；提供时不推算历法，不能同时指定 calc_rules
         :param line_values: 六个标准爻值（6老阴、7少阳、8少阴、9老阳）
         :param coin_counts: 六次三硬币枚数，须用 coin_side 指定字面或背面
@@ -217,7 +220,12 @@ class DivinatorySymbol:
         :param calc_rules: zi_hour=default_next_day（默认23点）或 lunar_sect2_day_same（0点日界）
         """
         d = cls()
-        d._time = check_naive_datetime(now) if now is not None else datetime.datetime.now()
+        if now is None:
+            d._time = datetime.now(_BEIJING_TIMEZONE).replace(tzinfo=None)
+            time_basis: TimeBasis = "system_clock_utc8"
+        else:
+            d._time = check_naive_datetime(now)
+            time_basis = "caller_normalized_naive"
         if bazi is not None and not isinstance(bazi, FourPillars):
             raise TypeError("bazi must be a FourPillars")
         if bazi is not None and calc_rules is not None:
@@ -229,7 +237,8 @@ class DivinatorySymbol:
 
         d.bazi = bazi if bazi is not None else create_four_pillars(d._time, calc_rules=rules)
         d.calendar = (
-            CalendarConvention.for_provided_pillars() if bazi is not None else CalendarConvention.from_rules(rules)
+            CalendarConvention.for_provided_pillars(time_basis=time_basis)
+            if bazi is not None else CalendarConvention.from_rules(rules, time_basis=time_basis)
         )
         d._roll(d._cnts)  # 1. 摇卦
         d._assemble_tiangan()  # 2. 装天干
@@ -244,7 +253,7 @@ class DivinatorySymbol:
 
     @classmethod
     def from_meihua_time(
-        cls, now: datetime.datetime, *, calc_rules: Mapping[str, str] | None = None,
+        cls, now: datetime, *, calc_rules: Mapping[str, str] | None = None,
     ) -> Self:
         """Cast by lunar year/month/day and double-hour, then apply 六爻 chart rules.
 
@@ -575,8 +584,7 @@ class DivinatorySymbol:
         # 天医
         self.daemons[Daemon.Tianyi] = [self.bazi.month.zhi.next(-1)]
 
-        # 阳刃
-        # 甲卯，乙寅，丙戊午，庚酉，辛申，丁己巳，壬子，癸亥。
+        # 本库阳刃取日干帝旺：从禄位按地支顺序，阳干进一支，阴干退一支。
         yangren_dict = {
             Tiangan.Jia: Dizhi.Mou,
             Tiangan.Yi: Dizhi.Yin,

@@ -4,13 +4,12 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from tests.sixline_cases import COIN_TIME_CASES, WITNESSES, assert_reference_cast, chart
+from tests.sixline_cases import COIN_TIME_CASES, DAY_BRANCH_STARS, WITNESSES, assert_reference_cast, chart
 
 
 class TestSixlineCoinTime(unittest.TestCase):
     def test_real_time_casts_against_dated_witnesses(self):
         historical = {case["id"]: case for case in WITNESSES["cases"]}
-        huagai = WITNESSES["huagai"]["expected_by_day_branch"]
         for case in COIN_TIME_CASES:
             expected = case["expected"]
             now = datetime.fromisoformat(case["now"])
@@ -45,7 +44,7 @@ class TestSixlineCoinTime(unittest.TestCase):
                     self.assertEqual(result["richen"], expected["day"])
                     self.assertEqual(result["kongwang"], expected["void"])
                     stars = {row["name"]: row["zhi"] for row in result["shensha"]}
-                    self.assertEqual(stars["华盖"], [huagai[expected["day"]]])
+                    self.assertEqual(stars["华盖"], [DAY_BRANCH_STARS[expected["day"]]["华盖"]])
                     self.assertEqual([result[f"yao_{i}"]["liushen"] for i in range(1, 7)], expected["spirits"])
                     self.assertEqual((result["benguaming"], result["bianguaming"]),
                                      (expected["origin"], expected["variant"]))

@@ -1,19 +1,18 @@
 """Offline fingerprints of externally calculated 梅花易数 civil-time casts."""
 
 import unittest
-from datetime import datetime
+from collections import defaultdict
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from tyme4py.solar import SolarDay
 
 from divicast.sixline import DivinatorySymbol, to_standard_format
-from tests.sixline_cases import MEIHUA_CASES, MEIHUA_YEAR_TURN
+from tests.sixline_cases import BRANCHES, MEIHUA_CASES, MEIHUA_YEAR_TURN
 
 
 class TestSixlineMeihuaTime(unittest.TestCase):
     def test_all_reachable_casts_and_witnesses(self):
-        year_branches = {case["time_utc8"]: case["year_branch"] for case in MEIHUA_CASES}
-        self.assertEqual([year_branches[when] for when in MEIHUA_YEAR_TURN], ["亥", "子"])
         coverage = {}
         with patch("divicast.sixline.casting.random.randrange", side_effect=AssertionError("no random")):
             for case in MEIHUA_CASES:
@@ -44,6 +43,49 @@ class TestSixlineMeihuaTime(unittest.TestCase):
         self.assertEqual(len(coverage), 192)
         self.assertEqual(len({o for o, _ in coverage}), 64)
         self.assertEqual(len({v for _, v in coverage}), 64)
+
+    def test_lunar_dates_and_named_witnesses(self):
+        groups = defaultdict(list)
+        for row in MEIHUA_CASES:
+            groups[row["case"]].append(row)
+        self.assertEqual(len({row["time_utc8"] for row in MEIHUA_CASES}), len(MEIHUA_CASES))
+        full = groups["full"]
+        self.assertEqual({row["year_branch"] for row in full}, set("辰巳午"))
+        self.assertEqual({int(row["lunar_month"]) for row in full}, set(range(1, 13)))
+        self.assertEqual({row["leap"] for row in full}, {"0", "1"})
+        classical = {
+            row["case"]: (row["year_branch"], row["lunar_month"], row["lunar_day"],
+                          row["hour_index"], row["origin"], row["moving"], row["variant"])
+            for row in MEIHUA_CASES if row["case"].startswith("古例")
+        }
+        self.assertEqual(classical, {
+            "古例观梅": ("辰", "12", "17", "9", "革", "1", "咸"),
+            "古例牡丹": ("巳", "3", "16", "4", "姤", "5", "鼎"),
+        })
+        self.assertEqual([(r["year_branch"], r["hour_index"]) for r in groups["乙巳春节"]],
+                         [("辰", "12"), ("辰", "1"), ("辰", "1"), ("巳", "1"), ("巳", "1"), ("巳", "2")])
+        self.assertEqual([(r["time_utc8"], r["year_branch"]) for r in groups["庚子春节"]],
+                         list(zip(MEIHUA_YEAR_TURN, "亥子", strict=True)))
+        self.assertEqual([(r["lunar_day"], r["leap"]) for r in groups["进入闰六月"]], [("30", "0"), ("1", "1")])
+        ordinary, leap = groups["六月与闰六月"]
+        self.assertEqual((ordinary["leap"], leap["leap"]), ("0", "1"))
+        self.assertEqual(ordinary["line_values"], leap["line_values"])
+        self.assertEqual([r["year_branch"] for r in groups["立春"]], ["巳", "巳"])
+
+    def test_all_twelve_double_hour_transitions(self):
+        edges = {datetime.fromisoformat(row["time_utc8"]): row for row in MEIHUA_CASES if row["case"] == "时辰交界"}
+        starts = {when: row for when, row in edges.items() if when.minute == when.second == 0}
+        self.assertEqual(len(edges), 24)
+        self.assertEqual({when.hour for when in starts}, set(range(1, 24, 2)))
+        self.assertEqual({row["year_branch"] for row in starts.values()}, set(BRANCHES))
+        self.assertEqual({int(row["lunar_month"]) for row in starts.values()}, set(range(1, 13)))
+        self.assertEqual({row["leap"] for row in starts.values()}, {"0", "1"})
+        for when, row in starts.items():
+            with self.subTest(when=when):
+                before = edges[when - timedelta(seconds=1)]
+                previous_hour = (when.hour + 1) // 2
+                self.assertEqual((int(before["hour_index"]), int(row["hour_index"])),
+                                 (previous_hour, previous_hour % 12 + 1))
 
     def test_time_cast_is_independent_of_pillar_day_boundary(self):
         now = datetime(2025, 1, 28, 23)
