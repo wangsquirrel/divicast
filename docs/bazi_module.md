@@ -102,8 +102,8 @@ BirthChart.create(dt, gender, calc_rules=None)
 - `minggua`：命卦
 - `term`：出生时所在节气及节气第几天
 
-出生节气按出生时分秒取值，与年柱、月柱、起运和流月使用同一套 Tyme 节气时刻。
-例如按 Tyme 1.5.1，2026 年立春当天北京时间 04:02:07 仍属大寒，04:02:08 起属立春。
+出生节气、年柱、月柱和起运都按 Tyme 给出的出生时刻计算。流月表按 Tyme 干支月历的月首日展示。
+例如按 Tyme 1.5.1，2026 年立春当天北京时间 04:02:07 显示“大寒第16天”，04:02:08 起显示“立春第1天”。
 
 其中：
 
@@ -230,6 +230,10 @@ BirthChart.create(dt, gender, calc_rules=None)
 - 默认从立春开始
 - 输出 12 条流月记录
 - 每条流月包含节气、起始日期、月柱、十神、五行、阴阳
+
+`flow_months[].start_date` 取 Tyme 干支月历的首个公历日，月柱取同一个干支月。
+按日期编排的月首偶尔与精确交节时刻落在不同公历日。例如 Tyme 1.5.1 给出的
+1898 年白露交节时间为北京时间 9 月 7 日 23:39:25，辛酉月的日历首日为 9 月 8 日。
 
 ## 已实现的结构化输出
 
@@ -548,6 +552,8 @@ StandardBirthChartOutput
 - `flow_months`
 - `minor_fortune`
 - `flow_year`
+
+其中流年、流月和小运分别记录 Tyme 实际采用的 `lichun_boundary`、`solar_term_month_start` 和 `child_limit`。
 
 这使调用方可以明确知道当前输出采用了什么规则，而不是把结果当作无口径前提的绝对结论。
 

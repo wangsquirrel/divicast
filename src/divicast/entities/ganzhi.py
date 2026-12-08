@@ -3,6 +3,8 @@ from __future__ import annotations  # 用于前向引用
 from dataclasses import dataclass
 from typing import Self
 
+from tyme4py.sixtycycle import EarthBranch, SixtyCycle
+
 from divicast.base.symbol import MetaphysicalSymbol
 from divicast.entities.wuxing import Wuxing, YinYang
 
@@ -218,21 +220,7 @@ class Dizhi(MetaphysicalSymbol):
 
     def chinese_zodiac(self) -> str:
         """返回地支对应的生肖"""
-        zodiacs = [
-            "鼠",  # 子
-            "牛",  # 丑
-            "虎",  # 寅
-            "兔",  # 卯
-            "龙",  # 辰
-            "蛇",  # 巳
-            "马",  # 午
-            "羊",  # 未
-            "猴",  # 申
-            "鸡",  # 酉
-            "狗",  # 戌
-            "猪",  # 亥
-        ]
-        return zodiacs[self.num]
+        return EarthBranch.from_name(str(self)).get_zodiac().get_name()
 
     def canggan(self) -> list[Canggan]:
         """地支藏干"""
@@ -333,14 +321,12 @@ class SixtyJiazi:
         return f"{self.gan}{self.zhi}"
 
     def get_nayin(self) -> Nayin:
-        index = ((6 - ((self.zhi.num - self.gan.num) % 12) // 2) * 10 + self.gan.num) % 60
-        return Nayin(index // 2)
+        sound = SixtyCycle.from_name(str(self)).get_sound()
+        return Nayin(sound.get_index())
 
     def get_kongwang(self) -> tuple[Dizhi, Dizhi]:
-        return (
-            Dizhi((self.zhi.num - self.gan.num - 2) % 12),
-            Dizhi((self.zhi.num - self.gan.num - 1) % 12),
-        )
+        first, second = SixtyCycle.from_name(str(self)).get_extra_earth_branches()
+        return Dizhi[first.get_name()], Dizhi[second.get_name()]
 
 
 class Nayin(MetaphysicalSymbol):

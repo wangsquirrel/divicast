@@ -6,6 +6,35 @@ from divicast.birth_chart.output import ChartAnalysisOutput, StandardBirthChartO
 
 
 class TestBirthChart(unittest.TestCase):
+    def test_term_day_label_and_flow_month_list_at_lichun(self):
+        for dt, term_day, first_date, last_date in (
+            (datetime.datetime(2026, 2, 4, 4, 2, 7), "大寒第16天", "2025-02-03", "2026-01-05"),
+            (datetime.datetime(2026, 2, 4, 4, 2, 8), "立春第1天", "2026-02-04", "2027-01-05"),
+            (datetime.datetime(2026, 2, 5), "立春第2天", "2026-02-04", "2027-01-05"),
+        ):
+            with self.subTest(dt=dt):
+                output = to_standard_format(BirthChart.create(dt, Gender.Male), dt)
+                self.assertEqual(output.personal_info.birth_term, term_day)
+                months = output.target_flow.flow_months
+                self.assertEqual((months[0].solar_term, months[0].start_date), ("立春", first_date))
+                self.assertEqual((months[-1].solar_term, months[-1].start_date), ("小寒", last_date))
+
+    def test_flow_month_uses_tyme_month_start_when_term_falls_on_previous_date(self):
+        dt = datetime.datetime(1898, 9, 8, 12)
+        output = to_standard_format(BirthChart.create(dt, Gender.Male), dt)
+        bailu = next(month for month in output.target_flow.flow_months if month.solar_term == "白露")
+        self.assertEqual((bailu.month_pillar, bailu.start_date), ("辛酉", "1898-09-08"))
+        self.assertEqual(output.personal_info.birth_term, "白露第1天")
+        self.assertEqual(output.personal_info.birth_term_time, "1898年9月7日 23:39:25")
+
+    def test_flow_metadata_reports_the_rules_used_by_tyme(self):
+        dt = datetime.datetime(2026, 2, 4, 12)
+        labels = {"flow_year": "custom", "flow_months": "custom", "minor_fortune": "custom"}
+        rules = to_standard_format(BirthChart.create(dt, Gender.Male, labels), dt).natal_chart.calc_rules
+        self.assertEqual(rules["flow_year"], "lichun_boundary")
+        self.assertEqual(rules["flow_months"], "solar_term_month_start")
+        self.assertEqual(rules["minor_fortune"], "child_limit")
+
     def test_output(self):
         output = to_standard_format(
             BirthChart.create(datetime.datetime(2025, 10, 10, 15, 39), Gender.Male),
