@@ -100,16 +100,25 @@ print(output.model_dump_json(exclude_none=True))
 领域符号、干支、四柱及 Python API 的调整见[领域对象与迁移说明](docs/domain_values.md)。
 当前已确认的规则缺陷和后续改进项见[已知问题](docs/known_issues.md)。
 
+### 用时间起卦（可选）
+
+`DivinatorySymbol.from_meihua_time(now)` 按《梅花易数》年月日时法起一卦，
+再按六爻规则排盘。`now` 是已换算为 UTC+08:00 的无时区时间；取农历年月日，
+午夜换日期，23:00 进入子时，闰月按本月序号。原 `create(now=...)` 仍是随机
+模拟三枚硬币，不会变成按时间起卦。详见[独立回归基准](tests/fixtures/sixline_reference.md#只给时间梅花年月日时法)。
+
 ## 时间约定
 
 - 本库不处理时区、地点、真太阳时换算。
 - 传入八字 `BirthChart.create()`、`to_standard_format()` 及六爻起卦方法的时间，必须是调用方已经归一化好的排盘时间。
 - 当前只接受 `naive datetime`。如果传入带 `tzinfo` 的 aware `datetime`，库会直接拒绝。
+- 六爻随机起卦和手动起卦省略 `now` 时读取当前北京时间（UTC+08:00），在 JSON 中标为 `calendar.time_basis="system_clock_utc8"`。显式传入的时间标为 `caller_normalized_naive`。
 - 如果你的业务口径是“当地真太阳时排盘”，请先在调用方完成转换，再把转换后的 `naive datetime` 传入本库。
 - 六爻和共享四柱函数完整保留分秒，默认立春换年、十二节换月、23 点换日；
   `calc_rules={"zi_hour": "lunar_sect2_day_same"}` 可选择 Tyme 流派 2 的日界，
   不依赖全局 provider。八字现有默认流派不变。
-- tyme 节气时刻以 UTC+08:00 为基准。仅提供当地无时区时间并不等于完成了当地节气
-  换算，调用方须明确口径；本库不做当地节气或真太阳时自动校正。
+- 公农历转换、时支、四柱、交节和干支年月统一取自 `tyme4py`。六爻、梅花起卦和八字共用这套历法。
+  交节采用北京时间（UTC+08:00）。若要用当地钟表时间判断是否已交节，须先换算到 UTC+08:00。
+  Tyme 1.5.1 的 2026 年十二节与 JPL DE421 的整秒对照见[交节核验记录](tests/fixtures/sixline_reference.md#de421-solar-terms)。
 
 如有问题或建议，欢迎提交 issue 或 PR

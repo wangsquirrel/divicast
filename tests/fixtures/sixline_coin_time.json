@@ -1,0 +1,326 @@
+{
+  "time_basis": "UTC+08:00",
+  "sources": {
+    "coin_zhengzong": "https://www.shidianguji.com/zh/book/HY0057/chapter/1lqy84czpirdb",
+    "coin_bushiquanshu": "https://www.shidianguji.com/zh/book/HY1394/chapter/1l3wdooougilw",
+    "hko_2024": "https://www.hko.gov.hk/tc/gts/astron2024/files/HKO_almanac_2024.pdf#page=12",
+    "hko_2026_may": "https://www.hko.gov.hk/tc/gts/astron2026/files/HKO_almanac_2026.pdf#page=20",
+    "hko_2026_jun": "https://www.hko.gov.hk/tc/gts/astron2026/files/2026cal06.pdf#page=1",
+    "naoj_2026_terms": "https://eco.mtk.nao.ac.jp/koyomi/yoko/2026/rekiyou262.html",
+    "graph": "https://github.com/murInJ/liuyao-graph/tree/6ebc6e67168352c786ecfe924c12c0305c78a10a"
+  },
+  "cases": [
+    {
+      "id": "困之恒·古例月日重放",
+      "now": "2024-06-12T12:00:00",
+      "back_counts": [
+        2,
+        1,
+        0,
+        1,
+        3,
+        2
+      ],
+      "witness": "zhengzong-kun-heng",
+      "calendar_source": "hko_2024",
+      "zi_hour": "default_next_day",
+      "expected": {
+        "line_values": [
+          8,
+          7,
+          6,
+          7,
+          9,
+          8
+        ],
+        "origin": "困",
+        "variant": "恒",
+        "pillars": "甲辰 庚午 丁未 丙午",
+        "month": "午",
+        "day": "未",
+        "void": "寅卯",
+        "spirits": [
+          "朱雀",
+          "勾陈",
+          "腾蛇",
+          "白虎",
+          "玄武",
+          "青龙"
+        ]
+      }
+    },
+    {
+      "id": "大过之鼎·古例月日重放",
+      "now": "2026-05-21T12:00:00",
+      "back_counts": [
+        2,
+        1,
+        1,
+        1,
+        3,
+        0
+      ],
+      "witness": "zhengzong-daguo-ding",
+      "calendar_source": "hko_2026_may",
+      "zi_hour": "default_next_day",
+      "expected": {
+        "line_values": [
+          8,
+          7,
+          7,
+          7,
+          9,
+          6
+        ],
+        "origin": "大过",
+        "variant": "鼎",
+        "pillars": "丙午 癸巳 乙未 壬午",
+        "month": "巳",
+        "day": "未",
+        "void": "辰巳",
+        "spirits": [
+          "青龙",
+          "朱雀",
+          "勾陈",
+          "腾蛇",
+          "白虎",
+          "玄武"
+        ]
+      }
+    },
+    {
+      "id": "夬之姤·芒种前",
+      "now": "2026-06-05T23:15:00",
+      "back_counts": [
+        3,
+        1,
+        1,
+        1,
+        1,
+        0
+      ],
+      "witness": "zengshan-kuai-gou",
+      "calendar_source": "hko_2026_jun",
+      "zi_hour": "default_next_day",
+      "expected": {
+        "line_values": [
+          9,
+          7,
+          7,
+          7,
+          7,
+          6
+        ],
+        "origin": "夬",
+        "variant": "姤",
+        "pillars": "丙午 癸巳 辛亥 戊子",
+        "month": "巳",
+        "day": "亥",
+        "void": "寅卯",
+        "spirits": [
+          "白虎",
+          "玄武",
+          "青龙",
+          "朱雀",
+          "勾陈",
+          "腾蛇"
+        ]
+      }
+    },
+    {
+      "id": "夬之姤·芒种后",
+      "now": "2026-06-05T23:55:00",
+      "back_counts": [
+        3,
+        1,
+        1,
+        1,
+        1,
+        0
+      ],
+      "witness": "zengshan-kuai-gou",
+      "calendar_source": "hko_2026_jun",
+      "zi_hour": "default_next_day",
+      "expected": {
+        "line_values": [
+          9,
+          7,
+          7,
+          7,
+          7,
+          6
+        ],
+        "origin": "夬",
+        "variant": "姤",
+        "pillars": "丙午 甲午 辛亥 戊子",
+        "month": "午",
+        "day": "亥",
+        "void": "寅卯",
+        "spirits": [
+          "白虎",
+          "玄武",
+          "青龙",
+          "朱雀",
+          "勾陈",
+          "腾蛇"
+        ]
+      }
+    },
+    {
+      "id": "未济之中孚·同一时间不同铜钱",
+      "now": "2026-06-05T23:55:00",
+      "back_counts": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1
+      ],
+      "witness": null,
+      "calendar_source": "hko_2026_jun",
+      "zi_hour": "default_next_day",
+      "expected": {
+        "line_values": [
+          6,
+          7,
+          8,
+          9,
+          6,
+          7
+        ],
+        "origin": "未济",
+        "variant": "中孚",
+        "pillars": "丙午 甲午 辛亥 戊子",
+        "month": "午",
+        "day": "亥",
+        "void": "寅卯",
+        "spirits": [
+          "白虎",
+          "玄武",
+          "青龙",
+          "朱雀",
+          "勾陈",
+          "腾蛇"
+        ]
+      }
+    },
+    {
+      "id": "未济之中孚·23点前",
+      "now": "2026-06-08T22:59:59",
+      "back_counts": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1
+      ],
+      "witness": null,
+      "calendar_source": "hko_2026_jun",
+      "zi_hour": "default_next_day",
+      "expected": {
+        "line_values": [
+          6,
+          7,
+          8,
+          9,
+          6,
+          7
+        ],
+        "origin": "未济",
+        "variant": "中孚",
+        "pillars": "丙午 甲午 癸丑 癸亥",
+        "month": "午",
+        "day": "丑",
+        "void": "寅卯",
+        "spirits": [
+          "玄武",
+          "青龙",
+          "朱雀",
+          "勾陈",
+          "腾蛇",
+          "白虎"
+        ]
+      }
+    },
+    {
+      "id": "未济之中孚·23点换日",
+      "now": "2026-06-08T23:00:00",
+      "back_counts": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1
+      ],
+      "witness": null,
+      "calendar_source": "hko_2026_jun",
+      "zi_hour": "default_next_day",
+      "expected": {
+        "line_values": [
+          6,
+          7,
+          8,
+          9,
+          6,
+          7
+        ],
+        "origin": "未济",
+        "variant": "中孚",
+        "pillars": "丙午 甲午 甲寅 甲子",
+        "month": "午",
+        "day": "寅",
+        "void": "子丑",
+        "spirits": [
+          "青龙",
+          "朱雀",
+          "勾陈",
+          "腾蛇",
+          "白虎",
+          "玄武"
+        ]
+      }
+    },
+    {
+      "id": "未济之中孚·改用午夜换日",
+      "now": "2026-06-08T23:00:00",
+      "back_counts": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1
+      ],
+      "witness": null,
+      "calendar_source": "hko_2026_jun",
+      "zi_hour": "lunar_sect2_day_same",
+      "expected": {
+        "line_values": [
+          6,
+          7,
+          8,
+          9,
+          6,
+          7
+        ],
+        "origin": "未济",
+        "variant": "中孚",
+        "pillars": "丙午 甲午 癸丑 甲子",
+        "month": "午",
+        "day": "丑",
+        "void": "寅卯",
+        "spirits": [
+          "玄武",
+          "青龙",
+          "朱雀",
+          "勾陈",
+          "腾蛇",
+          "白虎"
+        ]
+      }
+    }
+  ]
+}

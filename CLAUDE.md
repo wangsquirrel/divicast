@@ -79,7 +79,7 @@ src/divicast/
 ### Key Patterns
 
 - **MetaphysicalSymbol**: Enum base in `base/symbol.py` with read-only codes and Chinese names; `next()` follows declaration order
-- **Six-line factories**: Use `DivinatorySymbol.cast_random()`, `from_line_values()` or `from_coin_counts()`. `DivinatorySymbol.create()` is deprecated. Use `BirthChart.create()` for birth charts.
+- **Six-line factories**: Use `DivinatorySymbol.cast_random()`, `from_line_values()`, `from_coin_counts()` or `from_meihua_time()`. `DivinatorySymbol.create()` is deprecated. Use `BirthChart.create()` for birth charts.
 - Entity symbol classes must keep a single canonical implementation. Do not keep duplicate `MetaphysicalSymbol` subclasses in multiple modules.
 - Use typed relationship properties (`wuxing`, `yinyang`) and structural protocols instead of a generic `belongs_to` registry.
 - Share `SixtyJiazi` and domain `FourPillars` between chart systems. Keep Pydantic output models separate from these domain values.
@@ -98,7 +98,7 @@ src/divicast/
 
 - `StandardBirthChartOutput`: Main output schema with personal_info, natal_chart, luck_cycles, target_flow, relations
 - Uses Pydantic for validation
-- tyme4py library for calendar calculations
+- Use tyme4py's public APIs for calendar conversions, the current solar term, hour pillars and sexagenary years and months. Use its calendar days for date-only output and its solar times for chart instants. Independent ephemerides belong in test audits.
 
 ## Key Files
 

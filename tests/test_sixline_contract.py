@@ -1,38 +1,25 @@
 from __future__ import annotations
 
 import io
-import json
+import os
+import time
 import unittest
 import warnings
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
-from datetime import datetime, timedelta, timezone
-from itertools import product
-from pathlib import Path
+from datetime import datetime, timezone
 from unittest.mock import patch
 
-from jsonschema import Draft202012Validator, validate
 from pydantic import ValidationError
 from tyme4py.lunar import LunarHour
 
 from divicast.sixline import DivinatorySymbol, plain_draw_divination, rich_draw_divination, to_standard_format
 from divicast.sixline.divinatory_symbol import create_line_position
-from divicast.sixline.output import StandardDivinatorySymbolOutput, cnt_to_str
+from divicast.sixline.output import cnt_to_str
 from divicast.time_utils import create_four_pillars
 
-REFERENCE = json.loads((Path(__file__).parent / "fixtures/sixline_reference.json").read_text(encoding="utf-8"))
-BY_NAME = {case["name"]: case for case in REFERENCE["hexagrams"]}
-BY_BITS = {case["bits"]: case for case in REFERENCE["hexagrams"]}
-DEFAULT_TIME = datetime(2024, 1, 1, 12)
-
-
-def chart(now=DEFAULT_TIME, *, factory=DivinatorySymbol.from_line_values, **kwargs):
-    return to_standard_format(factory(now=now, **kwargs)).model_dump(mode="json", exclude_none=True)
-
-
-def old_fields(result):
-    return {key: value for key, value in result.items() if key not in ("line_values", "casting", "calendar")}
+from tests.sixline_cases import DEFAULT_TIME, chart, legacy_fields
 
 
 class TestSixlineContract(unittest.TestCase):
@@ -64,45 +51,6 @@ class TestSixlineContract(unittest.TestCase):
                 DivinatorySymbol.from_coin_counts([1] * 6)
             random_draw.assert_not_called()
 
-    def test_64_hexagrams_against_classical_palace_table(self):
-        self.assertEqual(len(BY_BITS), 64)
-        for case in REFERENCE["hexagrams"]:
-            with self.subTest(name=case["name"]):
-                result = chart(line_values=[7 if bit == "1" else 8 for bit in case["bits"]])
-                self.assertEqual(result["benguaming"], case["name"])
-                self.assertEqual(result["bianguaming"], case["name"])
-                self.assertEqual(result["guagong"], case["palace"])
-                self.assertEqual([i for i in range(1, 7) if result[f"yao_{i}"]["origin"]["is_subject"]], [case["shi"]])
-                self.assertEqual([i for i in range(1, 7) if result[f"yao_{i}"]["origin"]["is_object"]], [case["ying"]])
-
-    def test_pure_hexagram_najia_and_relatives(self):
-        for name, expected in REFERENCE["pure_najia"].items():
-            with self.subTest(name=name):
-                result = chart(line_values=[7 if bit == "1" else 8 for bit in BY_NAME[name]["bits"]])
-                origins = [result[f"yao_{i}"]["origin"] for i in range(1, 7)]
-                for field in ("gan", "zhi", "wuxing"):
-                    self.assertEqual("".join(yao[field] for yao in origins), expected[field])
-                self.assertEqual([yao["relative"] for yao in origins], expected["relatives"])
-                self.assertTrue(all("fushen" not in yao for yao in origins))
-
-    def test_fushen_at_original_palace_positions(self):
-        cases = {
-            "姤": {2: {"relative": "妻财", "gan": "甲", "zhi": "寅", "wuxing": "木"}},
-            "遁": {
-                1: {"relative": "子孙", "gan": "甲", "zhi": "子", "wuxing": "水"},
-                2: {"relative": "妻财", "gan": "甲", "zhi": "寅", "wuxing": "木"},
-            },
-        }
-        for name, expected in cases.items():
-            with self.subTest(name=name):
-                result = chart(line_values=[7 if bit == "1" else 8 for bit in BY_NAME[name]["bits"]])
-                actual = {
-                    i: result[f"yao_{i}"]["origin"]["fushen"]
-                    for i in range(1, 7)
-                    if "fushen" in result[f"yao_{i}"]["origin"]
-                }
-                self.assertEqual(actual, expected)
-
     def test_coin_sides_match_standard_values_and_legacy(self):
         for text_count, value, name, variant in [
             (0, 9, "乾", "坤"),
@@ -120,9 +68,9 @@ class TestSixlineContract(unittest.TestCase):
                 standard = chart(line_values=[value] * 6)
                 with self.assertWarns(DeprecationWarning):
                     legacy = chart(factory=DivinatorySymbol.create, cnts=[value - 6] * 6)
-                self.assertEqual(old_fields(text), old_fields(back))
-                self.assertEqual(old_fields(text), old_fields(standard))
-                self.assertEqual(old_fields(text), old_fields(legacy))
+                self.assertEqual(legacy_fields(text), legacy_fields(back))
+                self.assertEqual(legacy_fields(text), legacy_fields(standard))
+                self.assertEqual(legacy_fields(text), legacy_fields(legacy))
                 self.assertEqual((text["benguaming"], text["bianguaming"]), (name, variant))
                 self.assertEqual(text["line_values"], [value] * 6)
                 self.assertEqual(
@@ -132,7 +80,7 @@ class TestSixlineContract(unittest.TestCase):
     def test_legacy_mixed_chart_and_variant_original_palace(self):
         with self.assertWarns(DeprecationWarning):
             legacy = chart(factory=DivinatorySymbol.create, cnts=[0, 1, 2, 3, 0, 1])
-        self.assertEqual(old_fields(legacy), old_fields(chart(line_values=[6, 7, 8, 9, 6, 7])))
+        self.assertEqual(legacy_fields(legacy), legacy_fields(chart(line_values=[6, 7, 8, 9, 6, 7])))
         self.assertEqual((legacy["benguaming"], legacy["bianguaming"], legacy["guagong"]), ("未济", "中孚", "离"))
         self.assertEqual(legacy["yaogua"], [0, 1, 2, 3, 0, 1])
         self.assertEqual(legacy["casting"], {"input_format": "legacy_yaogua", "values": [0, 1, 2, 3, 0, 1]})
@@ -146,20 +94,6 @@ class TestSixlineContract(unittest.TestCase):
         self.assertEqual(legacy["yao_2"]["origin"]["zhi"], "辰")
         self.assertEqual(legacy["yao_2"]["variant"]["zhi"], "卯")
 
-    def test_all_4096_casts_have_correct_named_origin_variant_and_motion(self):
-        truth = {6: ("0", "1", True), 7: ("1", "1", False), 8: ("0", "0", False), 9: ("1", "0", True)}
-        for values in product((6, 7, 8, 9), repeat=6):
-            with self.subTest(values=values):
-                result = chart(line_values=values)
-                self.assertEqual(result["benguaming"], BY_BITS["".join(truth[v][0] for v in values)]["name"])
-                self.assertEqual(result["bianguaming"], BY_BITS["".join(truth[v][1] for v in values)]["name"])
-                for i, value in enumerate(values, 1):
-                    yao = result[f"yao_{i}"]
-                    origin, variant, moving = truth[value]
-                    self.assertEqual(yao["origin"]["line"], "⚊" if origin == "1" else "⚋")
-                    self.assertEqual(yao["variant"]["line"], "⚊" if variant == "1" else "⚋")
-                    self.assertIs(yao["origin"]["is_changed"], moving)
-
     def test_random_three_coin_weights_and_replay(self):
         observed = Counter()
         with patch("divicast.sixline.casting.random.randrange", side_effect=list(range(8)) * 6) as random_draw:
@@ -167,7 +101,7 @@ class TestSixlineContract(unittest.TestCase):
                 result = chart(factory=DivinatorySymbol.cast_random)
                 self.assertEqual(result["casting"], {"input_format": "random_three_coins"})
                 observed.update(result["line_values"])
-                self.assertEqual(old_fields(chart(line_values=result["line_values"])), old_fields(result))
+                self.assertEqual(legacy_fields(chart(line_values=result["line_values"])), legacy_fields(result))
             self.assertEqual(random_draw.call_count, 48)
         self.assertEqual(observed, {6: 6, 7: 18, 8: 18, 9: 6})
 
@@ -236,11 +170,42 @@ class TestSixlineContract(unittest.TestCase):
                 rich_draw_divination(ds)
             self.assertIn(label + "枚数", stream.getvalue())
 
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            meihua = DivinatorySymbol.from_meihua_time(DEFAULT_TIME)
+        self.assertIn("梅花年月日时", plain_draw_divination(meihua))
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            rich_draw_divination(meihua)
+        self.assertIn("梅花年月日时", stream.getvalue())
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "requires a selectable host time zone")
+    def test_default_clock_uses_beijing_time_in_both_host_zones(self):
+        instant = datetime(2026, 6, 8, 15, 30, tzinfo=timezone.utc).timestamp()
+
+        class FrozenClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls.fromtimestamp(instant, tz)
+
+        self.addCleanup(time.tzset)
+        with patch.dict(os.environ), patch("divicast.sixline.divinatory_symbol.datetime", FrozenClock):
+            for zone in ("UTC", "Asia/Shanghai"):
+                with self.subTest(zone=zone):
+                    os.environ["TZ"] = zone
+                    time.tzset()
+                    result = to_standard_format(DivinatorySymbol.from_line_values([7] * 6))
+                    self.assertEqual(result.time, "2026-06-08 23:30:00")
+                    self.assertEqual(result.bazi, "丙午 甲午 甲寅 甲子")
+                    self.assertEqual(result.kongwang, "子丑")
+                    self.assertEqual(result.calendar.time_basis, "system_clock_utc8")
+                    self.assertEqual(result.calendar.pillar_source, "time")
+
     def test_lichun_minute_and_second_boundaries(self):
         for minute, second, year, month in [
             (0, 0, "乙巳", "己丑"),
-            (1, 50, "乙巳", "己丑"),
-            (1, 52, "丙午", "庚寅"),
+            (2, 7, "乙巳", "己丑"),
+            (2, 8, "丙午", "庚寅"),
             (30, 0, "丙午", "庚寅"),
         ]:
             with self.subTest(minute=minute, second=second):
@@ -264,22 +229,6 @@ class TestSixlineContract(unittest.TestCase):
                 self.assertEqual(result["time"], dt.isoformat(sep=" "))
                 self.assertEqual(result["calendar"]["day_boundary"], "23:00")
                 self.assertEqual(result["calendar"]["pillar_source"], "time")
-
-    def test_sixty_day_void_and_spirit_tables(self):
-        stems, branches = "甲乙丙丁戊己庚辛壬癸", "子丑寅卯辰巳午未申酉戌亥"
-        empty_by_xun = ["戌亥", "申酉", "午未", "辰巳", "寅卯", "子丑"]
-        empty_by_day = {stems[i % 10] + branches[i % 12]: empty_by_xun[i // 10] for i in range(60)}
-        spirits = ["青龙", "朱雀", "勾陈", "腾蛇", "白虎", "玄武"]
-        starts = dict(zip(stems, [0, 0, 1, 1, 2, 3, 4, 4, 5, 5], strict=True))
-        seen = set()
-        for offset in range(60):
-            result = chart(DEFAULT_TIME + timedelta(days=offset), line_values=[7] * 6)
-            day = result["bazi"].split()[2]
-            seen.add(day)
-            self.assertEqual(result["kongwang"], empty_by_day[day])
-            start = starts[day[0]]
-            self.assertEqual([result[f"yao_{i}"]["liushen"] for i in range(1, 7)], spirits[start:] + spirits[:start])
-        self.assertEqual(len(seen), 60)
 
     def test_rules_are_explicit_and_do_not_touch_global_provider(self):
         dt = datetime(2026, 9, 16, 23)
@@ -305,12 +254,13 @@ class TestSixlineContract(unittest.TestCase):
         poison.get_eight_char.assert_not_called()
 
     def test_bad_calendar_rules_and_aware_time_fail(self):
-        for rules in ({"zi_hour": "invalid"}, {"timezone": "UTC"}, []):
-            with self.subTest(rules=rules), self.assertRaises(ValueError):
-                chart(line_values=[7] * 6, calc_rules=rules)
-        for dt in (datetime(2026, 9, 16, tzinfo=timezone.utc), "2026-09-16"):
-            with self.subTest(dt=dt), self.assertRaises(ValueError):
-                chart(dt, line_values=[7] * 6)
+        for factory in (DivinatorySymbol.cast_random, DivinatorySymbol.from_meihua_time):
+            for rules in ({"zi_hour": "invalid"}, {"timezone": "UTC"}, []):
+                with self.subTest(factory=factory.__name__, rules=rules), self.assertRaises(ValueError):
+                    factory(now=DEFAULT_TIME, calc_rules=rules)
+            for dt in (datetime(2026, 9, 16, tzinfo=timezone.utc), "2026-09-16"):
+                with self.subTest(factory=factory.__name__, dt=dt), self.assertRaises(ValueError):
+                    factory(now=dt)
 
     def test_provided_pillars_have_honest_provenance(self):
         bazi = create_four_pillars(datetime(2026, 9, 16, 23), calc_rules={"zi_hour": "lunar_sect2_day_same"})
@@ -319,80 +269,11 @@ class TestSixlineContract(unittest.TestCase):
         ):
             # 姤 needs a hidden line, so this also checks the subsidiary palace chart.
             result = chart(line_values=[8, 7, 7, 7, 7, 7], bazi=bazi)
+            implicit = to_standard_format(DivinatorySymbol.from_line_values([8, 7, 7, 7, 7, 7], bazi=bazi))
         self.assertEqual(result["bazi"], str(bazi))
         self.assertEqual(result["calendar"], {"time_basis": "caller_normalized_naive", "pillar_source": "provided"})
+        self.assertEqual(implicit.bazi, str(bazi))
+        self.assertEqual(implicit.model_dump(exclude_none=True)["calendar"],
+                         {"time_basis": "system_clock_utc8", "pillar_source": "provided"})
         with self.assertRaises(ValueError):
             chart(line_values=[7] * 6, bazi=bazi, calc_rules={"zi_hour": "default_next_day"})
-
-    def test_calendar_json_round_trip(self):
-        dt = datetime(2026, 9, 16, 23)
-        for options in ({}, {"calc_rules": {"zi_hour": "lunar_sect2_day_same"}}, {"bazi": create_four_pillars(dt)}):
-            output = to_standard_format(DivinatorySymbol.from_line_values([7] * 6, now=dt, **options))
-            for dump_options in ({}, {"exclude_none": True}, {"exclude_none": True, "exclude_defaults": True}):
-                with self.subTest(options=options, dump=dump_options):
-                    saved = output.model_dump_json(**dump_options)
-                    restored = StandardDivinatorySymbolOutput.model_validate_json(saved)
-                    self.assertEqual(restored.calendar, output.calendar)
-
-    def test_read_casting_records(self):
-        output = chart(line_values=[6, 7, 8, 9, 8, 7])
-        schema = Draft202012Validator(StandardDivinatorySymbolOutput.model_json_schema())
-        for record in (
-            {"input_format": "coin_counts", "values": [3, 2, 1, 0, 1, 2], "coin_side": "text"},
-            {"input_format": "coin_counts", "values": [0, 1, 2, 3, 2, 1], "coin_side": "back"},
-            {"input_format": "legacy_yaogua", "values": [0, 1, 2, 3, 2, 1]},
-            {"input_format": "line_values", "values": [6, 7, 8, 9, 8, 7]},
-            {"input_format": "random_three_coins"},
-        ):
-            with self.subTest(record=record):
-                data = output | {"casting": record}
-                parsed = StandardDivinatorySymbolOutput.model_validate_json(json.dumps(data))
-                self.assertEqual(parsed.model_dump(exclude_none=True), data)
-                schema.validate(data)
-                schema.validate(parsed.model_dump())
-
-    def test_reject_invalid_casting_records(self):
-        output = chart(line_values=[7] * 6)
-        schema = Draft202012Validator(StandardDivinatorySymbolOutput.model_json_schema())
-        coins = {"input_format": "coin_counts", "coin_side": "text"}
-        invalid_records = [
-            coins,
-            coins | {"values": None},
-            coins | {"values": [1] * 5},
-            coins | {"values": [1] * 7},
-            {"input_format": "coin_counts", "values": [1] * 6},
-            coins | {"values": [1] * 6, "coin_side": None},
-            coins | {"values": [1] * 6, "coin_side": "heads"},
-            {"input_format": "legacy_yaogua", "values": [9] * 6},
-            {"input_format": "line_values"},
-            {"input_format": "line_values", "values": [3] * 6},
-            {"input_format": "line_values", "values": [7] * 6, "coin_side": "text"},
-            {"input_format": "random_three_coins", "values": [1] * 6},
-            {"input_format": "random_three_coins", "coin_side": "back"},
-        ]
-        invalid_records.extend(coins | {"values": [value] * 6} for value in (-1, 9, True, "1", 1.5))
-        for record in invalid_records:
-            with self.subTest(record=record):
-                data = output | {"casting": record}
-                with self.assertRaises(ValidationError):
-                    StandardDivinatorySymbolOutput.model_validate_json(json.dumps(data))
-                self.assertFalse(schema.is_valid(data))
-        # JSON Schema treats 1.0 as an integer. The Python model also checks the input type.
-        float_counts = output | {"casting": coins | {"values": [1.0] * 6}}
-        with self.assertRaises(ValidationError):
-            StandardDivinatorySymbolOutput.model_validate_json(json.dumps(float_counts))
-
-    def test_schema_and_legacy_json_compatibility(self):
-        output = to_standard_format(DivinatorySymbol.from_line_values([6, 7, 8, 9, 6, 7], now=DEFAULT_TIME))
-        schema = StandardDivinatorySymbolOutput.model_json_schema()
-        snapshot = json.loads((Path(__file__).parents[1] / "src/divicast/sixline/schema.json").read_text())
-        self.assertEqual(snapshot, schema)
-        validate(output.model_dump(), schema)
-        validate(output.model_dump(mode="json", exclude_none=True), schema)
-        legacy = old_fields(output.model_dump(mode="json", exclude_none=True))
-        restored = StandardDivinatorySymbolOutput.model_validate(legacy)
-        self.assertIsNone(restored.casting)
-        self.assertIsNone(restored.calendar)
-        for invalid in ([1] * 5, [1] * 7, [True] * 6, [1.0] * 6, [4] * 6):
-            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
-                StandardDivinatorySymbolOutput.model_validate(legacy | {"yaogua": invalid})

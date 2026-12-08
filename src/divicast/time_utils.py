@@ -7,6 +7,7 @@ from typing import Any, Literal, TypedDict, cast
 
 from pydantic import ConfigDict, model_validator
 from tyme4py import eightchar, solar  # type: ignore
+from tyme4py.eightchar.provider import EightCharProvider
 from tyme4py.eightchar.provider.impl import DefaultEightCharProvider, LunarSect2EightCharProvider
 
 from divicast.entities.ganzhi import Dizhi, SixtyJiazi
@@ -14,6 +15,11 @@ from divicast.entities.pillars import FourPillars
 from divicast.entities.protocols import HasGanzhi
 
 ZiHourRule = Literal["default_next_day", "lunar_sect2_day_same"]
+TimeBasis = Literal["caller_normalized_naive", "system_clock_utc8"]
+_EIGHT_CHAR_PROVIDERS = {
+    "default_next_day": DefaultEightCharProvider,
+    "lunar_sect2_day_same": LunarSect2EightCharProvider,
+}
 
 
 class CalendarRules(TypedDict):
@@ -28,7 +34,7 @@ def normalize_calc_rules(calc_rules: Mapping[str, str] | None = None) -> Calenda
     if rules.keys() - {"zi_hour"}:
         raise ValueError("the only supported calendar rule is 'zi_hour'")
     rule = rules.get("zi_hour", "default_next_day")
-    if rule not in ("default_next_day", "lunar_sect2_day_same"):
+    if not isinstance(rule, str) or rule not in _EIGHT_CHAR_PROVIDERS:
         raise ValueError("zi_hour must be 'default_next_day' or 'lunar_sect2_day_same'")
     return {"zi_hour": cast(ZiHourRule, rule)}
 
@@ -46,9 +52,12 @@ class CalendarConvention:
 
     __pydantic_config__ = ConfigDict(json_schema_extra=_calendar_schema)
 
-    time_basis: Literal["caller_normalized_naive"] = field(
+    time_basis: TimeBasis = field(
         default="caller_normalized_naive",
-        metadata={"description": "调用方已归一化的无时区时间；库不做时区或真太阳时转换"},
+        metadata={"description": (
+            "caller_normalized_naive 表示调用方传入的无时区时间，"
+            "system_clock_utc8 表示库读取的北京时间（UTC+08:00）"
+        )},
     )
     solar_terms: Literal["tyme_UTC+08:00"] | None = field(
         default="tyme_UTC+08:00", metadata={"description": "节气时刻采用tyme的UTC+08:00基准；显式四柱时未知"}
@@ -78,14 +87,17 @@ class CalendarConvention:
         return data
 
     @classmethod
-    def from_rules(cls, calc_rules: Mapping[str, str] | None = None) -> CalendarConvention:
+    def from_rules(
+        cls, calc_rules: Mapping[str, str] | None = None, *, time_basis: TimeBasis = "caller_normalized_naive"
+    ) -> CalendarConvention:
         rule = normalize_calc_rules(calc_rules)["zi_hour"]
-        return cls(day_boundary="23:00" if rule == "default_next_day" else "00:00", zi_hour=rule)
+        return cls(time_basis=time_basis, day_boundary="23:00" if rule == "default_next_day" else "00:00", zi_hour=rule)
 
     @classmethod
-    def for_provided_pillars(cls) -> CalendarConvention:
+    def for_provided_pillars(cls, *, time_basis: TimeBasis = "caller_normalized_naive") -> CalendarConvention:
         # Caller-supplied pillars have no provable relationship to the displayed time.
         return cls(
+            time_basis=time_basis,
             solar_terms=None,
             year_boundary=None,
             month_boundary=None,
@@ -103,6 +115,16 @@ def check_naive_datetime(dt: datetime) -> datetime:
     return dt
 
 
+def to_solar_time(dt: datetime) -> solar.SolarTime:
+    """Convert the caller's normalized clock time to Tyme at its supported second precision."""
+    check_naive_datetime(dt)
+    return solar.SolarTime.from_ymd_hms(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second)
+
+
+def eight_char_provider(zi_hour: str) -> EightCharProvider:
+    return _EIGHT_CHAR_PROVIDERS[zi_hour]()
+
+
 def four_pillars_from_tyme(eight_char: eightchar.EightChar) -> FourPillars:
     """将已有的 Tyme 四柱转为领域值，不重新计算历法或选择流派。"""
     return FourPillars(
@@ -115,11 +137,10 @@ def four_pillars_from_tyme(eight_char: eightchar.EightChar) -> FourPillars:
 
 def create_four_pillars(dt: datetime, *, calc_rules: Mapping[str, str] | None = None) -> FourPillars:
     """Calculate at second precision using an explicit provider; default day rollover is 23:00."""
-    dt = check_naive_datetime(dt)
+    time = to_solar_time(dt)
     rule = normalize_calc_rules(calc_rules)["zi_hour"]
-    provider = DefaultEightCharProvider() if rule == "default_next_day" else LunarSect2EightCharProvider()
-    lunar_hour = solar.SolarTime.from_ymd_hms(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second).get_lunar_hour()
-    eight_char = provider.get_eight_char(lunar_hour)
+    provider = eight_char_provider(rule)
+    eight_char = provider.get_eight_char(time.get_lunar_hour())
     return four_pillars_from_tyme(eight_char)
 
 

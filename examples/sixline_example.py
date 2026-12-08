@@ -11,7 +11,7 @@ d = DivinatorySymbol.from_line_values(
 )
 
 # 用字面枚数录入同一组爻值可调用 DivinatorySymbol.from_coin_counts([2, 0, 3, 2, 3, 3], coin_side="text")。
-# 需要随机起卦时调用 DivinatorySymbol.cast_random()。
+# 需要随机起卦时调用 DivinatorySymbol.cast_random()。省略 now 时使用当前北京时间（UTC+08:00）。
 
 rich_draw_divination(d)
 print(plain_draw_divination(d))

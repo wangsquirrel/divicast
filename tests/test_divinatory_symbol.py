@@ -1,9 +1,5 @@
 import datetime
-import json
-import logging
 import unittest
-
-from jsonschema import validate
 
 from divicast.entities import liushen
 from divicast.entities.daemon import Daemon
@@ -12,12 +8,7 @@ from divicast.entities.relative import Relative
 from divicast.entities.trigram import Hexagram, Trigram
 from divicast.entities.wuxing import Wuxing
 from divicast.sixline.divinatory_symbol import DivinatorySymbol
-from divicast.sixline.output import StandardDivinatorySymbolOutput, to_standard_format
-
-
-def expand(d, s):
-    for i, e in enumerate(d[s]):
-        d[s + str(i)] = e
+from tests.sixline_cases import expected_stars
 
 
 class TestHexagram(unittest.TestCase):
@@ -121,34 +112,12 @@ class TestDivinatorySymbol(unittest.TestCase):
         self.assertEqual(d.lines[1].variant.zhi, Dizhi["丑"])
         self.assertEqual(d.lines[1].variant.wuxing, Wuxing["土"])
         # 神煞
-        self.assertEqual(d.daemons[Daemon.Tianyiguiren], [Dizhi.Hai, Dizhi.You])
-        self.assertEqual(d.daemons[Daemon.Yima], [Dizhi.Shen])
-        self.assertEqual(d.daemons[Daemon.Taohua], [Dizhi.Mou])
-        self.assertEqual(d.daemons[Daemon.Wenchang], [Dizhi.Shen])
-        self.assertEqual(d.daemons[Daemon.Lushen], [Dizhi.Si])
-        self.assertEqual(d.daemons[Daemon.Jiesha], [Dizhi.Hai])
-        self.assertEqual(d.daemons[Daemon.Huagai], [Dizhi.Xu])
-        self.assertEqual(d.daemons[Daemon.Jiangxing], [Dizhi.Wu])
-        self.assertEqual(d.daemons[Daemon.Tianxi], [Dizhi.Chou])
-        self.assertEqual(d.daemons[Daemon.Tianyi], [Dizhi.Si])
-        self.assertEqual(d.daemons[Daemon.Yangren], [Dizhi.Wu])
-        self.assertEqual(d.daemons[Daemon.Zaisha], [Dizhi.Zi])
-        self.assertEqual(d.daemons[Daemon.Mouxing], [Dizhi.Chen])
+        self.assertEqual(d.daemons, {
+            Daemon[name]: [Dizhi[branch] for branch in positions]
+            for name, positions in expected_stars("丙午", "午").items()
+        })
 
         # 卦身
         self.assertEqual(d.guashen, Dizhi.Shen)
         self.assertEqual(d.xianggui, [Dizhi.Yin, Dizhi.Mou])
         self.assertEqual(d.chuangzhang, [Dizhi.Zi, Dizhi.Hai])
-
-    def test_standard_format(self):
-        ds_dict = to_standard_format(
-            DivinatorySymbol.from_line_values([7, 9, 6, 7, 6, 6], now=datetime.datetime(2024, 6, 11, 14, 5, 0))
-        ).model_dump()
-
-        import os
-
-        schema_path = os.path.join(os.path.dirname(__file__), "../src/divicast/sixline/schema.json")
-        with open(os.path.abspath(schema_path), "r") as f:
-            my_schema = json.load(f)
-        validate(instance=ds_dict, schema=my_schema)
-        validate(instance=ds_dict, schema=StandardDivinatorySymbolOutput.model_json_schema())
