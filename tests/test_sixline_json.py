@@ -12,6 +12,7 @@ from jsonschema.validators import validator_for
 from pydantic import ValidationError
 
 from divicast.sixline import CastingInput, DivinatorySymbol, StandardDivinatorySymbolOutput, to_standard_format
+from divicast.time_utils import create_four_pillars
 from tests.sixline_cases import COIN_TIME_CASES, MEIHUA_CASES, MEIHUA_YEAR_TURN, legacy_fields
 
 
@@ -70,6 +71,16 @@ class TestSixlineJson(unittest.TestCase):
                 with self.subTest(source=chart.casting, time=chart.time, exclude_none=exclude_none):
                     self.assertEqual(self.assert_accepts(chart.model_dump_json(exclude_none=exclude_none)), chart)
 
+    def test_round_trip_provided_pillars(self):
+        late_zi = datetime(2026, 9, 16, 23)
+        pillars = create_four_pillars(late_zi, calc_rules={"zi_hour": "lunar_sect2_day_same"})
+        for now in (late_zi, None):
+            chart = to_standard_format(DivinatorySymbol.create(now=now, bazi=pillars, line_values=[7] * 6))
+            for exclude_none in (False, True):
+                with self.subTest(now=now, exclude_none=exclude_none):
+                    payload = chart.model_dump_json(exclude_none=exclude_none)
+                    self.assertEqual(self.assert_accepts(payload), chart)
+
     def test_legacy_records_and_optional_fields(self):
         wire = self.year_turn[0].model_dump(mode="json", exclude_none=True)
         old_calendar = wire["calendar"].copy()
@@ -79,6 +90,10 @@ class TestSixlineJson(unittest.TestCase):
         for record in (legacy, legacy | dict.fromkeys(("line_values", "casting", "calendar"))):
             result = self.assert_accepts(json.dumps(record))
             self.assertEqual(result.model_dump(mode="json", exclude_none=True), legacy)
+        provided = {"pillar_source": "provided", "day_boundary": "00:00"}
+        restored = self.assert_accepts(json.dumps(legacy | {"calendar": provided}))
+        self.assertEqual(restored.model_dump(exclude_none=True)["calendar"],
+                         {"time_basis": "caller_normalized_naive", **provided})
         without_lines = {k: v for k, v in wire.items() if k != "line_values"}
         for record in (without_lines, without_lines | {"line_values": None}):
             self.assertIsNone(self.assert_accepts(json.dumps(record)).line_values)

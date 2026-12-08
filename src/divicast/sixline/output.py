@@ -1,6 +1,7 @@
+from dataclasses import asdict
 from typing import Annotated, Any, List, Literal, Optional, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from rich.columns import Columns
 from rich.console import Console
 from rich.panel import Panel
@@ -111,6 +112,14 @@ class StandardDivinatorySymbolOutput(BaseModel):
     yao_4: YaoDetail = Field(description="四爻详细信息")
     yao_5: YaoDetail = Field(description="五爻详细信息")
     yao_6: YaoDetail = Field(description="上爻（最上爻）详细信息")
+
+    @field_validator("calendar", mode="before")
+    @classmethod
+    def _restore_provided_calendar(cls, value: Any) -> Any:
+        if isinstance(value, dict) and value.get("pillar_source") == "provided":
+            # Compact JSON omits the unknown rules for caller-supplied pillars.
+            return asdict(CalendarConvention.for_provided_pillars()) | value
+        return value
 
     @model_validator(mode="after")
     def _check_meihua_line_encodings(self) -> Self:
