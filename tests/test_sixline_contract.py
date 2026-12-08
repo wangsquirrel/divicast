@@ -165,8 +165,8 @@ class TestSixlineContract(unittest.TestCase):
     def test_lichun_minute_and_second_boundaries(self):
         for minute, second, year, month in [
             (0, 0, "乙巳", "己丑"),
-            (1, 50, "乙巳", "己丑"),
-            (1, 52, "丙午", "庚寅"),
+            (2, 7, "乙巳", "己丑"),
+            (2, 8, "丙午", "庚寅"),
             (30, 0, "丙午", "庚寅"),
         ]:
             with self.subTest(minute=minute, second=second):

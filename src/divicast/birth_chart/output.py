@@ -4,10 +4,10 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 
 from pydantic import BaseModel, Field, validator
-from tyme4py import sixtycycle, solar
+from tyme4py import sixtycycle
 
 from divicast.birth_chart.analysis_models import ChartAnalysis as InternalChartAnalysis
-from divicast.time_utils import check_naive_datetime, four_pillars_from_tyme
+from divicast.time_utils import four_pillars_from_tyme, to_solar_time
 
 from ..entities.ganzhi import Tiangan
 from .birth import BirthChart, ZhuInfo
@@ -264,7 +264,7 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
     """
     将 BirthChart 转换为标准化的输出格式
     """
-    target_dt = check_naive_datetime(target_dt)
+    target_flow = _build_target_flow(birth_chart, target_dt)
 
     def zhu_to_pillar(zhu: ZhuInfo) -> Pillar:
 
@@ -315,7 +315,7 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
         gender=str(birth_chart._gender),
         zodiac=birth_chart.chinese_zodiac,
         constellation=birth_chart.sign,
-        birth_term=f"{birth_chart.term.get_name()}第{birth_chart.term.get_day_index()}天",
+        birth_term=str(birth_chart.term),
         birth_term_time=str(birth_chart.term.get_solar_term().get_julian_day().get_solar_time()),
     )
 
@@ -398,8 +398,6 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
         direction=direction,
         major_cycles=major_cycles_list,
     )
-
-    target_flow = _build_target_flow(birth_chart, target_dt)
 
     return StandardBirthChartOutput(
         personal_info=personal,
@@ -717,9 +715,7 @@ def _get_decade_year_range(decade: object) -> Optional[Tuple[int, int]]:
 
 def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFlow:
     # 使用 tyme4py 的 SolarTime/EightChar 计算流年月日时
-    solar_time = birth_chart._solar_time.__class__.from_ymd_hms(
-        target_dt.year, target_dt.month, target_dt.day, target_dt.hour, target_dt.minute, target_dt.second
-    )
+    solar_time = to_solar_time(target_dt)
     lunar_hour = solar_time.get_lunar_hour()
     eight_char = BirthChart.calc_eightchar(lunar_hour, birth_chart._calc_rules)
     pillars = four_pillars_from_tyme(eight_char)
@@ -735,10 +731,11 @@ def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFl
     hour_tg, hour_element, hour_yinyang = _pillar_tengod_element_yinyang(birth_chart, hour_pillar)
 
     lunar_date = str(lunar_hour)
-    flow_year_strategy = _get_flow_year_strategy(birth_chart)
-    flow_year = _resolve_flow_year(target_dt, flow_year_strategy)
-    flow_months = _build_flow_months(birth_chart, flow_year, flow_year_strategy)
-    minor_pillar = _find_minor_pillar_for_year(birth_chart, flow_year)
+    # 从时辰取得干支月，交节当天才能区分交节前后。
+    cycle_day = solar_time.get_sixty_cycle_hour().get_sixty_cycle_day()
+    flow_year = cycle_day.get_sixty_cycle_month().get_sixty_cycle_year()
+    flow_months = _build_flow_months(birth_chart, flow_year)
+    minor_pillar = _find_minor_pillar_for_year(birth_chart, flow_year.get_year())
 
     return TargetFlow(
         target_datetime=target_dt,
@@ -764,66 +761,17 @@ def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFl
     )
 
 
-def _resolve_flow_year(target_dt: datetime, strategy: str) -> int:
-    # 以立春为年界，确定流年所属的节气年（预留流派扩展入口）
-    if strategy != "lichun_boundary":
-        pass
-    lichun = solar.SolarTerm.from_name(target_dt.year, "立春")
-    lichun_time = lichun.get_julian_day().get_solar_time()
-    lichun_dt = datetime(
-        lichun_time.get_year(),
-        lichun_time.get_month(),
-        lichun_time.get_day(),
-        lichun_time.get_hour(),
-        lichun_time.get_minute(),
-        lichun_time.get_second(),
-    )
-    return target_dt.year - 1 if target_dt < lichun_dt else target_dt.year
-
-
-def _build_flow_months(birth_chart: BirthChart, flow_year: int, strategy: str) -> List[FlowMonth]:
-    # 按节气月（十二节）生成流月列表，作为统一口径的实现（预留流派扩展入口）
-    if strategy != "solar_term_month_start":
-        pass
-    term_names = [
-        "立春",
-        "惊蛰",
-        "清明",
-        "立夏",
-        "芒种",
-        "小暑",
-        "立秋",
-        "白露",
-        "寒露",
-        "立冬",
-        "大雪",
-        "小寒",
-    ]
+def _build_flow_months(birth_chart: BirthChart, flow_year: sixtycycle.SixtyCycleYear) -> List[FlowMonth]:
     flow_months: list[FlowMonth] = []
-    for idx, name in enumerate(term_names, start=1):
-        term_year = flow_year + 1 if name == "小寒" else flow_year
-        term = solar.SolarTerm.from_name(term_year, name)
-        term_time = term.get_julian_day().get_solar_time()
-        term_dt = datetime(
-            term_time.get_year(),
-            term_time.get_month(),
-            term_time.get_day(),
-            term_time.get_hour(),
-            term_time.get_minute(),
-            term_time.get_second(),
-        )
-        solar_time = birth_chart._solar_time.__class__.from_ymd_hms(
-            term_dt.year, term_dt.month, term_dt.day, term_dt.hour, term_dt.minute, term_dt.second
-        )
-        month_pillar = (
-            BirthChart.calc_eightchar(solar_time.get_lunar_hour(), birth_chart._calc_rules).get_month().get_name()
-        )
+    for idx, month in enumerate(flow_year.get_months(), start=1):
+        start = month.get_first_day().get_solar_day()
+        month_pillar = month.get_sixty_cycle().get_name()
         month_tg, month_element, month_yinyang = _pillar_tengod_element_yinyang(birth_chart, month_pillar)
-        start_date = term_dt.strftime("%Y-%m-%d")
+        start_date = f"{start.get_year()}-{start.get_month():02d}-{start.get_day():02d}"
         flow_months.append(
             FlowMonth(
                 index=idx,
-                solar_term=name,
+                solar_term=start.get_term().get_name(),
                 start_date=start_date,
                 month_pillar=month_pillar,
                 month_tengod=month_tg,
@@ -866,14 +814,10 @@ def _resolved_calc_rules(birth_chart: BirthChart) -> dict[str, str]:
         "favorability": birth_chart._calc_rules.get("favorability", "strength_balance_heuristic"),
         "geju": birth_chart._calc_rules.get("geju", "rule_based_candidate_match"),
         "relations": birth_chart._calc_rules.get("relations", "core_relations_v2"),
-        "flow_months": birth_chart._calc_rules.get("flow_months", "solar_term_month_start"),
-        "minor_fortune": birth_chart._calc_rules.get("minor_fortune", "child_limit"),
-        "flow_year": birth_chart._calc_rules.get("flow_year", "lichun_boundary"),
+        "flow_months": "solar_term_month_start",
+        "minor_fortune": "child_limit",
+        "flow_year": "lichun_boundary",
     }
-
-
-def _get_flow_year_strategy(birth_chart: BirthChart) -> str:
-    return birth_chart._calc_rules.get("flow_year", "lichun_boundary")
 
 
 def _get_sixty_cycle_ten(pillar: str) -> Optional[str]:

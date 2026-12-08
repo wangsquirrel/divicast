@@ -22,6 +22,11 @@ HEXAGRAM_TYPES = {"六合卦", "六冲卦", "游魂卦", "归魂卦"}
 with (FIXTURES / "sixline_meihua_time.csv").open(encoding="utf-8", newline="") as source:
     MEIHUA_CASES = tuple(csv.DictReader(source))
 MEIHUA_YEAR_TURN = ("2020-01-24T23:59:59", "2020-01-25T00:00:00")
+with (FIXTURES / "sixline_jie_de421_audit.csv").open(encoding="utf-8", newline="") as source:
+    TYME_JIE_2026 = {
+        row["term"]: datetime.fromisoformat(row["tyme_utc08"]).replace(tzinfo=None)
+        for row in csv.DictReader(source)
+    }
 
 
 def _star_table(basis):

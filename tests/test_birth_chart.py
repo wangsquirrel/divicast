@@ -6,6 +6,35 @@ from divicast.birth_chart.output import ChartAnalysisOutput, StandardBirthChartO
 
 
 class TestBirthChart(unittest.TestCase):
+    def test_term_day_label_and_flow_month_list_at_lichun(self):
+        for dt, term_day, first_date, last_date in (
+            (datetime.datetime(2026, 2, 4, 4, 2, 7), "大寒第16天", "2025-02-03", "2026-01-05"),
+            (datetime.datetime(2026, 2, 4, 4, 2, 8), "立春第1天", "2026-02-04", "2027-01-05"),
+            (datetime.datetime(2026, 2, 5), "立春第2天", "2026-02-04", "2027-01-05"),
+        ):
+            with self.subTest(dt=dt):
+                output = to_standard_format(BirthChart.create(dt, Gender.Male), dt)
+                self.assertEqual(output.personal_info.birth_term, term_day)
+                months = output.target_flow.flow_months
+                self.assertEqual((months[0].solar_term, months[0].start_date), ("立春", first_date))
+                self.assertEqual((months[-1].solar_term, months[-1].start_date), ("小寒", last_date))
+
+    def test_flow_month_uses_tyme_month_start_when_term_falls_on_previous_date(self):
+        dt = datetime.datetime(1898, 9, 8, 12)
+        output = to_standard_format(BirthChart.create(dt, Gender.Male), dt)
+        bailu = next(month for month in output.target_flow.flow_months if month.solar_term == "白露")
+        self.assertEqual((bailu.month_pillar, bailu.start_date), ("辛酉", "1898-09-08"))
+        self.assertEqual(output.personal_info.birth_term, "白露第1天")
+        self.assertEqual(output.personal_info.birth_term_time, "1898年9月7日 23:39:25")
+
+    def test_flow_metadata_reports_the_rules_used_by_tyme(self):
+        dt = datetime.datetime(2026, 2, 4, 12)
+        labels = {"flow_year": "custom", "flow_months": "custom", "minor_fortune": "custom"}
+        rules = to_standard_format(BirthChart.create(dt, Gender.Male, labels), dt).natal_chart.calc_rules
+        self.assertEqual(rules["flow_year"], "lichun_boundary")
+        self.assertEqual(rules["flow_months"], "solar_term_month_start")
+        self.assertEqual(rules["minor_fortune"], "child_limit")
+
     def test_output(self):
         output = to_standard_format(
             BirthChart.create(datetime.datetime(2025, 10, 10, 15, 39), Gender.Male),
@@ -67,9 +96,9 @@ class TestBirthChart(unittest.TestCase):
         self.assertEqual("己", str(next_day_chart.dayzhu.gan))
 
     def test_zodiac_switches_at_lichun_with_year_pillar(self):
-        # 生肖随节气年年柱地支取值；2020 立春交节秒点为 2020-02-04 17:03:12。
-        before_lichun = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 11), Gender.Male)
-        at_lichun = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 12), Gender.Male)
+        # Tyme 1.5.1 的 2020 年立春为北京时间 17:03:19。
+        before_lichun = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 18), Gender.Male)
+        at_lichun = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 19), Gender.Male)
 
         self.assertEqual("己亥", f"{before_lichun.yearzhu.gan}{before_lichun.yearzhu.zhi}")
         self.assertEqual("猪", before_lichun.chinese_zodiac)
@@ -78,7 +107,7 @@ class TestBirthChart(unittest.TestCase):
 
     def test_taiyuan_uses_month_pillar_next_stem_and_third_branch(self):
         # 胎元通行口径：月干进一位、月支进三位，依赖当前八字月柱。
-        chart = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 12), Gender.Male)
+        chart = BirthChart.create(datetime.datetime(2020, 2, 4, 17, 3, 19), Gender.Male)
 
         self.assertEqual("戊寅", f"{chart.monthzhu.gan}{chart.monthzhu.zhi}")
         self.assertEqual("己巳", chart.taiyuan)

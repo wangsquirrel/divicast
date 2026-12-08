@@ -7,7 +7,9 @@ from datetime import date, datetime, timedelta
 from itertools import product
 
 from divicast.sixline import DivinatorySymbol, to_standard_format
-from tests.sixline_cases import BRANCHES, CROSSCHECK, DAY_BRANCH_STARS, FIXTURES, KINSHIPS, STEMS, reference_cast
+from tests.sixline_cases import (
+    BRANCHES, CROSSCHECK, DAY_BRANCH_STARS, FIXTURES, KINSHIPS, STEMS, TYME_JIE_2026, reference_cast,
+)
 
 STYLES = ("default_next_day", "lunar_sect2_day_same")
 HKO_JIAZI = date(2026, 12, 16)
@@ -21,7 +23,7 @@ with FIXTURE.open(encoding="utf-8") as file:
     TERMS = tuple(csv.DictReader(file))
 JIE = tuple(row for row in TERMS if row["month_before"] != row["month_after"])
 OFFICIAL_MINUTES = tuple(datetime.fromisoformat(row["official_utc08"]) for row in JIE)
-PINNED_SECONDS = tuple(datetime.fromisoformat(row["tyme_1_3_4_utc08"]) for row in JIE)
+PINNED_SECONDS = tuple(TYME_JIE_2026[row["term"]] for row in JIE)
 CLOCK_HOURS = (0, *range(1, 24, 2))
 CLOCK_BOUNDARIES = tuple(
     START + timedelta(days=day, hours=hour)
@@ -128,8 +130,8 @@ class TestSixlinePartition(unittest.TestCase):
     def test_all_coins_through_real_time_at_crossing_rule_states(self):
         # These instants jointly distinguish 丑日/寅日, 23:00/00:00, and 芒种 month rollover.
         moments = (
-            datetime(2026, 6, 5, 23, 48, 3),
-            datetime(2026, 6, 5, 23, 48, 4),
+            TYME_JIE_2026["芒种"] - SECOND,
+            TYME_JIE_2026["芒种"],
             datetime(2026, 6, 8, 22, 59, 59),
             datetime(2026, 6, 8, 23),
             datetime(2026, 6, 8, 23, 59, 59),

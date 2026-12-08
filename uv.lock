@@ -39,7 +39,7 @@ test = [
 requires-dist = [
     { name = "pydantic", specifier = ">=2.11.9" },
     { name = "rich", specifier = "==14.0.0" },
-    { name = "tyme4py", specifier = "==1.3.4" },
+    { name = "tyme4py", specifier = "==1.5.1" },
 ]
 
 [package.metadata.requires-dev]
@@ -264,9 +264,9 @@ wheels = [
 
 [[package]]
 name = "tyme4py"
-version = "1.3.4"
+version = "1.5.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4a/46/cc1dad6adf59b0dfe6e077637fd7075f3ba45be37f2ed5d28ae0777ecfe7/tyme4py-1.3.4.tar.gz", hash = "sha256:ac62cc5ee1860fa455199ad0f89774183cb25b5525be653b8b371ec108e08aff", size = 111189, upload-time = "2025-06-30T10:59:40.773Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/68/9f/039a2de99ed0d0fa5854b4ffc3257f0a23ccff3aa5fa58b53b89282b2eb6/tyme4py-1.5.1.tar.gz", hash = "sha256:15881afd1aa991babea6ddc895a79dd105b54c1c0cbf98e8043f1d5a3347e0f5", size = 104405, upload-time = "2026-11-05T12:26:08.713Z" }
 
 [[package]]
 name = "typing-extensions"

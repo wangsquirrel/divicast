@@ -113,7 +113,8 @@ print(output.model_dump_json(exclude_none=True))
 - 六爻和共享四柱函数完整保留分秒，默认立春换年、十二节换月、23 点换日；
   `calc_rules={"zi_hour": "lunar_sect2_day_same"}` 可选择 Tyme 流派 2 的日界，
   不依赖全局 provider。八字现有默认流派不变。
-- tyme 节气时刻以 UTC+08:00 为基准。仅提供当地无时区时间并不等于完成了当地节气
-  换算，调用方须明确口径；本库不做当地节气或真太阳时自动校正。
+- 公农历转换、时支、四柱、交节和干支年月统一取自 `tyme4py`。六爻、梅花起卦和八字共用这套历法。
+  交节采用北京时间（UTC+08:00）。若要用当地钟表时间判断是否已交节，须先换算到 UTC+08:00。
+  Tyme 1.5.1 的 2026 年十二节与 JPL DE421 的整秒对照见[交节核验记录](tests/fixtures/sixline_reference.md#de421-solar-terms)。
 
 如有问题或建议，欢迎提交 issue 或 PR

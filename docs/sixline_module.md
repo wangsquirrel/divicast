@@ -81,7 +81,7 @@ DivinatorySymbol.create(
 - 调用方必须先完成时区、地点、真太阳时等归一化
 - 库内不做时区换算和真太阳时修正
 - 省略 `now` 时，`create` 从系统时钟读取当前北京时间（UTC+08:00），按此时间排盘
-- 完整保留分秒；节气时刻以 tyme 的 UTC+08:00 为基准，调用方负责明确时间基准
+- 所有年份以 Tyme 给出的北京时间（UTC+08:00）整秒为交节时刻，与八字共用此口径
 - 默认按立春换年、十二节交接换月、23 点换日，不读取或修改全局 `LunarHour.provider`
 - `calc_rules={"zi_hour": "default_next_day"}` 为默认规则；
   `lunar_sect2_day_same` 为 Tyme 流派 2，晚子时日柱仍属当天、0 点换日，时柱沿用该流派算法

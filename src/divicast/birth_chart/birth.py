@@ -4,11 +4,10 @@ from typing import Self
 
 from tyme4py import eightchar, enums, lunar, solar
 from tyme4py.eightchar.provider import EightCharProvider
-from tyme4py.eightchar.provider.impl import DefaultEightCharProvider, LunarSect2EightCharProvider
 
 from divicast.entities.pillars import FourPillars
 from divicast.entities.trigram import Trigram  # type: ignore
-from divicast.time_utils import check_naive_datetime, four_pillars_from_tyme
+from divicast.time_utils import eight_char_provider, four_pillars_from_tyme, to_solar_time
 
 from ..entities.daemon import Daemon
 from ..entities.ganzhi import Canggan, Dizhi, Nayin, Shishen, SixtyJiazi, Tiangan, TwelveZhangsheng
@@ -116,13 +115,7 @@ class BirthChart:
         时柱沿用对应 Tyme 算法，不表示时柱与日柱的天干相同。
         """
         rules = calc_rules or {}
-        rule = rules.get("zi_hour", "lunar_sect2_day_same")
-
-        providers = {
-            "default_next_day": DefaultEightCharProvider(),
-            "lunar_sect2_day_same": LunarSect2EightCharProvider(),
-        }
-        return providers[rule]
+        return eight_char_provider(rules.get("zi_hour", "lunar_sect2_day_same"))
 
     @classmethod
     def calc_eightchar(
@@ -135,19 +128,12 @@ class BirthChart:
         self, birth_solar: datetime.datetime, gender: Gender, calc_rules: dict[str, str] | None = None
     ) -> None:
         """构造包含完整盘面和分析结果的命盘；时间须由调用方归一化。"""
-        self._birth_solar = check_naive_datetime(birth_solar)
+        self._solar_time = to_solar_time(birth_solar)
+        self._birth_solar = birth_solar
         if not isinstance(gender, Gender):
             raise TypeError("gender must be a Gender")
         self._gender = gender
         self._calc_rules = calc_rules or {}
-        self._solar_time = solar.SolarTime.from_ymd_hms(
-            self._birth_solar.year,
-            self._birth_solar.month,
-            self._birth_solar.day,
-            self._birth_solar.hour,
-            self._birth_solar.minute,
-            self._birth_solar.second,
-        )
         self._bazi = self.calc_eightchar(self._solar_time.get_lunar_hour(), self._calc_rules)
         self._pillars = four_pillars_from_tyme(self._bazi)
         previous_provider = lunar.LunarHour.provider
@@ -179,12 +165,11 @@ class BirthChart:
 
         self.kongwang = self.dayzhu.sixty_jiazi.get_kongwang()
         self.chinese_zodiac = self.yearzhu.zhi.chinese_zodiac()
-        self.sign = (
-            solar.SolarDay.from_ymd(self._birth_solar.year, self._birth_solar.month, self._birth_solar.day)
-            .get_constellation()
-            .get_name()
-        )
-        self.term = self._solar_time.get_solar_day().get_term_day()
+        solar_day = self._solar_time.get_solar_day()
+        self.sign = solar_day.get_constellation().get_name()
+        term = self._solar_time.get_term()
+        days_since_term = solar_day.subtract(term.get_solar_day())
+        self.term = solar.SolarTermDay(term, days_since_term)
 
         self.taiyuan = self._bazi.get_fetal_origin().get_name()
         self.taixi = self._bazi.get_fetal_breath().get_name()
@@ -199,7 +184,7 @@ class BirthChart:
     def _calc_minggua(self) -> str:
         """
         命卦（八宅）计算规则:
-        - 使用农历年（无法获取时退化为公历年）
+        - 使用 Tyme 给出的农历年
         - 1900-1999: 男 = 10 - (year % 9), 女 = (year % 9) + 5
         - 2000-2099: 男 = 9 - (year % 9), 女 = (year % 9) + 6
         - 结果为 5 时：男取 2（坤），女取 8（艮）
@@ -208,8 +193,6 @@ class BirthChart:
         if method != "bazhai":
             return ""
         lunar_year = self._solar_time.get_solar_day().get_lunar_day().get_year()
-        if lunar_year is None:
-            lunar_year = self._birth_solar.year
 
         if 1900 <= lunar_year <= 1999:
             base_male = 10

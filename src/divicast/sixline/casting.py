@@ -8,9 +8,8 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_serializer, field_validator
-from tyme4py.solar import SolarDay
 
-from divicast.time_utils import check_naive_datetime
+from divicast.time_utils import to_solar_time
 
 
 CoinSide = Literal["text", "back"]
@@ -143,11 +142,11 @@ def meihua_time_line_values(now: datetime) -> tuple[int, ...]:
     Lunar date changes at civil midnight. The 子 double-hour begins at 23:00.
     A leap month uses its nominal month number, not its ordinal in that year.
     """
-    now = check_naive_datetime(now)
-    lunar_day = SolarDay.from_ymd(now.year, now.month, now.day).get_lunar_day()
+    lunar_hour = to_solar_time(now).get_lunar_hour()
+    lunar_day = lunar_hour.get_lunar_day()
     month = lunar_day.get_lunar_month()
     year_branch = month.get_lunar_year().get_sixty_cycle().get_earth_branch().get_index() + 1
-    hour_branch = ((now.hour + 1) // 2) % 12 + 1
+    hour_branch = lunar_hour.get_sixty_cycle().get_earth_branch().get_index() + 1
     upper_total = year_branch + month.get_month() + lunar_day.get_day()
     total = upper_total + hour_branch
     upper = _TRIGRAMS[(upper_total - 1) % 8]

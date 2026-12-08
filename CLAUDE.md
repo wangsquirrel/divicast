@@ -98,7 +98,7 @@ src/divicast/
 
 - `StandardBirthChartOutput`: Main output schema with personal_info, natal_chart, luck_cycles, target_flow, relations
 - Uses Pydantic for validation
-- tyme4py library for calendar calculations
+- Use tyme4py's public APIs for calendar conversions, the current solar term, hour pillars and sexagenary years and months. Use its calendar days for date-only output and its solar times for chart instants. Independent ephemerides belong in test audits.
 
 ## Key Files
 

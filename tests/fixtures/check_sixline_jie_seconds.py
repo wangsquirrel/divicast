@@ -10,11 +10,13 @@ import csv
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from hashlib import file_digest
-from importlib.metadata import distribution
+from importlib.metadata import distribution, version
+from math import ceil
 from pathlib import Path
 
 from skyfield.api import load, load_file
 from skyfield.framelib import ecliptic_frame
+from tyme4py.solar import SolarTerm
 
 HERE = Path(__file__).parent
 BEIJING = timezone(timedelta(hours=8))
@@ -29,9 +31,10 @@ def main():
     # No Earth rotation orientation data: geocentric, not topocentric.
     ts = load.timescale(builtin=True)
     with closing(load_file(str(path))) as eph, (HERE / "sixline_calendar_2026.csv").open(encoding="utf-8") as data:
-        print("term,tyme_utc08,de421_utc08,de421_minus_tyme_seconds")
+        tyme_version = version("tyme4py")
+        print("term,tyme_version,tyme_utc08,de421_utc08,tyme_minus_de421_seconds,tyme_minus_de421_cutover_seconds")
         for i, row in enumerate(csv.DictReader(data)):
-            if not row["tyme_1_3_4_utc08"]:
+            if row["month_before"] == row["month_after"]:
                 continue
             center = datetime.fromisoformat(row["official_utc08"]).replace(tzinfo=BEIJING)
             target = (285 + i * 15) % 360
@@ -50,10 +53,20 @@ def main():
                     lo = mid
                 else:
                     hi = mid
-            calculated = center + timedelta(seconds=(lo + hi) / 2)
-            tyme = datetime.fromisoformat(row["tyme_1_3_4_utc08"]).replace(tzinfo=BEIJING)
-            delta = (calculated - tyme).total_seconds()
-            print(f"{row['term']},{tyme.isoformat()},{calculated.isoformat(timespec='milliseconds')},{delta:.1f}")
+            root_seconds = (lo + hi) / 2
+            calculated = center + timedelta(seconds=root_seconds)
+            solar_time = SolarTerm.from_name(center.year, row["term"]).get_julian_day().get_solar_time()
+            tyme = datetime(
+                solar_time.get_year(), solar_time.get_month(), solar_time.get_day(),
+                solar_time.get_hour(), solar_time.get_minute(), solar_time.get_second(), tzinfo=BEIJING,
+            )
+            delta = (tyme - calculated).total_seconds()
+            first_second = center + timedelta(seconds=ceil(root_seconds))
+            cutover_delta = int((tyme - first_second).total_seconds())
+            print(
+                f"{row['term']},{tyme_version},{tyme.isoformat()},{calculated.isoformat(timespec='milliseconds')},"
+                f"{delta:.3f},{cutover_delta}"
+            )
 
 
 if __name__ == "__main__":

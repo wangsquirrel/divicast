@@ -3,9 +3,10 @@
     "repo": "cantian-ai/bazi-mcp",
     "branch": "dev",
     "commit": "61b9012759fb804859a980e75183ec0551e6df58",
-    "tyme4py_version": "1.3.4",
+    "tyme4py_version": "1.5.1",
     "eight_char_provider_sect": 2,
-    "seconds_preserved_via": "buildBazi"
+    "seconds_preserved_via": "buildBazi",
+    "tyme4ts_version": "1.5.1"
   },
   "sample_count": 72,
   "samples": [
@@ -2959,11 +2960,11 @@
     {
       "id": "lichun_2020_minus1s",
       "category": "lichun_boundary",
-      "solar_datetime": "2020-02-04T17:03:11",
+      "solar_datetime": "2020-02-04T17:03:18",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2020-02-04T17:03:11",
+          "gregorian_birth": "2020-02-04T17:03:18",
           "lunar_birth": "农历庚子年正月十一己酉时",
           "gender": "女",
           "zodiac": "猪"
@@ -3285,11 +3286,11 @@
     {
       "id": "lichun_2020_plus0s",
       "category": "lichun_boundary",
-      "solar_datetime": "2020-02-04T17:03:12",
+      "solar_datetime": "2020-02-04T17:03:19",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2020-02-04T17:03:12",
+          "gregorian_birth": "2020-02-04T17:03:19",
           "lunar_birth": "农历庚子年正月十一己酉时",
           "gender": "男",
           "zodiac": "鼠"
@@ -3607,11 +3608,11 @@
     {
       "id": "lichun_2020_plus1s",
       "category": "lichun_boundary",
-      "solar_datetime": "2020-02-04T17:03:13",
+      "solar_datetime": "2020-02-04T17:03:20",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2020-02-04T17:03:13",
+          "gregorian_birth": "2020-02-04T17:03:20",
           "lunar_birth": "农历庚子年正月十一己酉时",
           "gender": "女",
           "zodiac": "鼠"
@@ -3929,11 +3930,11 @@
     {
       "id": "lichun_2023_minus1s",
       "category": "lichun_boundary",
-      "solar_datetime": "2023-02-04T10:42:20",
+      "solar_datetime": "2023-02-04T10:42:32",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2023-02-04T10:42:20",
+          "gregorian_birth": "2023-02-04T10:42:32",
           "lunar_birth": "农历癸卯年正月十四丁巳时",
           "gender": "男",
           "zodiac": "虎"
@@ -4285,11 +4286,11 @@
     {
       "id": "lichun_2023_plus0s",
       "category": "lichun_boundary",
-      "solar_datetime": "2023-02-04T10:42:21",
+      "solar_datetime": "2023-02-04T10:42:33",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2023-02-04T10:42:21",
+          "gregorian_birth": "2023-02-04T10:42:33",
           "lunar_birth": "农历癸卯年正月十四丁巳时",
           "gender": "女",
           "zodiac": "兔"
@@ -4628,11 +4629,11 @@
     {
       "id": "lichun_2023_plus1s",
       "category": "lichun_boundary",
-      "solar_datetime": "2023-02-04T10:42:22",
+      "solar_datetime": "2023-02-04T10:42:34",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2023-02-04T10:42:22",
+          "gregorian_birth": "2023-02-04T10:42:34",
           "lunar_birth": "农历癸卯年正月十四丁巳时",
           "gender": "男",
           "zodiac": "兔"
@@ -4971,11 +4972,11 @@
     {
       "id": "lichun_2025_minus1s",
       "category": "lichun_boundary",
-      "solar_datetime": "2025-02-03T22:10:12",
+      "solar_datetime": "2025-02-03T22:10:27",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2025-02-03T22:10:12",
+          "gregorian_birth": "2025-02-03T22:10:27",
           "lunar_birth": "农历乙巳年正月初六癸亥时",
           "gender": "男",
           "zodiac": "龙"
@@ -5295,11 +5296,11 @@
     {
       "id": "lichun_2025_plus0s",
       "category": "lichun_boundary",
-      "solar_datetime": "2025-02-03T22:10:13",
+      "solar_datetime": "2025-02-03T22:10:28",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2025-02-03T22:10:13",
+          "gregorian_birth": "2025-02-03T22:10:28",
           "lunar_birth": "农历乙巳年正月初六癸亥时",
           "gender": "女",
           "zodiac": "蛇"
@@ -5629,11 +5630,11 @@
     {
       "id": "lichun_2025_plus1s",
       "category": "lichun_boundary",
-      "solar_datetime": "2025-02-03T22:10:14",
+      "solar_datetime": "2025-02-03T22:10:29",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2025-02-03T22:10:14",
+          "gregorian_birth": "2025-02-03T22:10:29",
           "lunar_birth": "农历乙巳年正月初六癸亥时",
           "gender": "男",
           "zodiac": "蛇"
@@ -5963,11 +5964,11 @@
     {
       "id": "term_雨水_pre",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-02-19T12:12:57",
+      "solar_datetime": "2024-02-19T12:13:11",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-02-19T12:12:57",
+          "gregorian_birth": "2024-02-19T12:13:11",
           "lunar_birth": "农历甲辰年正月初十戊午时",
           "gender": "男",
           "zodiac": "龙"
@@ -6309,11 +6310,11 @@
     {
       "id": "term_雨水_post",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-02-19T12:12:59",
+      "solar_datetime": "2024-02-19T12:13:13",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-02-19T12:12:59",
+          "gregorian_birth": "2024-02-19T12:13:13",
           "lunar_birth": "农历甲辰年正月初十戊午时",
           "gender": "女",
           "zodiac": "龙"
@@ -6655,11 +6656,11 @@
     {
       "id": "term_惊蛰_pre",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-03-05T10:22:30",
+      "solar_datetime": "2024-03-05T10:22:44",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-03-05T10:22:30",
+          "gregorian_birth": "2024-03-05T10:22:44",
           "lunar_birth": "农历甲辰年正月廿五丁巳时",
           "gender": "女",
           "zodiac": "龙"
@@ -7010,11 +7011,11 @@
     {
       "id": "term_惊蛰_post",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-03-05T10:22:32",
+      "solar_datetime": "2024-03-05T10:22:46",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-03-05T10:22:32",
+          "gregorian_birth": "2024-03-05T10:22:46",
           "lunar_birth": "农历甲辰年正月廿五丁巳时",
           "gender": "男",
           "zodiac": "龙"
@@ -7348,11 +7349,11 @@
     {
       "id": "term_清明_pre",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-04-04T15:02:02",
+      "solar_datetime": "2024-04-04T15:02:16",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-04-04T15:02:02",
+          "gregorian_birth": "2024-04-04T15:02:16",
           "lunar_birth": "农历甲辰年二月廿六庚申时",
           "gender": "男",
           "zodiac": "龙"
@@ -7686,11 +7687,11 @@
     {
       "id": "term_清明_post",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-04-04T15:02:04",
+      "solar_datetime": "2024-04-04T15:02:18",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-04-04T15:02:04",
+          "gregorian_birth": "2024-04-04T15:02:18",
           "lunar_birth": "农历甲辰年二月廿六庚申时",
           "gender": "女",
           "zodiac": "龙"
@@ -8039,11 +8040,11 @@
     {
       "id": "term_立夏_pre",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-05-05T08:09:50",
+      "solar_datetime": "2024-05-05T08:10:04",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-05-05T08:09:50",
+          "gregorian_birth": "2024-05-05T08:10:04",
           "lunar_birth": "农历甲辰年三月廿七戊辰时",
           "gender": "女",
           "zodiac": "龙"
@@ -8394,11 +8395,11 @@
     {
       "id": "term_立夏_post",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-05-05T08:09:52",
+      "solar_datetime": "2024-05-05T08:10:06",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-05-05T08:09:52",
+          "gregorian_birth": "2024-05-05T08:10:06",
           "lunar_birth": "农历甲辰年三月廿七戊辰时",
           "gender": "男",
           "zodiac": "龙"
@@ -8751,11 +8752,11 @@
     {
       "id": "term_夏至_pre",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-06-21T04:50:45",
+      "solar_datetime": "2024-06-21T04:50:59",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-06-21T04:50:45",
+          "gregorian_birth": "2024-06-21T04:50:59",
           "lunar_birth": "农历甲辰年五月十六庚寅时",
           "gender": "男",
           "zodiac": "龙"
@@ -9091,11 +9092,11 @@
     {
       "id": "term_夏至_post",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-06-21T04:50:47",
+      "solar_datetime": "2024-06-21T04:51:01",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-06-21T04:50:47",
+          "gregorian_birth": "2024-06-21T04:51:01",
           "lunar_birth": "农历甲辰年五月十六庚寅时",
           "gender": "女",
           "zodiac": "龙"
@@ -9431,11 +9432,11 @@
     {
       "id": "term_立秋_pre",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-08-07T08:09:00",
+      "solar_datetime": "2024-08-07T08:09:15",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-08-07T08:09:00",
+          "gregorian_birth": "2024-08-07T08:09:15",
           "lunar_birth": "农历甲辰年七月初四丙辰时",
           "gender": "女",
           "zodiac": "龙"
@@ -9765,11 +9766,11 @@
     {
       "id": "term_立秋_post",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-08-07T08:09:02",
+      "solar_datetime": "2024-08-07T08:09:17",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-08-07T08:09:02",
+          "gregorian_birth": "2024-08-07T08:09:17",
           "lunar_birth": "农历甲辰年七月初四丙辰时",
           "gender": "男",
           "zodiac": "龙"
@@ -10102,11 +10103,11 @@
     {
       "id": "term_寒露_pre",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-10-08T02:59:41",
+      "solar_datetime": "2024-10-08T02:59:56",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-10-08T02:59:41",
+          "gregorian_birth": "2024-10-08T02:59:56",
           "lunar_birth": "农历甲辰年九月初六丁丑时",
           "gender": "男",
           "zodiac": "龙"
@@ -10438,11 +10439,11 @@
     {
       "id": "term_寒露_post",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-10-08T02:59:43",
+      "solar_datetime": "2024-10-08T02:59:58",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-10-08T02:59:43",
+          "gregorian_birth": "2024-10-08T02:59:58",
           "lunar_birth": "农历甲辰年九月初六丁丑时",
           "gender": "女",
           "zodiac": "龙"
@@ -10788,11 +10789,11 @@
     {
       "id": "term_大雪_pre",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-12-06T23:16:46",
+      "solar_datetime": "2024-12-06T23:17:02",
       "gender": 0,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-12-06T23:16:46",
+          "gregorian_birth": "2024-12-06T23:17:02",
           "lunar_birth": "农历甲辰年十一月初六丙子时",
           "gender": "女",
           "zodiac": "龙"
@@ -11115,11 +11116,11 @@
     {
       "id": "term_大雪_post",
       "category": "solar_term_boundary",
-      "solar_datetime": "2024-12-06T23:16:48",
+      "solar_datetime": "2024-12-06T23:17:04",
       "gender": 1,
       "expected": {
         "personal_info": {
-          "gregorian_birth": "2024-12-06T23:16:48",
+          "gregorian_birth": "2024-12-06T23:17:04",
           "lunar_birth": "农历甲辰年十一月初六丙子时",
           "gender": "男",
           "zodiac": "龙"
