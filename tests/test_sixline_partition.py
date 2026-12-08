@@ -55,8 +55,8 @@ def expected_pillars(now, style, jie_times):
 
 
 def create(now, style, counts, side="back"):
-    return DivinatorySymbol.create(
-        now=now, coin_counts=counts, coin_side=side, calc_rules={"zi_hour": style},
+    return DivinatorySymbol.from_coin_counts(
+        counts, now=now, coin_side=side, calc_rules={"zi_hour": style},
     )
 
 

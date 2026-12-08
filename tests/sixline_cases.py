@@ -46,8 +46,8 @@ def expected_stars(day, month):
     return STEM_STARS[day[0]] | DAY_BRANCH_STARS[day[1]] | MONTH_STARS[month]
 
 
-def chart(now=DEFAULT_TIME, **inputs):
-    return to_standard_format(DivinatorySymbol.create(now=now, **inputs)).model_dump(mode="json", exclude_none=True)
+def chart(now=DEFAULT_TIME, *, factory=DivinatorySymbol.from_line_values, **inputs):
+    return to_standard_format(factory(now=now, **inputs)).model_dump(mode="json", exclude_none=True)
 
 
 def legacy_fields(record):

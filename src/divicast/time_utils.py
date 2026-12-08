@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import Literal, TypedDict, cast
+from typing import Any, Literal, TypedDict, cast
 
+from pydantic import ConfigDict, SerializationInfo, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic_core import to_jsonable_python
 from tyme4py import eightchar, solar  # type: ignore
 from tyme4py.eightchar.provider import EightCharProvider
 from tyme4py.eightchar.provider.impl import DefaultEightCharProvider, LunarSect2EightCharProvider
@@ -19,6 +21,7 @@ _EIGHT_CHAR_PROVIDERS = {
     "default_next_day": DefaultEightCharProvider,
     "lunar_sect2_day_same": LunarSect2EightCharProvider,
 }
+_CALENDAR_RULE_FIELDS = ("solar_terms", "year_boundary", "month_boundary", "day_boundary", "zi_hour")
 
 
 class CalendarRules(TypedDict):
@@ -38,9 +41,17 @@ def normalize_calc_rules(calc_rules: Mapping[str, str] | None = None) -> Calenda
     return {"zi_hour": cast(ZiHourRule, rule)}
 
 
+def _calendar_schema(schema: dict[str, Any]) -> None:
+    # A rule with an unknown default for supplied pillars has no universal JSON default.
+    for name in _CALENDAR_RULE_FIELDS:
+        schema["properties"][name].pop("default", None)
+
+
 @dataclass(frozen=True)
 class CalendarConvention:
     """Actual per-call calendar conventions; unknown rules remain absent for supplied pillars."""
+
+    __pydantic_config__ = ConfigDict(json_schema_extra=_calendar_schema)
 
     time_basis: TimeBasis = field(
         default="caller_normalized_naive",
@@ -67,6 +78,26 @@ class CalendarConvention:
     pillar_source: Literal["time", "provided"] = field(
         default="time", metadata={"description": "time=按显示时间推算；provided=调用方提供，不保证与显示时间一致"}
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _restore_provided_pillar_defaults(cls, data: object) -> object:
+        # exclude_none=True omits unknown conventions of caller-supplied pillars.
+        if isinstance(data, Mapping) and data.get("pillar_source") == "provided":
+            return {**asdict(cls.for_provided_pillars()), **data}
+        return data
+
+    @model_serializer(mode="wrap")
+    def _serialize_calendar(self, handler: SerializerFunctionWrapHandler, info: SerializationInfo):
+        result = handler(self)
+        if info.exclude_defaults and self.pillar_source == "provided":
+            # Time-derived defaults are meaningful evidence when supplied by an external record.
+            known_rules = {
+                name: value for name, value in asdict(self).items()
+                if name in _CALENDAR_RULE_FIELDS and value is not None
+            }
+            result.update(to_jsonable_python(known_rules, include=info.include, exclude=info.exclude))
+        return result
 
     @classmethod
     def from_rules(

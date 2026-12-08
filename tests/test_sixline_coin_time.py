@@ -4,6 +4,7 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
+from divicast.sixline import DivinatorySymbol
 from tests.sixline_cases import COIN_TIME_CASES, DAY_BRANCH_STARS, WITNESSES, assert_reference_cast, chart
 
 
@@ -24,15 +25,16 @@ class TestSixlineCoinTime(unittest.TestCase):
                     self.assertEqual(expected["pillars"].split()[2], witness["day"])
                     self.assertEqual(expected["month"], witness["month"])
             inputs = (
-                ("line_values", values, {}),
-                ("coin_counts", back, {"coin_side": "back"}),
-                ("coin_counts", text, {"coin_side": "text"}),
+                (DivinatorySymbol.from_line_values, "line_values", values, {}),
+                (DivinatorySymbol.from_coin_counts, "coin_counts", back, {"coin_side": "back"}),
+                (DivinatorySymbol.from_coin_counts, "coin_counts", text, {"coin_side": "text"}),
             )
-            for source, counts, options in inputs:
+            for factory, source, counts, options in inputs:
                 with self.subTest(case=case["id"], source=source, **options), patch(
                     "divicast.sixline.casting.random.randrange", side_effect=AssertionError("random cast")
                 ):
-                    result = chart(now, calc_rules={"zi_hour": case["zi_hour"]}, **{source: counts}, **options)
+                    result = chart(now, factory=factory, calc_rules={"zi_hour": case["zi_hour"]},
+                                   **{source: counts}, **options)
                     self.assertEqual(result["casting"], {"input_format": source, "values": counts, **options})
                     self.assertEqual(result["line_values"], values)
                     self.assertEqual(result["yaogua"], [v - 6 for v in values])

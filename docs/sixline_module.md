@@ -42,45 +42,31 @@
 
 ### 1. 起卦入口
 
-当前提供的主入口是：
+以下起卦方法均返回装配完成的 `DivinatorySymbol`。手动录入顺序为初爻到上爻。
 
-```python
-DivinatorySymbol.create(
-    cnts=None, now=None, bazi=None,
-    *, line_values=None, coin_counts=None, coin_side=None, calc_rules=None,
-)
-```
-
-已经实现：
-
-- 支持直接传入 6 次摇卦结果
-- 不传摇卦结果时自动随机生成
-- 支持显式传入起卦时间
-- 支持显式传入八字
-- 不传八字时根据时间自动生成起卦四柱
-
-三种记录入口互斥，顺序统一为初爻到上爻：
-
-| 输入 | 含义 |
+| 起卦方法 | 用途 |
 | --- | --- |
-| `cnts` | 旧版编码：0 老阴、1 少阳、2 少阴、3 老阳，保持既有盘面兼容 |
-| `line_values` | 标准值：6 老阴、7 少阳、8 少阴、9 老阳；推荐新调用使用 |
-| `coin_counts` + `coin_side` | 传统铜钱计数；`text` 字面或 `back` 背面必须显式指定 |
+| `DivinatorySymbol.cast_random()` | 每爻模拟三枚公平硬币，6、7、8、9 的权重为 1∶3∶3∶1 |
+| `DivinatorySymbol.from_line_values(line_values)` | 录入六个标准爻值，6 老阴、7 少阳、8 少阴、9 老阳 |
+| `DivinatorySymbol.from_coin_counts(coin_counts, coin_side="text")` | 录入六次铜钱计数，每次 0–3 枚。必须用关键字 `coin_side` 声明数的是字面（`"text"`）还是背面（`"back"`） |
+| `DivinatorySymbol.from_meihua_time(now)` | 按梅花年月日时法起卦，须传入已换算为 UTC+08:00 的无时区时间 |
 
-传统铜钱法按字面计 2、背面计 3 相加；字面数 0/1/2/3 对应标准值 9/8/7/6，
-背面数则对应 6/7/8/9。旧文档把 `cnts`／`yaogua` 称为字面数有误；不能因此
-自动翻转历史记录。现代硬币应先明确字面与背面的对应，不作猜测。
+传统铜钱法按字面计 2、背面计 3 相加。字面枚数 0/1/2/3 对应标准值 9/8/7/6，
+背面枚数则对应 6/7/8/9。使用现代硬币时，先约定哪一面对应传统字面。
+手动输入会被保存为不可变记录，传入 `None`、空序列或非法数值会抛出 `ValueError`。
 
-只在三种记录都为 `None` 时模拟三枚公平硬币，四种爻值权重为 1:3:3:1。
-空记录、非六项、越界、浮点数、布尔值、互斥参数或未声明计数面均抛出 `ValueError`。
-输入被复制为不可变记录，修改调用方的列表不会影响已生成的盘面。
+兼容入口 `DivinatorySymbol.create(cnts=None, now=None, bazi=None, *, line_values=None, coin_counts=None, coin_side=None, calc_rules=None)`
+已弃用，调用时发出 `DeprecationWarning`。旧入口的三种记录互斥，全部为 `None` 时随机起卦。
+已有子类若重写了 `create()`，`from_meihua_time()` 会继续调用该重写方法装盘。
+回放历史 `yaogua` 可用 `create(cnts=yaogua)` 保留 `legacy_yaogua` 来源。
+若改用 `from_line_values([code + 6 for code in yaogua])`，则按相同爻值排盘，来源记作 `line_values`。
 
-时间约定：
+随机起卦和两个手动入口均接受仅限关键字的 `now`、`bazi` 和 `calc_rules`。
 
 - 只接受 `naive datetime`
 - 调用方必须先完成时区、地点、真太阳时等归一化
 - 库内不做时区换算和真太阳时修正
-- 省略 `now` 时，`create` 从系统时钟读取当前北京时间（UTC+08:00），按此时间排盘
+- 省略 `now` 时，从系统时钟读取当前北京时间（UTC+08:00），按此时间排盘
 - 所有年份以 Tyme 给出的北京时间（UTC+08:00）整秒为交节时刻，与八字共用此口径
 - 默认按立春换年、十二节交接换月、23 点换日，不读取或修改全局 `LunarHour.provider`
 - `calc_rules={"zi_hour": "default_next_day"}` 为默认规则；
@@ -238,16 +224,21 @@ StandardDivinatorySymbolOutput
 `random_three_coins` 的 `casting.values` 为空，顶层 `line_values` 可用于复现。
 `meihua_time` 的 `casting.values` 必须包含六个 6–9 的整数，初爻在前，恰有一个动爻（6 或 9）。
 同一个总数按八取余定下卦，按六取余定动爻，余零分别取八和六。因此下卦卦数与动爻位同奇偶，梅花盘共有 192 种可达爻值组合。
-逐爻将 `yaogua` 加 6 必须得到 `casting.values`，提供了 `line_values` 时也必须逐爻相等。
 梅花盘的 `casting.coin_side` 为空，使用 `exclude_none=True` 时省略。
 使用旧版四项枚举的客户端需要更新 Schema 才能读取梅花盘。
 
 `calendar` 含 `time_basis`、`solar_terms`、`year_boundary`、`month_boundary`、
 `day_boundary`、`zi_hour`、`pillar_source`。显式四柱的未知口径为 `None`，
 使用 `exclude_none=True` 序列化时省略。回读 `pillar_source="provided"` 的记录时，缺省的历法规则仍为 `None`，已记录的规则保留原值。
+用 `exclude_defaults=True` 精简保存时，也会保留外部四柱中明确注明的规则，例如 `day_boundary="23:00"`。
 `pillar_source` 记录四柱来源，`time_basis` 单独记录盘面时间来源。
 显式传入 `now` 对应 `caller_normalized_naive`，省略 `now` 对应 `system_clock_utc8`。固定旧枚举的客户端需更新 Schema 才能校验后一种盘。
 旧 JSON 整体缺少 `calendar` 时读回为空。已有 `calendar` 对象但缺少 `time_basis` 时沿用旧默认值 `caller_normalized_naive`。历史记录无法据此还原生成机器的时区。
+
+模型与随包的 `schema.json` 都要求 `yaogua` 恰好有六项合法编码。
+回读 `casting` 时也按记录方式校验。例如铜钱记录必须含六个 0–3 的整数，并注明 `coin_side` 为 `text` 或 `back`。
+对每个爻位 `i`，标准爻值是 `yaogua[i] + 6`。若来源是传统铜钱计数，
+背面枚数应等于 `yaogua[i]`，字面枚数应等于 `3 - yaogua[i]`。旧存档可以只提供 `yaogua` 这一组爻值。
 
 可以把排好的盘保存为 JSON，再读回同一份记录。
 
@@ -258,9 +249,10 @@ payload = to_standard_format(chart).model_dump_json(exclude_none=True)
 restored = StandardDivinatorySymbolOutput.model_validate_json(payload)
 ```
 
-`model_validate_json()` 读取并校验记录中的字段，遇到矛盾的梅花爻值会抛出 `ValidationError`。
+`model_validate_json()` 读取并校验记录中的字段，遇到相互矛盾的爻值会抛出 `ValidationError`。
 随包的 `schema.json` 声明 JSON Schema Draft 2020-12，第三方可以依此执行相同的爻值检查。
-在 JSON 中，`7` 与 `7.0` 都表示整数七。`DivinatorySymbol.create(line_values=...)` 的 Python 调用仍要求传入整数。
+爻值和铜钱计数都只取整数。Python 起卦方法要求传入 `int`。JSON 按数值判断整数，
+例如存档里的 `1.0` 会读为整数 `1`，`1.5`、字符串和布尔值会被拒绝。
 
 ### 2. 时间与背景信息
 

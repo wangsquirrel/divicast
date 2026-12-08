@@ -14,6 +14,22 @@ from divicast.time_utils import to_solar_time
 
 CoinSide = Literal["text", "back"]
 _STATIC_LINE = {"enum": [7, 8]}
+_MANUAL_RANGES = {"legacy_yaogua": (0, 3), "line_values": (6, 9), "coin_counts": (0, 3)}
+
+
+def _manual_record_schema(name: str, minimum: int, maximum: int) -> dict[str, Any]:
+    counts_coins = name == "coin_counts"
+    return {
+        "properties": {
+            "input_format": {"const": name},
+            "values": {
+                "type": "array", "minItems": 6, "maxItems": 6,
+                "items": {"type": "integer", "minimum": minimum, "maximum": maximum},
+            },
+            "coin_side": {"type": "string" if counts_coins else "null"},
+        },
+        "required": ["values", "coin_side"] if counts_coins else ["values"],
+    }
 
 
 def _json_integer_array(values: Any, info: ValidationInfo) -> Any:
@@ -49,6 +65,16 @@ class CastingInput(BaseModel):
                     "coin_side": {"type": "null"},
                 },
             },
+            "else": {
+                "oneOf": [
+                    *(_manual_record_schema(name, *bounds) for name, bounds in _MANUAL_RANGES.items()),
+                    {"properties": {
+                        "input_format": {"const": "random_three_coins"},
+                        "values": {"type": "null"},
+                        "coin_side": {"type": "null"},
+                    }},
+                ],
+            },
         },
     )
 
@@ -59,14 +85,22 @@ class CastingInput(BaseModel):
         default=None, validate_default=True, min_length=6, max_length=6,
         description="手动输入的原始六值或梅花时间法导出的六爻值，初爻到上爻；随机起卦不伪造此记录",
     )
-    coin_side: CoinSide | None = Field(default=None, description="仅用于coin_counts：text=传统字面、back=传统背面")
+    coin_side: CoinSide | None = Field(
+        default=None, validate_default=True, description="仅用于coin_counts：text=传统字面、back=传统背面"
+    )
 
     @field_validator("values", mode="before")
     @classmethod
-    def _validate_meihua_values(cls, values: Any, info: ValidationInfo) -> Any:
-        if info.data.get("input_format") != "meihua_time":
+    def _validate_values(cls, values: Any, info: ValidationInfo) -> Any:
+        input_format = info.data.get("input_format")
+        values = _json_integer_array(values, info)
+        if input_format in _MANUAL_RANGES:
+            return _six_values(values, *_MANUAL_RANGES[input_format])
+        if input_format == "random_three_coins" and values is not None:
+            raise ValueError("random_three_coins cannot carry manual values")
+        if input_format != "meihua_time":
             return values
-        lines = _six_values(_json_integer_array(values, info), 6, 9)
+        lines = _six_values(values, 6, 9)
         moving = [i for i, value in enumerate(lines, 1) if value in (6, 9)]
         if len(moving) != 1:
             raise ValueError("meihua_time requires exactly one moving line (6 or 9)")
@@ -78,9 +112,12 @@ class CastingInput(BaseModel):
 
     @field_validator("coin_side")
     @classmethod
-    def _validate_meihua_coin_side(cls, side: CoinSide | None, info: ValidationInfo) -> CoinSide | None:
-        if info.data.get("input_format") == "meihua_time" and side is not None:
-            raise ValueError("meihua_time has no coin_side")
+    def _validate_coin_side(cls, side: CoinSide | None, info: ValidationInfo) -> CoinSide | None:
+        input_format = info.data.get("input_format")
+        if input_format == "coin_counts" and side is None:
+            raise ValueError("coin_counts requires coin_side='text' or 'back'")
+        if input_format != "coin_counts" and side is not None:
+            raise ValueError(f"{input_format} has no coin_side")
         return side
 
     @field_serializer("values")
@@ -103,6 +140,15 @@ def _six_values(values: Sequence[int], minimum: int, maximum: int) -> tuple[int,
     return snapshot
 
 
+def _legacy_codes(values: Sequence[int], input_format: str, coin_side: CoinSide | None = None) -> tuple[int, ...]:
+    if input_format in ("line_values", "meihua_time"):
+        return tuple(value - 6 for value in values)
+    if coin_side == "text":
+        # With n traditional text faces the line value is 9 - n, so its legacy code is 3 - n.
+        return tuple(3 - count for count in values)
+    return tuple(values)
+
+
 def normalize_casting(
     cnts: Sequence[int] | None = None,
     *,
@@ -116,17 +162,16 @@ def normalize_casting(
     if coin_counts is not None:
         if coin_side not in ("text", "back"):
             raise ValueError("coin_counts requires coin_side='text' or 'back'")
-        values = _six_values(coin_counts, 0, 3)
-        # Traditional text=2 and back=3. The sum is 6..9; engine code=sum-6.
-        codes = tuple(3 - count if coin_side == "text" else count for count in values)
+        values = _six_values(coin_counts, *_MANUAL_RANGES["coin_counts"])
+        codes = _legacy_codes(values, "coin_counts", coin_side)
         return codes, CastingInput(input_format="coin_counts", values=values, coin_side=coin_side)
     if coin_side is not None:
         raise ValueError("coin_side can only be used with coin_counts")
     if line_values is not None:
-        values = _six_values(line_values, 6, 9)
-        return tuple(value - 6 for value in values), CastingInput(input_format="line_values", values=values)
+        values = _six_values(line_values, *_MANUAL_RANGES["line_values"])
+        return _legacy_codes(values, "line_values"), CastingInput(input_format="line_values", values=values)
     if cnts is not None:
-        values = _six_values(cnts, 0, 3)
+        values = _six_values(cnts, *_MANUAL_RANGES["legacy_yaogua"])
         return values, CastingInput(input_format="legacy_yaogua", values=values)
     codes = tuple(random.randrange(8).bit_count() for _ in range(6))
     return codes, CastingInput(input_format="random_three_coins")

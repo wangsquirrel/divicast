@@ -1,7 +1,6 @@
-from dataclasses import asdict
 from typing import Annotated, Any, List, Literal, Optional, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 from rich.columns import Columns
 from rich.console import Console
 from rich.panel import Panel
@@ -10,7 +9,7 @@ from rich.text import Text
 
 from divicast.entities.trigram import Hexagram
 from divicast.time_utils import CalendarConvention
-from divicast.sixline.casting import CastingInput, _json_integer_array, check_legacy_code
+from divicast.sixline.casting import CastingInput, _json_integer_array, _legacy_codes, check_legacy_code
 from divicast.sixline.divinatory_symbol import DivinatorySymbol
 
 
@@ -59,20 +58,25 @@ def _sixline_output_schema() -> dict[str, Any]:
         for code in range(4):
             legacy = {"prefixItems": [{}] * position + [{"const": code}]}
             standard = {"prefixItems": [{}] * position + [{"const": code + 6}]}
+            text_count = {"prefixItems": [{}] * position + [{"const": 3 - code}]}
             matches.append({
                 "if": {"properties": {"yaogua": legacy}},
                 "then": {"properties": {
                     "line_values": standard,
-                    "casting": {"properties": {"values": standard}},
+                    "casting": {
+                        "if": {"properties": {"input_format": {"enum": ["line_values", "meihua_time"]}}},
+                        "then": {"properties": {"values": standard}},
+                        "else": {
+                            "if": {"required": ["coin_side"], "properties": {"coin_side": {"const": "text"}}},
+                            "then": {"properties": {"values": text_count}},
+                            "else": {"properties": {"values": legacy}},
+                        },
+                    },
                 }},
             })
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "if": {
-            "required": ["casting"],
-            "properties": {"casting": {"type": "object", "properties": {"input_format": {"const": "meihua_time"}}}},
-        },
-        "then": {"allOf": matches},
+        "allOf": matches,
     }
 
 
@@ -113,22 +117,15 @@ class StandardDivinatorySymbolOutput(BaseModel):
     yao_5: YaoDetail = Field(description="五爻详细信息")
     yao_6: YaoDetail = Field(description="上爻（最上爻）详细信息")
 
-    @field_validator("calendar", mode="before")
-    @classmethod
-    def _restore_provided_calendar(cls, value: Any) -> Any:
-        if isinstance(value, dict) and value.get("pillar_source") == "provided":
-            # Compact JSON omits the unknown rules for caller-supplied pillars.
-            return asdict(CalendarConvention.for_provided_pillars()) | value
-        return value
-
     @model_validator(mode="after")
-    def _check_meihua_line_encodings(self) -> Self:
-        if self.casting is not None and self.casting.input_format == "meihua_time":
-            values = self.casting.values
-            if tuple(code + 6 for code in self.yaogua) != values:
-                raise ValueError("yaogua must encode the six meihua_time casting.values")
-            if self.line_values is not None and tuple(self.line_values) != values:
-                raise ValueError("line_values must equal the six meihua_time casting.values")
+    def _check_line_encodings(self) -> Self:
+        codes = tuple(self.yaogua)
+        if self.line_values is not None and _legacy_codes(self.line_values, "line_values") != codes:
+            raise ValueError("line_values must match yaogua at all six positions")
+        casting = self.casting
+        if casting is not None and casting.values is not None:
+            if _legacy_codes(casting.values, casting.input_format, casting.coin_side) != codes:
+                raise ValueError(f"{casting.input_format} casting.values must match yaogua at all six positions")
         return self
 
 

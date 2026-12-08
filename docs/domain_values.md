@@ -87,7 +87,7 @@ assert birth_chart.pillars == pillars
 assert birth_chart.dayzhu.sixty_jiazi is birth_chart.pillars.day
 assert birth_chart.chart_analysis.geju.geju is not None
 
-sixline = DivinatorySymbol.create(now=dt, line_values=[7] * 6, bazi=pillars)
+sixline = DivinatorySymbol.from_line_values([7] * 6, now=dt, bazi=pillars)
 assert sixline.bazi is pillars
 assert sixline.calendar.pillar_source == "provided"
 ```

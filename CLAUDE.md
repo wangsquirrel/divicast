@@ -79,7 +79,7 @@ src/divicast/
 ### Key Patterns
 
 - **MetaphysicalSymbol**: Enum base in `base/symbol.py` with read-only codes and Chinese names; `next()` follows declaration order
-- **BirthChart.create()/DivinatorySymbol.create()**: Factory methods for chart assembly and analysis
+- **Six-line factories**: Use `DivinatorySymbol.cast_random()`, `from_line_values()`, `from_coin_counts()` or `from_meihua_time()`. `DivinatorySymbol.create()` is deprecated. Use `BirthChart.create()` for birth charts.
 - Entity symbol classes must keep a single canonical implementation. Do not keep duplicate `MetaphysicalSymbol` subclasses in multiple modules.
 - Use typed relationship properties (`wuxing`, `yinyang`) and structural protocols instead of a generic `belongs_to` registry.
 - Share `SixtyJiazi` and domain `FourPillars` between chart systems. Keep Pydantic output models separate from these domain values.
