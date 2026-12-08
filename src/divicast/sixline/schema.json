@@ -15,10 +15,7 @@
         "solar_terms": {
           "anyOf": [
             {
-              "enum": [
-                "tyme_UTC+08:00",
-                "de421_UTC+08:00"
-              ],
+              "const": "tyme_UTC+08:00",
               "type": "string"
             },
             {
@@ -26,7 +23,7 @@
             }
           ],
           "default": "tyme_UTC+08:00",
-          "description": "北京时间节气来源，DE421 或 Tyme；显式四柱时未知",
+          "description": "节气时刻采用tyme的UTC+08:00基准；显式四柱时未知",
           "title": "Solar Terms"
         },
         "year_boundary": {

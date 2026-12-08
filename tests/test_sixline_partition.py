@@ -7,8 +7,9 @@ from datetime import date, datetime, timedelta
 from itertools import product
 
 from divicast.sixline import DivinatorySymbol, to_standard_format
-from tests.helpers import audited_cutovers
-from tests.sixline_cases import BRANCHES, CROSSCHECK, DAY_BRANCH_STARS, FIXTURES, KINSHIPS, STEMS, reference_cast
+from tests.sixline_cases import (
+    BRANCHES, CROSSCHECK, DAY_BRANCH_STARS, FIXTURES, KINSHIPS, STEMS, TYME_JIE_2026, reference_cast,
+)
 
 STYLES = ("default_next_day", "lunar_sect2_day_same")
 HKO_JIAZI = date(2026, 12, 16)
@@ -22,7 +23,7 @@ with FIXTURE.open(encoding="utf-8") as file:
     TERMS = tuple(csv.DictReader(file))
 JIE = tuple(row for row in TERMS if row["month_before"] != row["month_after"])
 OFFICIAL_MINUTES = tuple(datetime.fromisoformat(row["official_utc08"]) for row in JIE)
-DE421_SECONDS = tuple(audited_cutovers("sixline_jie_de421_audit.csv").values())
+PINNED_SECONDS = tuple(TYME_JIE_2026[row["term"]] for row in JIE)
 CLOCK_HOURS = (0, *range(1, 24, 2))
 CLOCK_BOUNDARIES = tuple(
     START + timedelta(days=day, hours=hour)
@@ -95,7 +96,7 @@ class TestSixlinePartition(unittest.TestCase):
 
     def test_2026_clock_and_solar_calendar_partition(self):
         self.assertEqual((len(TERMS), len(JIE), len(CLOCK_BOUNDARIES)), (24, 12, 4745))
-        before_exact = {term + offset for term in DE421_SECONDS for offset in (-SECOND, timedelta(0), SECOND)}
+        before_exact = {term + offset for term in PINNED_SECONDS for offset in (-SECOND, timedelta(0), SECOND)}
         candidates = before_exact | {
             moment + offset for moment in CLOCK_BOUNDARIES for offset in (-SECOND, timedelta(0))
             if START <= moment + offset < END
@@ -103,12 +104,12 @@ class TestSixlinePartition(unittest.TestCase):
         days = {style: set() for style in STYLES}
         ref = reference_cast(CAST)
         # At every clock boundary, and immediately before it, exercise the publicly used time + coins factory.
-        # Each Jie cutover comes from the separate fractional-second ephemeris audit.
+        # Exact Jie seconds are a dependency regression, not an independent astronomy claim.
         for now in sorted(candidates):
             for style in STYLES:
                 with self.subTest(now=now, rule=style):
                     chart = create(now, style, CAST)
-                    self.check_calendar(chart, now, style, DE421_SECONDS)
+                    self.check_calendar(chart, now, style, PINNED_SECONDS)
                     self.check_cast(chart, CAST, ref)
                     days[style].add(str(chart.bazi.day))
         self.assertTrue(all(len(values) == 60 for values in days.values()))
@@ -129,8 +130,8 @@ class TestSixlinePartition(unittest.TestCase):
     def test_all_coins_through_real_time_at_crossing_rule_states(self):
         # These instants jointly distinguish 丑日/寅日, 23:00/00:00, and 芒种 month rollover.
         moments = (
-            datetime(2026, 6, 5, 23, 48, 21),
-            datetime(2026, 6, 5, 23, 48, 22),
+            TYME_JIE_2026["芒种"] - SECOND,
+            TYME_JIE_2026["芒种"],
             datetime(2026, 6, 8, 22, 59, 59),
             datetime(2026, 6, 8, 23),
             datetime(2026, 6, 8, 23, 59, 59),
@@ -147,7 +148,7 @@ class TestSixlinePartition(unittest.TestCase):
                     for side, counts in sides:
                         with self.subTest(now=now, rule=style, side=side, counts=counts):
                             chart = create(now, style, counts, side)
-                            self.check_calendar(chart, now, style, DE421_SECONDS)
+                            self.check_calendar(chart, now, style, PINNED_SECONDS)
                             self.check_cast(chart, back, ref, detailed=ni == 0)
                             if ni == 0:
                                 wire = to_standard_format(chart)

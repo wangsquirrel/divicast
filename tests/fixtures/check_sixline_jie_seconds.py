@@ -6,59 +6,38 @@ Run from the project root:
         python tests/fixtures/check_sixline_jie_seconds.py
 """
 
-import argparse
 import csv
-import json
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from hashlib import file_digest
-from importlib.metadata import distribution
+from importlib.metadata import distribution, version
+from math import ceil
 from pathlib import Path
 
 from skyfield.api import load, load_file
 from skyfield.framelib import ecliptic_frame
+from tyme4py.solar import SolarTerm
 
 HERE = Path(__file__).parent
 BEIJING = timezone(timedelta(hours=8))
 DE421_SHA256 = "a20a7139da04cbc462454634918e9a9ca69127044e2cc9d4f9c16e238d2deedc"
 
 
-def reference_times(bazi):
-    with (HERE / "sixline_calendar_2026.csv").open(encoding="utf-8") as data:
-        rows = list(csv.DictReader(data))
-    angles = {row["term"]: (285 + i * 15) % 360 for i, row in enumerate(rows)}
-    if bazi:
-        # Recover the original whole-second boundaries from the external bazi-mcp samples.
-        samples = json.loads((HERE / "bazi_mcp_goldens.json").read_text(encoding="utf-8"))["samples"]
-        for sample in samples:
-            name = sample["id"]
-            if name.endswith("_plus0s") or name.startswith("term_") and name.endswith("_pre"):
-                instant = datetime.fromisoformat(sample["solar_datetime"]).replace(tzinfo=BEIJING)
-                term = "立春" if name.endswith("_plus0s") else name.split("_")[1]
-                if name.endswith("_pre"):
-                    instant += timedelta(seconds=1)
-                yield term, angles[term], instant, instant
-    else:
-        for row in rows:
-            if row["tyme_1_3_4_utc08"]:
-                yield (row["term"], angles[row["term"]],
-                       datetime.fromisoformat(row["official_utc08"]).replace(tzinfo=BEIJING),
-                       datetime.fromisoformat(row["tyme_1_3_4_utc08"]).replace(tzinfo=BEIJING))
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bazi", action="store_true", help="audit the boundaries used in the bazi-mcp goldens")
-    args = parser.parse_args()
     path = distribution("skyfield-data").locate_file("skyfield_data/data/de421.bsp")
     with path.open("rb") as binary:
         if file_digest(binary, "sha256").hexdigest() != DE421_SHA256:
             raise ValueError("Unexpected DE421 kernel")
     # No Earth rotation orientation data: geocentric, not topocentric.
     ts = load.timescale(builtin=True)
-    with closing(load_file(str(path))) as eph:
-        print("term,tyme_utc08,de421_utc08,de421_minus_tyme_seconds")
-        for term, target, center, tyme in reference_times(args.bazi):
+    with closing(load_file(str(path))) as eph, (HERE / "sixline_calendar_2026.csv").open(encoding="utf-8") as data:
+        tyme_version = version("tyme4py")
+        print("term,tyme_version,tyme_utc08,de421_utc08,tyme_minus_de421_seconds,tyme_minus_de421_cutover_seconds")
+        for i, row in enumerate(csv.DictReader(data)):
+            if row["month_before"] == row["month_after"]:
+                continue
+            center = datetime.fromisoformat(row["official_utc08"]).replace(tzinfo=BEIJING)
+            target = (285 + i * 15) % 360
 
             def offset(seconds):
                 t = ts.from_datetime(center + timedelta(seconds=seconds))
@@ -67,16 +46,27 @@ def main():
 
             lo, hi = -180.0, 180.0
             if not offset(lo) < 0 < offset(hi):
-                raise ValueError(f"Root not bracketed: {term}")
+                raise ValueError(f"Root not bracketed: {row['term']}")
             while hi - lo > 0.01:
                 mid = (lo + hi) / 2
                 if offset(mid) < 0:
                     lo = mid
                 else:
                     hi = mid
-            calculated = center + timedelta(seconds=(lo + hi) / 2)
-            delta = (calculated - tyme).total_seconds()
-            print(f"{term},{tyme.isoformat()},{calculated.isoformat(timespec='milliseconds')},{delta:.1f}")
+            root_seconds = (lo + hi) / 2
+            calculated = center + timedelta(seconds=root_seconds)
+            solar_time = SolarTerm.from_name(center.year, row["term"]).get_julian_day().get_solar_time()
+            tyme = datetime(
+                solar_time.get_year(), solar_time.get_month(), solar_time.get_day(),
+                solar_time.get_hour(), solar_time.get_minute(), solar_time.get_second(), tzinfo=BEIJING,
+            )
+            delta = (tyme - calculated).total_seconds()
+            first_second = center + timedelta(seconds=ceil(root_seconds))
+            cutover_delta = int((tyme - first_second).total_seconds())
+            print(
+                f"{row['term']},{tyme_version},{tyme.isoformat()},{calculated.isoformat(timespec='milliseconds')},"
+                f"{delta:.3f},{cutover_delta}"
+            )
 
 
 if __name__ == "__main__":

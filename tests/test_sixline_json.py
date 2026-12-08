@@ -86,10 +86,6 @@ class TestSixlineJson(unittest.TestCase):
         old_calendar = wire["calendar"].copy()
         del old_calendar["time_basis"]
         self.assertEqual(self.assert_accepts(json.dumps(wire | {"calendar": old_calendar})), self.year_turn[0])
-        del old_calendar["solar_terms"]
-        for calendar in (old_calendar, old_calendar | {"solar_terms": "tyme_UTC+08:00"}):
-            restored = self.assert_accepts(json.dumps(wire | {"calendar": calendar}))
-            self.assertEqual(restored.calendar.solar_terms, "tyme_UTC+08:00")
         legacy = legacy_fields(wire)
         for record in (legacy, legacy | dict.fromkeys(("line_values", "casting", "calendar"))):
             result = self.assert_accepts(json.dumps(record))
