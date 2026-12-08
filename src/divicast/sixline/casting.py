@@ -14,6 +14,14 @@ from divicast.time_utils import check_naive_datetime
 
 
 CoinSide = Literal["text", "back"]
+_STATIC_LINE = {"enum": [7, 8]}
+
+
+def _json_integer_array(values: Any, info: ValidationInfo) -> Any:
+    """JSON Schema treats 7.0 and 7 as the same integer. Python casting inputs are strict."""
+    if info.mode != "json" or not isinstance(values, list):
+        return values
+    return [int(v) if isinstance(v, float) and v.is_integer() else v for v in values]
 
 
 class CastingInput(BaseModel):
@@ -34,6 +42,10 @@ class CastingInput(BaseModel):
                         "contains": {"enum": [6, 9]},
                         "minContains": 1,
                         "maxContains": 1,
+                        # A yang third line makes the lower trigram number odd, so even positions must be static.
+                        "if": {"prefixItems": [{}, {}, {"enum": [7, 9]}]},
+                        "then": {"prefixItems": [{}, _STATIC_LINE, {}, _STATIC_LINE, {}, _STATIC_LINE]},
+                        "else": {"prefixItems": [_STATIC_LINE, {}, _STATIC_LINE, {}, _STATIC_LINE]},
                     },
                     "coin_side": {"type": "null"},
                 },
@@ -55,9 +67,14 @@ class CastingInput(BaseModel):
     def _validate_meihua_values(cls, values: Any, info: ValidationInfo) -> Any:
         if info.data.get("input_format") != "meihua_time":
             return values
-        lines = _six_values(values, 6, 9)
-        if sum(value in (6, 9) for value in lines) != 1:
+        lines = _six_values(_json_integer_array(values, info), 6, 9)
+        moving = [i for i, value in enumerate(lines, 1) if value in (6, 9)]
+        if len(moving) != 1:
             raise ValueError("meihua_time requires exactly one moving line (6 or 9)")
+        # The lower trigram number (mod 8) and moving position (mod 6) come from the same sum.
+        lower_is_odd = lines[2] in (7, 9)
+        if (moving[0] % 2 == 1) != lower_is_odd:
+            raise ValueError("meihua_time moving position and lower trigram number must have the same parity")
         return lines
 
     @field_validator("coin_side")

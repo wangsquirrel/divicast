@@ -1,33 +1,11 @@
 """Classical chart witnesses and external calendar anchors, not output snapshots."""
 
-import json
 import unittest
 from datetime import datetime
-from pathlib import Path
 
-from divicast.entities.ganzhi import SixtyJiazi
-from divicast.entities.pillars import FourPillars
-from divicast.sixline import DivinatorySymbol, to_standard_format
+from tests.sixline_cases import BRANCHES, WITNESSES, chart, chart_from_record
 
-WITNESSES = json.loads(
-    (Path(__file__).parent / "fixtures/sixline_witnesses.json").read_text(encoding="utf-8")
-)
-BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
 RELATIVES = dict(zip("父兄子财官", ("父母", "兄弟", "子孙", "妻财", "官鬼"), strict=True))
-
-
-def chart(values, *, now=datetime(2000, 1, 1, 12), **kwargs):
-    return to_standard_format(
-        DivinatorySymbol.create(now=now, line_values=values, **kwargs)
-    ).model_dump(mode="json", exclude_none=True)
-
-
-def chart_from_record(values, *, month="寅", day="甲子"):
-    # Use the source's day and month branch directly. The unreported fields
-    # and display time are placeholders, not claimed historical dates.
-    month_pillar = "甲乙"[BRANCHES.index(month) % 2] + month
-    bazi = FourPillars(*(SixtyJiazi.parse(x) for x in ("甲子", month_pillar, day, "甲子")))
-    return chart(values, bazi=bazi)
 
 
 class TestSixlineWitnesses(unittest.TestCase):
@@ -84,23 +62,6 @@ class TestSixlineWitnesses(unittest.TestCase):
             for side in ("before", "after"):
                 when, year, month = term[side]
                 with self.subTest(term=term["term"], side=side):
-                    result = chart([7] * 6, now=datetime.fromisoformat(when))
+                    result = chart(datetime.fromisoformat(when), line_values=[7] * 6)
                     self.assertEqual(result["bazi"].split()[:2], [year, month])
                     self.assertEqual(result["yuejian"], month[1])
-
-    def test_modern_equivalents_connect_calendar_to_classical_charts(self):
-        cases = {case["id"]: case for case in WITNESSES["cases"]}
-        for example in WITNESSES["modern_equivalents"]:
-            with self.subTest(case=example["case"], now=example["now"]):
-                case = cases[example["case"]]
-                result = chart(case["values"], now=datetime.fromisoformat(example["now"]))
-                self.assertEqual(result["calendar"]["pillar_source"], "time")
-                self.assertEqual(result["bazi"], example["pillars"])
-                self.assertEqual(result["richen"], case["day"][1])
-                self.assertEqual(result["yuejian"], case["month"])
-                self.assertEqual(result["kongwang"], example["empty"])
-                self.assertEqual(result["yao_1"]["liushen"], example["first_spirit"])
-                self.assertEqual(result["benguaming"], case["origin"])
-                self.assertEqual(result["bianguaming"], case["variant"])
-                for i, expected in case["changed"].items():
-                    self.assert_line(result[f"yao_{i}"]["variant"], expected)

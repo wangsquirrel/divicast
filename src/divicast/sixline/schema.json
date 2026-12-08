@@ -169,6 +169,42 @@
                 9
               ]
             },
+            "else": {
+              "prefixItems": [
+                {
+                  "enum": [
+                    7,
+                    8
+                  ]
+                },
+                {},
+                {
+                  "enum": [
+                    7,
+                    8
+                  ]
+                },
+                {},
+                {
+                  "enum": [
+                    7,
+                    8
+                  ]
+                }
+              ]
+            },
+            "if": {
+              "prefixItems": [
+                {},
+                {},
+                {
+                  "enum": [
+                    7,
+                    9
+                  ]
+                }
+              ]
+            },
             "items": {
               "enum": [
                 6,
@@ -181,6 +217,31 @@
             "maxItems": 6,
             "minContains": 1,
             "minItems": 6,
+            "then": {
+              "prefixItems": [
+                {},
+                {
+                  "enum": [
+                    7,
+                    8
+                  ]
+                },
+                {},
+                {
+                  "enum": [
+                    7,
+                    8
+                  ]
+                },
+                {},
+                {
+                  "enum": [
+                    7,
+                    8
+                  ]
+                }
+              ]
+            },
             "type": "array"
           },
           "coin_side": {
@@ -367,7 +428,23 @@
       "type": "object"
     }
   },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "六爻排盘的完整结果",
+  "if": {
+    "properties": {
+      "casting": {
+        "properties": {
+          "input_format": {
+            "const": "meihua_time"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "required": [
+      "casting"
+    ]
+  },
   "properties": {
     "yaogua": {
       "description": "旧版 divicast 编码，初爻到上爻：0老阴、1少阳、2少阴、3老阳；不是传统字面枚数",
@@ -562,6 +639,1030 @@
     "yao_5",
     "yao_6"
   ],
+  "then": {
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {
+                  "const": 0
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {
+                  "const": 6
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {
+                      "const": 6
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {
+                  "const": 1
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {
+                  "const": 7
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {
+                      "const": 7
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {
+                  "const": 2
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {
+                  "const": 8
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {
+                      "const": 8
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {
+                  "const": 3
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {
+                  "const": 9
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {
+                      "const": 9
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {
+                  "const": 0
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {
+                  "const": 6
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {
+                      "const": 6
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {
+                  "const": 1
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {
+                  "const": 7
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {
+                      "const": 7
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {
+                  "const": 2
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {
+                  "const": 8
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {
+                      "const": 8
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {
+                  "const": 3
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {
+                  "const": 9
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {
+                      "const": 9
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {
+                  "const": 0
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {
+                  "const": 6
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {
+                      "const": 6
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {
+                  "const": 1
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {
+                  "const": 7
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {
+                      "const": 7
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {
+                  "const": 2
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {
+                  "const": 8
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {
+                      "const": 8
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {
+                  "const": 3
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {
+                  "const": 9
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {
+                      "const": 9
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {
+                  "const": 0
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {
+                  "const": 6
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 6
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {
+                  "const": 1
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {
+                  "const": 7
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 7
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {
+                  "const": 2
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {
+                  "const": 8
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 8
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {
+                  "const": 3
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {
+                  "const": 9
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 9
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 0
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 6
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 6
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 1
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 7
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 7
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 2
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 8
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 8
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 3
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 9
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 9
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 0
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 6
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 6
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 1
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 7
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 7
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 2
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 8
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 8
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "yaogua": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 3
+                }
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "line_values": {
+              "prefixItems": [
+                {},
+                {},
+                {},
+                {},
+                {},
+                {
+                  "const": 9
+                }
+              ]
+            },
+            "casting": {
+              "properties": {
+                "values": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {
+                      "const": 9
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
   "title": "StandardDivinatorySymbolOutput",
   "type": "object"
 }

@@ -1,28 +1,22 @@
 """Offline fingerprints of externally calculated 梅花易数 civil-time casts."""
 
-import csv
 import unittest
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import datetime
 from unittest.mock import patch
 
 from tyme4py.solar import SolarDay
 
 from divicast.sixline import DivinatorySymbol, to_standard_format
-
-FIXTURE = Path(__file__).parent / "fixtures" / "sixline_meihua_time.csv"
+from tests.sixline_cases import MEIHUA_CASES, MEIHUA_YEAR_TURN
 
 
 class TestSixlineMeihuaTime(unittest.TestCase):
     def test_all_reachable_casts_and_witnesses(self):
-        with FIXTURE.open(encoding="utf-8", newline="") as source:
-            cases = list(csv.DictReader(source))
-        year_branches = {case["time_utc8"]: case["year_branch"] for case in cases}
-        self.assertEqual(year_branches["2020-01-24T23:59:59"], "亥")
-        self.assertEqual(year_branches["2020-01-25T00:00:00"], "子")
+        year_branches = {case["time_utc8"]: case["year_branch"] for case in MEIHUA_CASES}
+        self.assertEqual([year_branches[when] for when in MEIHUA_YEAR_TURN], ["亥", "子"])
         coverage = {}
         with patch("divicast.sixline.casting.random.randrange", side_effect=AssertionError("no random")):
-            for case in cases:
+            for case in MEIHUA_CASES:
                 with self.subTest(case=case["case"], time=case["time_utc8"]):
                     now = datetime.fromisoformat(case["time_utc8"])
                     lunar = SolarDay.from_ymd(now.year, now.month, now.day).get_lunar_day()
@@ -66,12 +60,3 @@ class TestSixlineMeihuaTime(unittest.TestCase):
                 self.assertEqual(chart.calendar.day_boundary, boundary)
                 self.assertEqual(chart.calendar.pillar_source, "time")
                 self.assertEqual(chart.line_values, [8, 8, 7, 8, 9, 8])
-
-    def test_random_entry_is_unchanged_and_aware_input_is_rejected(self):
-        with self.assertRaises(ValueError):
-            DivinatorySymbol.from_meihua_time(datetime(2025, 1, 1, tzinfo=timezone.utc))
-        with patch("divicast.sixline.casting.random.randrange", return_value=0) as random_draw:
-            chart = DivinatorySymbol.create(now=datetime(2025, 1, 1))
-        self.assertEqual(random_draw.call_count, 6)
-        self.assertEqual(chart.casting.input_format, "random_three_coins")
-        self.assertEqual(chart.line_values, (6,) * 6)

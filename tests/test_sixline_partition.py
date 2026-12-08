@@ -5,14 +5,10 @@ import unittest
 from bisect import bisect_right
 from datetime import date, datetime, timedelta
 from itertools import product
-from pathlib import Path
 
 from divicast.sixline import DivinatorySymbol, to_standard_format
-from tests.test_sixline_crosscheck import DATA, HEXAGRAMS, KINSHIPS, ORIGIN, VARIANT
-from tests.test_sixline_witnesses import WITNESSES
+from tests.sixline_cases import BRANCHES, CROSSCHECK, FIXTURES, KINSHIPS, STEMS, WITNESSES, reference_cast
 
-STEMS = "甲乙丙丁戊己庚辛壬癸"
-BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
 STYLES = ("default_next_day", "lunar_sect2_day_same")
 HKO_JIAZI = date(2026, 12, 16)
 START = datetime(2026, 1, 1)
@@ -20,7 +16,7 @@ END = datetime(2027, 1, 1)
 SECOND = timedelta(seconds=1)
 BUFFER = timedelta(minutes=5)
 CAST = (3, 1, 1, 1, 1, 0)
-FIXTURE = Path(__file__).parent / "fixtures" / "sixline_calendar_2026.csv"
+FIXTURE = FIXTURES / "sixline_calendar_2026.csv"
 with FIXTURE.open(encoding="utf-8") as file:
     TERMS = tuple(csv.DictReader(file))
 JIE = tuple(row for row in TERMS if row["month_before"] != row["month_after"])
@@ -62,12 +58,6 @@ def create(now, style, counts, side="back"):
     )
 
 
-def cast_reference(back):
-    a = "".join(str(ORIGIN[x]) for x in back)
-    b = "".join(str(VARIANT[x]) for x in back)
-    return a, b, HEXAGRAMS[a], HEXAGRAMS[b]
-
-
 def packed(line):
     return f"{line.gan}{line.zhi}{line.wuxing}{line.relative}"
 
@@ -76,7 +66,7 @@ class TestSixlinePartition(unittest.TestCase):
     def check_calendar(self, chart, now, style, jie_times):
         year, month, day, hour = expected_pillars(now, style, jie_times)
         self.assertEqual(str(chart.bazi), " ".join((year, month, day, hour)))
-        void, spirits = DATA["calendar_by_day"][day]
+        void, spirits = CROSSCHECK["calendar_by_day"][day]
         self.assertEqual("".join(map(str, chart.kongwang)), void)
         self.assertEqual(tuple(map(str, chart.six_denties)),
                          tuple(name.replace("螣", "腾") for name in spirits))
@@ -110,7 +100,7 @@ class TestSixlinePartition(unittest.TestCase):
             if START <= moment + offset < END
         } | {END - SECOND}
         days = {style: set() for style in STYLES}
-        ref = cast_reference(CAST)
+        ref = reference_cast(CAST)
         # At every clock boundary, and immediately before it, exercise the publicly used time + coins factory.
         # Exact Jie seconds are a dependency regression, not an independent astronomy claim.
         for now in sorted(candidates):
@@ -124,7 +114,7 @@ class TestSixlinePartition(unittest.TestCase):
 
     def test_official_solar_terms_and_non_switches(self):
         # Official tables quote minutes. Probe ±5 minutes, not the fabricated exact second.
-        ref = cast_reference(CAST)
+        ref = reference_cast(CAST)
         for row in TERMS:
             center = datetime.fromisoformat(row["official_utc08"])
             for now, branch in ((center - BUFFER, row["month_before"]), (center + BUFFER, row["month_after"])):
@@ -148,7 +138,7 @@ class TestSixlinePartition(unittest.TestCase):
         pairs = set()
         # Back and text are complementary representations of all 4^6 physical results.
         for back in product(range(4), repeat=6):
-            ref = cast_reference(back)
+            ref = reference_cast(back)
             pairs.add(ref[:2])
             sides = (("back", back), ("text", tuple(3 - count for count in back)))
             for ni, now in enumerate(moments):

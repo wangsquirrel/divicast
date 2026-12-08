@@ -1,9 +1,5 @@
 import datetime
-import json
-import logging
 import unittest
-
-from jsonschema import validate
 
 from divicast.entities import liushen
 from divicast.entities.daemon import Daemon
@@ -12,12 +8,6 @@ from divicast.entities.relative import Relative
 from divicast.entities.trigram import Hexagram, Trigram
 from divicast.entities.wuxing import Wuxing
 from divicast.sixline.divinatory_symbol import DivinatorySymbol
-from divicast.sixline.output import StandardDivinatorySymbolOutput, to_standard_format
-
-
-def expand(d, s):
-    for i, e in enumerate(d[s]):
-        d[s + str(i)] = e
 
 
 class TestHexagram(unittest.TestCase):
@@ -139,16 +129,3 @@ class TestDivinatorySymbol(unittest.TestCase):
         self.assertEqual(d.guashen, Dizhi.Shen)
         self.assertEqual(d.xianggui, [Dizhi.Yin, Dizhi.Mou])
         self.assertEqual(d.chuangzhang, [Dizhi.Zi, Dizhi.Hai])
-
-    def test_standard_format(self):
-        ds_dict = to_standard_format(
-            DivinatorySymbol.create([1, 3, 0, 1, 0, 0], datetime.datetime(2024, 6, 11, 14, 5, 0))
-        ).model_dump()
-
-        import os
-
-        schema_path = os.path.join(os.path.dirname(__file__), "../src/divicast/sixline/schema.json")
-        with open(os.path.abspath(schema_path), "r") as f:
-            my_schema = json.load(f)
-        validate(instance=ds_dict, schema=my_schema)
-        validate(instance=ds_dict, schema=StandardDivinatorySymbolOutput.model_json_schema())

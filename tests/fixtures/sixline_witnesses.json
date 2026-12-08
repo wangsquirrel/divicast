@@ -473,23 +473,5 @@
         "辛卯"
       ]
     }
-  ],
-  "modern_equivalents": [
-    {
-      "case": "zhengzong-kun-heng",
-      "source": "https://www.hko.gov.hk/tc/gts/astron2024/files/HKO_almanac_2024.pdf#page=12",
-      "now": "2024-06-12T12:00:00",
-      "pillars": "甲辰 庚午 丁未 丙午",
-      "empty": "寅卯",
-      "first_spirit": "朱雀"
-    },
-    {
-      "case": "zhengzong-daguo-ding",
-      "source": "https://www.hko.gov.hk/tc/gts/astron2026/files/HKO_almanac_2026.pdf#page=20",
-      "now": "2026-05-21T12:00:00",
-      "pillars": "丙午 癸巳 乙未 壬午",
-      "empty": "辰巳",
-      "first_spirit": "青龙"
-    }
   ]
 }

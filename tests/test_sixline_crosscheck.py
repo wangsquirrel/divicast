@@ -2,84 +2,96 @@
 
 import json
 import unittest
+from datetime import timedelta
 from itertools import product
-from pathlib import Path
 
-from tests.test_sixline_witnesses import chart_from_record
+from tests.sixline_cases import (
+    BRANCHES, CROSSCHECK, DEFAULT_TIME, FIXTURES, HEXAGRAMS, KINSHIPS, STEMS, assert_reference_cast, chart,
+    chart_from_record,
+)
 
-DATA = json.loads((Path(__file__).parent / "fixtures" / "sixline_crosscheck.json").read_text(encoding="utf-8"))
-HEXAGRAMS = DATA["charts"]
+REFERENCE = json.loads((FIXTURES / "sixline_reference.json").read_text(encoding="utf-8"))
 SHAPES = ("⚋", "⚊")
-KINSHIPS = DATA["relative_by_palace_and_element"]
-TYPES = {"六合卦", "六冲卦", "游魂卦", "归魂卦"}
 TRANSCRIBE = str.maketrans("孫財應", "孙财应")
-# The tuple is indexed by actual coin line value minus six.
-ORIGIN = (0, 1, 0, 1)
-VARIANT = (1, 1, 0, 0)
-
-
-def packed(line):
-    return line["gan"] + line["zhi"] + line["wuxing"] + line["relative"]
+PALACE_ELEMENTS = dict(zip("乾兑离震巽坎艮坤", "金金火木木水土土", strict=True))
+COMBINING = {"子丑", "寅亥", "卯戌", "辰酉", "巳申", "午未"}
+CLASHING = {"子午", "丑未", "寅申", "卯酉", "辰戌", "巳亥"}
 
 
 class TestSixlineCrosscheck(unittest.TestCase):
-    def test_literal_classical_rows_all_64(self):
+    def test_classical_and_external_tables_agree(self):
+        """Check the independent sources of the expectations used for all 64 × 64 casts."""
         self.assertEqual(len(HEXAGRAMS), 64)
-        match_count = 0
-        for bits, expected in HEXAGRAMS.items():
-            corrections = DATA["classical_amendments"].get(expected["name"], {})
-            actual = chart_from_record([7 if bit == "1" else 8 for bit in bits])
-            self.assertEqual(actual["guagong"], expected["palace"])
-            self.assertEqual(actual["benguaming"], expected["name"])
-            for i, classical in enumerate(expected["classical_rows"], 1):
-                with self.subTest(name=expected["classical_name"], line=i):
-                    line = actual[f"yao_{i}"]["origin"]
-                    marker = "世" if line["is_subject"] else "应" if line["is_object"] else ""
-                    text = line["relative"] + line["zhi"] + line["wuxing"] + line["line"] + marker
-                    self.assertEqual(text, corrections.get(str(i), classical.translate(TRANSCRIBE)))
-                    match_count += 1
-        self.assertEqual(match_count, 384)
+        self.assertEqual({row["bits"] for row in REFERENCE["hexagrams"]}, HEXAGRAMS.keys())
+        pure = REFERENCE["pure_najia"]
+        trigram = {r["bits"][:3]: pure[r["name"]] for r in REFERENCE["hexagrams"] if r["name"] in pure}
+        stages, relatives = "木火土金水", ("兄弟", "子孙", "妻财", "官鬼", "父母")
+        for palace, element in PALACE_ELEMENTS.items():
+            self.assertEqual(KINSHIPS[palace], {
+                other: relatives[(i - stages.index(element)) % 5] for i, other in enumerate(stages)
+            })
+        for row in REFERENCE["hexagrams"]:
+            bits, palace = row["bits"], row["palace"]
+            base = HEXAGRAMS[bits]
+            with self.subTest(hexagram=row["name"]):
+                for field in ("name", "palace", "shi", "ying"):
+                    self.assertEqual(base[field], row[field], field)
+                inner, outer = trigram[bits[:3]], trigram[bits[3:]]
+                corrections = CROSSCHECK["classical_amendments"].get(row["name"], {})
+                for index, (line, bit, printed) in enumerate(zip(base["origin"], bits, base["classical_rows"], strict=True)):
+                    table = inner if index < 3 else outer
+                    gan, zhi, element = (table[key][index] for key in ("gan", "zhi", "wuxing"))
+                    relative = KINSHIPS[palace][element]
+                    self.assertEqual(line, gan + zhi + element + relative)
+                    marker = "世" if index + 1 == row["shi"] else "应" if index + 1 == row["ying"] else ""
+                    text = relative + zhi + element + SHAPES[int(bit)] + marker
+                    self.assertEqual(text, corrections.get(str(index + 1), printed.translate(TRANSCRIBE)))
+
+                home = pure[palace]
+                present = {line[3:] for line in base["origin"]}
+                hidden = {
+                    str(i + 1): home["gan"][i] + home["zhi"][i] + home["wuxing"][i] + relative
+                    for i, relative in enumerate(home["relatives"]) if relative not in present
+                }
+                self.assertEqual(base["hidden"], hidden)
+                if row["name"] == palace:
+                    self.assertEqual([line[3:] for line in base["origin"]], home["relatives"])
+                pairs = {
+                    "".join(sorted((lower[1], upper[1]), key=BRANCHES.index))
+                    for lower, upper in zip(base["origin"][:3], base["origin"][3:], strict=True)
+                }
+                self.assertEqual(base["originType"] == "六合", pairs <= COMBINING)
+                self.assertEqual(base["originType"] == "六冲", pairs <= CLASHING)
 
     def test_against_external_engine_all_4096(self):
         pairs = set()
         for values in product(range(6, 10), repeat=6):
-            original_bits = "".join(str(ORIGIN[v - 6]) for v in values)
-            variant_bits = "".join(str(VARIANT[v - 6]) for v in values)
-            pairs.add((original_bits, variant_bits))
-            base, variant = HEXAGRAMS[original_bits], HEXAGRAMS[variant_bits]
-            palace = base["palace"]
-            with self.subTest(values=values, original=base["name"], variant=variant["name"]):
-                actual = chart_from_record(values)
-                self.assertEqual(
-                    (actual["benguaming"], actual["bianguaming"], actual["guagong"]),
-                    (base["name"], variant["name"], palace),
-                )
-                for field, expected in (("bengua_type", base), ("biangua_type", variant)):
-                    kind = expected["originType"]
-                    self.assertEqual(set(actual[field]) & TYPES, {kind + "卦"} if kind else set())
-                for i, (base_line, variant_line) in enumerate(zip(base["origin"], variant["origin"], strict=True), 1):
-                    row = actual[f"yao_{i}"]
-                    self.assertEqual(packed(row["origin"]), base_line, (i, "origin"))
-                    self.assertEqual(
-                        packed(row["variant"]),
-                        variant_line[:3] + KINSHIPS[palace][variant_line[2]],
-                        (i, "variant"),
-                    )
-                    self.assertEqual(row["origin"]["line"], SHAPES[int(original_bits[i - 1])])
-                    self.assertEqual(row["variant"]["line"], SHAPES[int(variant_bits[i - 1])])
-                    self.assertIs(row["origin"]["is_changed"], original_bits[i - 1] != variant_bits[i - 1])
-                    self.assertIs(row["origin"]["is_subject"], i == base["shi"])
-                    self.assertIs(row["origin"]["is_object"], i == base["ying"])
-                    hidden = row["origin"].get("fushen")
-                    self.assertEqual(packed(hidden) if hidden else None, base["hidden"].get(str(i)))
+            with self.subTest(values=values):
+                result = chart_from_record(values)
+                assert_reference_cast(self, result, tuple(value - 6 for value in values))
+                pairs.add((result["benguaming"], result["bianguaming"]))
         self.assertEqual(len(pairs), 64 * 64)
 
-    def test_external_day_tables_all_60(self):
-        self.assertEqual(len(DATA["calendar_by_day"]), 60)
-        for day, (void, spirits) in DATA["calendar_by_day"].items():
+    def test_sixty_days_from_civil_time_and_explicit_pillars(self):
+        days = CROSSCHECK["calendar_by_day"]
+        cycle = {STEMS[i % 10] + BRANCHES[i % 12]: i for i in range(60)}
+        empty_by_xun = ["戌亥", "申酉", "午未", "辰巳", "寅卯", "子丑"]
+        spirits = ["青龙", "朱雀", "勾陈", "腾蛇", "白虎", "玄武"]
+        starts = dict(zip(STEMS, [0, 0, 1, 1, 2, 3, 4, 4, 5, 5], strict=True))
+        self.assertEqual(days.keys(), cycle.keys())
+        seen = set()
+        for offset in range(60):
+            timed = chart(DEFAULT_TIME + timedelta(days=offset), line_values=[7] * 6)
+            day = timed["bazi"].split()[2]
             with self.subTest(day=day):
-                chart = chart_from_record([7] * 6, day=day)
-                self.assertEqual(chart["richen"], day[1])
-                self.assertEqual(chart["kongwang"], void)
-                self.assertEqual([chart[f"yao_{i}"]["liushen"] for i in range(1, 7)],
-                                 [name.replace("螣", "腾") for name in spirits])
+                void, names = days[day]
+                expected = [name.replace("螣", "腾") for name in names]
+                start = starts[day[0]]
+                self.assertEqual(void, empty_by_xun[cycle[day] // 10])
+                self.assertEqual(expected, spirits[start:] + spirits[:start])
+                for result in (timed, chart_from_record([7] * 6, day=day)):
+                    self.assertEqual(result["richen"], day[1])
+                    self.assertEqual(result["kongwang"], void)
+                    self.assertEqual([result[f"yao_{i}"]["liushen"] for i in range(1, 7)], expected)
+                seen.add(day)
+        self.assertEqual(seen, days.keys())

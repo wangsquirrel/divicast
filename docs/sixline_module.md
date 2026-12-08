@@ -235,6 +235,8 @@ StandardDivinatorySymbolOutput
 `legacy_yaogua`、`line_values` 和 `coin_counts` 在 `casting.values` 保存手动输入的六值。
 `random_three_coins` 的 `casting.values` 为空，顶层 `line_values` 可用于复现。
 `meihua_time` 的 `casting.values` 必须包含六个 6–9 的整数，初爻在前，恰有一个动爻（6 或 9）。
+同一个总数按八取余定下卦，按六取余定动爻，余零分别取八和六。因此下卦卦数与动爻位同奇偶，梅花盘共有 192 种可达爻值组合。
+逐爻将 `yaogua` 加 6 必须得到 `casting.values`，提供了 `line_values` 时也必须逐爻相等。
 梅花盘的 `casting.coin_side` 为空，使用 `exclude_none=True` 时省略。
 使用旧版四项枚举的客户端需要更新 Schema 才能读取梅花盘。
 
@@ -243,7 +245,18 @@ StandardDivinatorySymbolOutput
 使用 `exclude_none=True` 序列化时省略。读取旧 JSON 时允许缺少新增字段，保持未知，
 不会自动补造输入或历法来源。新建盘面总会提供这三项元数据。
 
-模型与随包的 `schema.json` 同步维护；`yaogua` 校验恰好六项合法编码。
+可以把排好的盘保存为 JSON，再读回同一份记录。
+
+```python
+from divicast.sixline import StandardDivinatorySymbolOutput, to_standard_format
+
+payload = to_standard_format(chart).model_dump_json(exclude_none=True)
+restored = StandardDivinatorySymbolOutput.model_validate_json(payload)
+```
+
+`model_validate_json()` 读取并校验记录中的字段，遇到矛盾的梅花爻值会抛出 `ValidationError`。
+随包的 `schema.json` 声明 JSON Schema Draft 2020-12，第三方可以依此执行相同的爻值检查。
+在 JSON 中，`7` 与 `7.0` 都表示整数七。`DivinatorySymbol.create(line_values=...)` 的 Python 调用仍要求传入整数。
 
 ### 2. 时间与背景信息
 
@@ -343,9 +356,11 @@ StandardDivinatorySymbolOutput
 主要测试文件包括：
 
 - `tests/test_divinatory_symbol.py`
-- `tests/test_sixline_contract.py`：64 卦固定表、八纯卦纳甲、伏神、4096 种动静组合、
-  随机权重、边界时刻、输入隔离、按次历法及全局 provider 干扰回归
+- `tests/test_sixline_contract.py` 检查各种起卦输入、随机权重、边界时刻、输入隔离和按次历法。
+- `tests/test_sixline_crosscheck.py` 对照古籍和外部卦表，再逐爻核对全部 4,096 种本变组合。
 - `tests/test_sixline_meihua_time.py` 覆盖 192 个可达卦对、农历跨年、闰月和两种日界下的四柱。
+- `tests/test_sixline_coin_time.py` 用同一组日期分别重放标准爻值、铜钱字面和背面三种输入。
+- `tests/test_sixline_json.py` 用五种来源的实盘检查 JSON 往返、旧盘兼容以及模型和 Schema 对错误记录的处理。
 - `tests/fixtures/sixline_reference.json` 和 `sixline_reference.md`：独立基准及来源说明
 
 此外也有基础实体与时间约束测试，间接支持六爻模块：

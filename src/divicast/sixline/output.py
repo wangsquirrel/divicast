@@ -1,6 +1,6 @@
-from typing import Annotated, List, Literal, Optional
+from typing import Annotated, Any, List, Literal, Optional, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 from rich.columns import Columns
 from rich.console import Console
 from rich.panel import Panel
@@ -9,7 +9,7 @@ from rich.text import Text
 
 from divicast.entities.trigram import Hexagram
 from divicast.time_utils import CalendarConvention
-from divicast.sixline.casting import CastingInput, check_legacy_code
+from divicast.sixline.casting import CastingInput, _json_integer_array, check_legacy_code
 from divicast.sixline.divinatory_symbol import DivinatorySymbol
 
 
@@ -51,10 +51,36 @@ class YaoDetail(BaseModel):
     variant: HexagramYao = Field(description="完整变卦同一爻位的信息；仅origin.is_changed为true时才是实际化出之爻")
 
 
+def _sixline_output_schema() -> dict[str, Any]:
+    # JSON Schema cannot compare sibling arrays directly. Each position has only four possible legacy codes.
+    matches = []
+    for position in range(6):
+        for code in range(4):
+            legacy = {"prefixItems": [{}] * position + [{"const": code}]}
+            standard = {"prefixItems": [{}] * position + [{"const": code + 6}]}
+            matches.append({
+                "if": {"properties": {"yaogua": legacy}},
+                "then": {"properties": {
+                    "line_values": standard,
+                    "casting": {"properties": {"values": standard}},
+                }},
+            })
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "if": {
+            "required": ["casting"],
+            "properties": {"casting": {"type": "object", "properties": {"input_format": {"const": "meihua_time"}}}},
+        },
+        "then": {"allOf": matches},
+    }
+
+
 class StandardDivinatorySymbolOutput(BaseModel):
     """六爻排盘的完整结果"""
 
-    yaogua: List[Annotated[int, Field(strict=True, ge=0, le=3)]] = Field(
+    model_config = ConfigDict(json_schema_extra=_sixline_output_schema())
+
+    yaogua: Annotated[List[Annotated[int, Field(strict=True, ge=0, le=3)]], BeforeValidator(_json_integer_array)] = Field(
         min_length=6,
         max_length=6,
         description="旧版 divicast 编码，初爻到上爻：0老阴、1少阳、2少阴、3老阳；不是传统字面枚数",
@@ -85,6 +111,16 @@ class StandardDivinatorySymbolOutput(BaseModel):
     yao_4: YaoDetail = Field(description="四爻详细信息")
     yao_5: YaoDetail = Field(description="五爻详细信息")
     yao_6: YaoDetail = Field(description="上爻（最上爻）详细信息")
+
+    @model_validator(mode="after")
+    def _check_meihua_line_encodings(self) -> Self:
+        if self.casting is not None and self.casting.input_format == "meihua_time":
+            values = self.casting.values
+            if tuple(code + 6 for code in self.yaogua) != values:
+                raise ValueError("yaogua must encode the six meihua_time casting.values")
+            if self.line_values is not None and tuple(self.line_values) != values:
+                raise ValueError("line_values must equal the six meihua_time casting.values")
+        return self
 
 
 def rich_draw_divination(ds: DivinatorySymbol) -> None:
