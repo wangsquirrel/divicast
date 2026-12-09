@@ -28,6 +28,9 @@ jobs:
       - name: Run unit tests
         run: uv run python -m unittest
 
+      - name: Replay every reachable BaZi chart
+        run: uv run --locked python -m tests.audit_bazi_four_pillars
+
       - name: Run sixline examples
         run: uv run python examples/sixline_example.py
 

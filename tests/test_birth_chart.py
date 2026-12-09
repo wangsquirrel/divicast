@@ -24,7 +24,7 @@ class TestBirthChart(unittest.TestCase):
         output = to_standard_format(BirthChart.create(dt, Gender.Male), dt)
         bailu = next(month for month in output.target_flow.flow_months if month.solar_term == "白露")
         self.assertEqual((bailu.month_pillar, bailu.start_date), ("辛酉", "1898-09-08"))
-        self.assertEqual(output.personal_info.birth_term, "白露第1天")
+        self.assertEqual(output.personal_info.birth_term, "白露第2天")
         self.assertEqual(output.personal_info.birth_term_time, "1898年9月7日 23:39:25")
 
     def test_flow_metadata_reports_the_rules_used_by_tyme(self):

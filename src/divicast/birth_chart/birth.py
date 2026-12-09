@@ -4,6 +4,7 @@ from typing import Self
 
 from tyme4py import eightchar, enums, lunar, solar
 from tyme4py.eightchar.provider import EightCharProvider
+from tyme4py.sixtycycle import SixtyCycleMonth
 
 from divicast.entities.pillars import FourPillars
 from divicast.entities.trigram import Trigram  # type: ignore
@@ -14,6 +15,7 @@ from ..entities.ganzhi import Canggan, Dizhi, Nayin, Shishen, SixtyJiazi, Tianga
 from ..entities.misc import Gender
 from .analysis import analyze_chart
 from .analysis_models import ChartAnalysis
+from .calendar import term_at, term_coordinates_at
 from .daemon import build_pillar_shensha
 
 
@@ -122,7 +124,14 @@ class BirthChart:
         cls, lunar_hour: lunar.LunarHour, calc_rules: dict[str, str] | None = None
     ) -> eightchar.EightChar:
         """按本次调用指定口径计算八字，不依赖 tyme4py 的全局 provider。"""
-        return cls.get_eightchar_provider(calc_rules).get_eight_char(lunar_hour)
+        raw = cls.get_eightchar_provider(calc_rules).get_eight_char(lunar_hour)
+        term_year, index = term_coordinates_at(lunar_hour.get_solar_time())
+        solar_year = term_year - (index < 3)
+        month = SixtyCycleMonth.from_index(solar_year, (index - 3) % 24 // 2)
+        year_cycle, month_cycle = month.get_year(), month.get_sixty_cycle()
+        if raw.get_year() == year_cycle and raw.get_month() == month_cycle:
+            return raw
+        return eightchar.EightChar(year_cycle, month_cycle, raw.get_day(), raw.get_hour())
 
     def __init__(
         self, birth_solar: datetime.datetime, gender: Gender, calc_rules: dict[str, str] | None = None
@@ -167,8 +176,8 @@ class BirthChart:
         self.chinese_zodiac = self.yearzhu.zhi.chinese_zodiac()
         solar_day = self._solar_time.get_solar_day()
         self.sign = solar_day.get_constellation().get_name()
-        term = self._solar_time.get_term()
-        days_since_term = solar_day.subtract(term.get_solar_day())
+        term = term_at(self._solar_time)
+        days_since_term = solar_day.subtract(term.get_julian_day().get_solar_day())
         self.term = solar.SolarTermDay(term, days_since_term)
 
         self.taiyuan = self._bazi.get_fetal_origin().get_name()
