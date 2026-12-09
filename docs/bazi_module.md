@@ -234,6 +234,8 @@ BirthChart.create(dt, gender, calc_rules=None)
 `flow_months[].start_date` 取 Tyme 干支月历的首个公历日，月柱取同一个干支月。
 按日期编排的月首偶尔与精确交节时刻落在不同公历日。例如 Tyme 1.5.1 给出的
 1898 年白露交节时间为北京时间 9 月 7 日 23:39:25，辛酉月的日历首日为 9 月 8 日。
+出生四柱与 `personal_info.birth_term` 按精确交节：交节当晚已是辛酉月、白露第 1 天；
+9 月 8 日显示白露第 2 天。流月列表仍保留 Tyme 的日期型月历口径。
 
 ## 已实现的结构化输出
 
