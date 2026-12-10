@@ -28,9 +28,9 @@ def _parse_start_date(value: str) -> str:
     return f"{int(year_part)}-{int(month_part)}-{int(day_part)}"
 
 
-def _normalize_actual_output(dt: datetime, gender_value: int) -> dict:
+def _normalize_actual_output(dt: datetime, gender_value: int, factory) -> dict:
     gender = Gender.Male if gender_value == 1 else Gender.Female
-    output = to_standard_format(BirthChart.create(dt, gender), dt).model_dump(mode="json", exclude_none=True)
+    output = to_standard_format(factory(dt, gender), dt).model_dump(mode="json", exclude_none=True)
     four = output["natal_chart"]["four_pillars"]
     return {
         "personal_info": {
@@ -111,10 +111,11 @@ class TestBirthChartBaziMcpRegression(unittest.TestCase):
 
     def test_standard_output_matches_bazi_mcp_golden_set(self):
         for sample in self.samples:
-            with self.subTest(sample=sample["id"], category=sample["category"]):
-                dt = datetime.fromisoformat(sample["solar_datetime"])
-                actual = _normalize_actual_output(dt, sample["gender"])
-                _assert_nested_equal(self, sample["expected"], actual, sample["id"])
+            for factory in (BirthChart.from_normalized_time, BirthChart.create):
+                with self.subTest(sample=sample["id"], category=sample["category"], factory=factory.__name__):
+                    dt = datetime.fromisoformat(sample["solar_datetime"])
+                    actual = _normalize_actual_output(dt, sample["gender"], factory)
+                    _assert_nested_equal(self, sample["expected"], actual, sample["id"])
 
 
 if __name__ == "__main__":

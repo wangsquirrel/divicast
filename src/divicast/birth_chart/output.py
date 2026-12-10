@@ -1,21 +1,37 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import ClassVar, List, Optional, Tuple
 
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer, validator
 from tyme4py import sixtycycle
 
 from divicast.birth_chart.analysis_models import ChartAnalysis as InternalChartAnalysis
-from divicast.time_utils import four_pillars_from_tyme, to_solar_time
+from divicast.time_utils import four_pillars_from_tyme
 
 from ..entities.ganzhi import Tiangan
 from .birth import BirthChart, ZhuInfo
+from .local_time import TimeContext, resolve_local_time
 
 
-class PersonalInfo(BaseModel):
+class _OptionalExtension(BaseModel):
+    """Omit just the new field on legacy records, including in nested dumps."""
+
+    _extension: ClassVar[str]
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler):
+        result = handler(self)
+        if getattr(self, self._extension) is None:
+            result.pop(self._extension, None)
+        return result
+
+
+class PersonalInfo(_OptionalExtension):
+    _extension = "time_context"
+    time_context: TimeContext | None = None
     gregorian_birth: datetime = Field(..., description="公历出生时间")
-    lunar_birth: Optional[str] = Field(None, description="农历出生日期")
+    lunar_birth: Optional[str] = Field(None, description="农历出生日期与时辰，出生地工厂按固定 UTC+08:00 取值")
     gender: str = Field(..., description="性别，男/女")
     zodiac: str = Field(..., description="生肖")
     constellation: str = Field(..., description="星座")
@@ -101,14 +117,26 @@ class MajorCycle(BaseModel):
     annual_details: List[AnnualDetail] = Field(default_factory=list, description="流年详情")
 
 
-class LuckCycles(BaseModel):
+class StartOffset(BaseModel):
+    years: int
+    months: int
+    days: int
+    hours: int
+    minutes: int
+
+
+class LuckCycles(_OptionalExtension):
+    _extension = "start_offset"
+    start_offset: StartOffset | None = None
     start_age: int = Field(..., description="大运起始年龄")
-    start_date: Optional[str] = Field(None, description="起运公历日期")
+    start_date: Optional[str] = Field(None, description="实际交首运的公历时刻，出生地工厂按固定 UTC+08:00 取值")
     direction: Optional[str] = Field(None, description="顺逆行规则")
     major_cycles: List[MajorCycle] = Field(default_factory=list, description="大运列表")
 
 
-class TargetFlow(BaseModel):
+class TargetFlow(_OptionalExtension):
+    _extension = "time_context"
+    time_context: TimeContext | None = None
     target_datetime: datetime = Field(..., description="目标日期时间")
     lunar_date: Optional[str] = Field(None, description="目标日期农历")
     year_pillar: str = Field(..., description="流年干支")
@@ -310,6 +338,7 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
 
     # personal info
     personal = PersonalInfo(
+        time_context=birth_chart.time_context,
         gregorian_birth=birth_chart._birth_solar,
         lunar_birth=_get_lunar_date_str(birth_chart),
         gender=str(birth_chart._gender),
@@ -343,32 +372,24 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
     )
 
     # luck cycles
-    start_age = 0
     major_cycles_list: list[MajorCycle] = []
-    child_limit = birth_chart._child_limit
-
-    decade = child_limit.get_start_decade_fortune()
-    start_age = decade.get_start_age()
-    start_date_str = str(child_limit.get_end_time())
-    direction = _get_luck_direction(child_limit)
-
-    for _ in range(0, 10):
-        pillar_name = decade.get_sixty_cycle().get_name()
-        age_range = (decade.get_start_age(), decade.get_end_age())
-        year_range = decade.get_start_sixty_cycle_year().get_year(), decade.get_end_sixty_cycle_year().get_year()
+    schedule = birth_chart._luck
+    for decade_index in range(10):
+        pillar_name = schedule.major_pillar(decade_index)
+        first_year = schedule.start_year + 10 * decade_index
+        year_range = first_year, first_year + 9
+        age_range = schedule.age_in(first_year), schedule.age_in(first_year + 9)
         tengod, element, yinyang = _pillar_tengod_element_yinyang(birth_chart, pillar_name)
 
         annual_details: list[AnnualDetail] = []
 
-        fortune = decade.get_start_fortune()
-        for j in range(0, 10):
-            minor = fortune.get_sixty_cycle().get_name()
-            annual = fortune.get_sixty_cycle_year().get_sixty_cycle().get_name()
-            annual_year = fortune.get_sixty_cycle_year().get_year()
+        for annual_year in range(first_year, first_year + 10):
+            minor = schedule.minor_pillar(annual_year)
+            annual = sixtycycle.SixtyCycleYear.from_year(annual_year).get_sixty_cycle().get_name()
             annual_tg, annual_element, annual_yinyang = _pillar_tengod_element_yinyang(birth_chart, annual)
             annual_details.append(
                 AnnualDetail(
-                    age=fortune.get_age(),
+                    age=schedule.age_in(annual_year),
                     gregorian_year=annual_year,
                     annual_pillar=annual,
                     annual_tengod=annual_tg,
@@ -377,7 +398,6 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
                     minor_pillar=minor,
                 )
             )
-            fortune = fortune.next(1)
 
         major_cycles_list.append(
             MajorCycle(
@@ -391,11 +411,18 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
             )
         )
 
-        decade = decade.next(1)
+    timing = schedule.timing
+    start_offset = None
+    if birth_chart.rules is not None:
+        start_offset = StartOffset(
+            years=timing.get_year_count(), months=timing.get_month_count(), days=timing.get_day_count(),
+            hours=timing.get_hour_count(), minutes=timing.get_minute_count(),
+        )
     luck = LuckCycles(
-        start_age=start_age,
-        start_date=start_date_str,
-        direction=direction,
+        start_age=schedule.age_in(schedule.start_year),
+        start_date=str(timing.get_end_time()),
+        direction="顺行" if schedule.forward else "逆行",
+        start_offset=start_offset,
         major_cycles=major_cycles_list,
     )
 
@@ -497,13 +524,22 @@ def plain_draw_chart(birth_chart: BirthChart, target_dt: datetime | None = None)
     analysis = output.heuristic_analysis
 
     header("八字命盘")
-    line("公历", personal.gregorian_birth.strftime("%Y-%m-%d %H:%M:%S"))
+    if personal.time_context is None:
+        line("公历", personal.gregorian_birth.strftime("%Y-%m-%d %H:%M:%S"))
+    else:
+        line("出生地民用时间", personal.gregorian_birth.isoformat(sep=" "))
     line("农历", personal.lunar_birth)
     line("性别", personal.gender)
     line("生肖 / 星座", f"{personal.zodiac} / {personal.constellation}")
     line("出生节气", personal.birth_term)
     line("交节时刻", personal.birth_term_time)
-    line("时区", getattr(personal, "timezone", None))
+    if personal.time_context is not None:
+        line("出生地时区", personal.time_context.timezone)
+        label = "真太阳时" if personal.time_context.day_hour_basis == "apparent_solar" else "民用时间"
+        line("日时柱钟面", f"{personal.time_context.pillar_clock} ({label})")
+        line("节气及起运时区", "UTC+08:00")
+    elif birth_chart.rules is None:
+        line("时区", None)
 
     header("四柱盘面")
     pillar_configs = [
@@ -614,7 +650,12 @@ def plain_draw_chart(birth_chart: BirthChart, target_dt: datetime | None = None)
         line("关系事件", "无")
 
     header("运势")
-    line("起运", f"{output.luck_cycles.start_age}岁")
+    offset = output.luck_cycles.start_offset
+    if offset is None:
+        line("起运", f"{output.luck_cycles.start_age}岁")
+    else:
+        line("首运表起始年龄", f"{output.luck_cycles.start_age}岁")
+        line("出生至交运", f"{offset.years}年{offset.months}个月{offset.days}天{offset.hours}小时{offset.minutes}分")
     line("起运日期", output.luck_cycles.start_date)
     line("顺逆", output.luck_cycles.direction)
     subheader("前八步大运")
@@ -629,7 +670,11 @@ def plain_draw_chart(birth_chart: BirthChart, target_dt: datetime | None = None)
     if target_dt is not None:
         header("目标时刻流转")
         flow = output.target_flow
-        line("目标时刻", flow.target_datetime.strftime("%Y-%m-%d %H:%M:%S"))
+        if flow.time_context is not None:
+            line("目标时刻", flow.target_datetime.isoformat(sep=" "))
+            line("目标日时柱钟面", str(flow.time_context.pillar_clock))
+        else:
+            line("目标时刻", flow.target_datetime.strftime("%Y-%m-%d %H:%M:%S"))
         line("目标农历", flow.lunar_date)
         line(
             "流转四柱",
@@ -657,18 +702,6 @@ def plain_draw_chart(birth_chart: BirthChart, target_dt: datetime | None = None)
         style("注：旺衰、喜忌、格局、关系结果属于程序化分析输出，适合对照与检索，不应直接替代人工断盘。", DIM, C_SOFT)
     )
     print()
-
-
-def _safe_call(obj: object, method: str):
-    if obj is None:
-        return None
-    func = getattr(obj, method, None)
-    if callable(func):
-        try:
-            return func()
-        except Exception:
-            return None
-    return None
 
 
 def _get_lunar_date_str(birth_chart: BirthChart) -> Optional[str]:
@@ -700,24 +733,16 @@ def _pillar_tengod_element_yinyang(
     return tengod, element, yinyang
 
 
-def _get_luck_direction(child_limit: object) -> Optional[str]:
-    is_forward = _safe_call(child_limit, "is_forward")
-    if isinstance(is_forward, bool):
-        return "顺行" if is_forward else "逆行"
-    return None
-
-
-def _get_decade_year_range(decade: object) -> Optional[Tuple[int, int]]:
-    start = decade.get_start_sixty_cycle_year().get_year()
-    end = decade.get_end_sixty_cycle_year().get_year()
-    return (start, end)
-
-
 def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFlow:
-    # 使用 tyme4py 的 SolarTime/EightChar 计算流年月日时
-    solar_time = to_solar_time(target_dt)
+    context = birth_chart.time_context
+    if context is not None:
+        if not isinstance(target_dt, datetime) or target_dt.tzinfo is None:
+            raise ValueError("target_dt must be aware for a local-time chart")
+        context = resolve_local_time(target_dt, context.timezone, context.day_hour_basis, context.longitude)
+        target_dt = context.civil_datetime
+    solar_time = birth_chart._calendar_time(target_dt, context)
     lunar_hour = solar_time.get_lunar_hour()
-    eight_char = BirthChart.calc_eightchar(lunar_hour, birth_chart._calc_rules)
+    eight_char = birth_chart._eight_char_at(solar_time, context)
     pillars = four_pillars_from_tyme(eight_char)
 
     year_pillar = str(pillars.year)
@@ -739,6 +764,7 @@ def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFl
 
     return TargetFlow(
         target_datetime=target_dt,
+        time_context=context,
         lunar_date=lunar_date,
         year_pillar=year_pillar,
         month_pillar=month_pillar,
@@ -783,29 +809,15 @@ def _build_flow_months(birth_chart: BirthChart, flow_year: sixtycycle.SixtyCycle
 
 
 def _find_minor_pillar_for_year(birth_chart: BirthChart, target_year: int) -> Optional[str]:
-    child_limit = birth_chart._child_limit
-    decade = child_limit.get_start_decade_fortune()
-    if decade is None:
+    schedule = birth_chart._luck
+    # Preserve the existing 180-year lookup window on either side of the initial row.
+    if abs(target_year - schedule.start_year) >= 180:
         return None
-    fortune = decade.get_start_fortune()
-    if fortune is None:
-        return None
-
-    current_year = fortune.get_sixty_cycle_year().get_year()
-    if current_year is None:
-        return None
-
-    step = 1 if target_year >= current_year else -1
-    for _ in range(0, 180):
-        year = fortune.get_sixty_cycle_year().get_year()
-        if year == target_year:
-            return fortune.get_sixty_cycle().get_name()
-        fortune = fortune.next(step)
-    return None
+    return schedule.minor_pillar(target_year)
 
 
 def _resolved_calc_rules(birth_chart: BirthChart) -> dict[str, str]:
-    return {
+    rules = {
         "minggua": birth_chart._calc_rules.get("minggua", "bazhai"),
         "minggong": birth_chart._calc_rules.get("minggong", "eightchar_own_sign"),
         "zi_hour": birth_chart._calc_rules.get("zi_hour", "lunar_sect2_day_same"),
@@ -818,6 +830,9 @@ def _resolved_calc_rules(birth_chart: BirthChart) -> dict[str, str]:
         "minor_fortune": "child_limit",
         "flow_year": "lichun_boundary",
     }
+    if birth_chart.rules is not None:
+        rules["luck_start_method"] = birth_chart.rules.luck_start_method
+    return rules
 
 
 def _get_sixty_cycle_ten(pillar: str) -> Optional[str]:

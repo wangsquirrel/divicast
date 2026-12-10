@@ -1,18 +1,10 @@
 import datetime
 
-from divicast.birth_chart.birth import BirthChart, Gender
+from divicast.birth_chart import BirthChart, Gender
 from divicast.birth_chart.output import plain_draw_chart, to_standard_format
 
-# 创建命盘。
-# 传入时间必须是调用方已经归一化好的排盘时间，并且必须是 naive datetime。
-# 如果你的业务口径是当地真太阳时，应先在调用方完成转换，再传入本库。
-bc = BirthChart.create(
-    datetime.datetime(1990, 8, 15, 14, 30, 0),
-    gender=Gender.Male,
-    # 可通过 calc_rules["zi_hour"] 切换晚子时口径：
-    # "lunar_sect2_day_same"（默认，23:00-23:59 日柱算当天）
-    # "default_next_day"（23:00-23:59 日柱算次日）
-)
+# 已归一化的无时区钟面。原始出生记录可用 from_local_time 并指定 timezone。
+bc = BirthChart.from_normalized_time(datetime.datetime(1990, 8, 15, 14, 30), Gender.Male)
 
 # 打印命盘
 plain_draw_chart(bc)

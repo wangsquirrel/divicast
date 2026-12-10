@@ -79,11 +79,11 @@ src/divicast/
 ### Key Patterns
 
 - **MetaphysicalSymbol**: Enum base in `base/symbol.py` with read-only codes and Chinese names; `next()` follows declaration order
-- **Six-line factories**: Use `DivinatorySymbol.cast_random()`, `from_line_values()`, `from_coin_counts()` or `from_meihua_time()`. `DivinatorySymbol.create()` is deprecated. Use `BirthChart.create()` for birth charts.
+- **Six-line factories**: Use `DivinatorySymbol.cast_random()`, `from_line_values()`, `from_coin_counts()` or `from_meihua_time()`. `DivinatorySymbol.create()` is deprecated. Use `BirthChart.from_normalized_time()` or `BirthChart.from_local_time()` for birth charts. New paths select Tyme providers per chart.
 - Entity symbol classes must keep a single canonical implementation. Do not keep duplicate `MetaphysicalSymbol` subclasses in multiple modules.
 - Use typed relationship properties (`wuxing`, `yinyang`) and structural protocols instead of a generic `belongs_to` registry.
 - Share `SixtyJiazi` and domain `FourPillars` between chart systems. Keep Pydantic output models separate from these domain values.
-- `ZhuInfo` requires a day master and computed shensha. `BirthChart(...)` and `BirthChart.create(...)` both return fully assembled and analyzed charts.
+- `ZhuInfo` requires a day master and computed shensha. All birth-chart factories return fully assembled and analyzed charts. The legacy constructor and `create()` retain their original contract and emit deprecation warnings.
 
 - Six-line casting conversion/validation belongs to `sixline/casting.py`; CLI/MCP adapters must consume
   `StandardDivinatorySymbolOutput` directly instead of duplicating input or calendar models.

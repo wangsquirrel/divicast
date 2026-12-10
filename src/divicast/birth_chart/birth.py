@@ -1,9 +1,12 @@
 import datetime
+import warnings
 from collections.abc import Sequence
-from typing import Self
+from contextvars import ContextVar
+from typing import Literal, Self
 
 from tyme4py import eightchar, enums, lunar, solar
 from tyme4py.eightchar.provider import EightCharProvider
+from typing_extensions import deprecated
 
 from divicast.entities.pillars import FourPillars
 from divicast.entities.trigram import Trigram  # type: ignore
@@ -15,6 +18,12 @@ from ..entities.misc import Gender
 from .analysis import analyze_chart
 from .analysis_models import ChartAnalysis
 from .daemon import build_pillar_shensha
+from .local_time import UTC8, DayHourBasis, TimeContext, resolve_local_time
+from .luck import LuckSchedule
+from .rules import BirthChartRules
+
+_DEPRECATED = "Use BirthChart.from_normalized_time() or BirthChart.from_local_time()."
+_legacy_factory = ContextVar("birth_chart_legacy_factory", default=False)
 
 
 class ZhuInfo:
@@ -70,13 +79,13 @@ class ZhuInfo:
 
 class BirthChart:
     # 原始信息
-    _birth_solar: datetime.datetime  # 调用方已归一化好的排盘时间，例如当地真太阳时
+    _birth_solar: datetime.datetime  # 原显示时间：归一化钟面或带偏移的出生地民用时间
     _gender: Gender  # 性别
 
     # tyme4py库类型的辅助时间信息
     _bazi: eightchar.EightChar
     _solar_time: solar.SolarTime
-    _child_limit: eightchar.ChildLimit  # 童限
+    _luck: LuckSchedule
     _calc_rules: dict[str, str]
 
     # 命盘里除了四柱之外的其他属性
@@ -124,35 +133,110 @@ class BirthChart:
         """按本次调用指定口径计算八字，不依赖 tyme4py 的全局 provider。"""
         return cls.get_eightchar_provider(calc_rules).get_eight_char(lunar_hour)
 
+    @deprecated(_DEPRECATED, category=None)
     def __init__(
         self, birth_solar: datetime.datetime, gender: Gender, calc_rules: dict[str, str] | None = None
     ) -> None:
         """构造包含完整盘面和分析结果的命盘；时间须由调用方归一化。"""
-        self._solar_time = to_solar_time(birth_solar)
+        if not _legacy_factory.get():
+            warnings.warn(_DEPRECATED, DeprecationWarning, stacklevel=2)
+        self._initialize(birth_solar, gender, calc_rules or {}, None, None)
+
+    def _initialize(
+        self, birth_solar: datetime.datetime, gender: Gender, calc_rules: dict[str, str],
+        rules: BirthChartRules | None, context: TimeContext | None,
+    ) -> None:
         self._birth_solar = birth_solar
+        self._time_context = context
+        self._rules = rules
+        self._solar_time = self._calendar_time(birth_solar, context)
         if not isinstance(gender, Gender):
             raise TypeError("gender must be a Gender")
         self._gender = gender
-        self._calc_rules = calc_rules or {}
-        self._bazi = self.calc_eightchar(self._solar_time.get_lunar_hour(), self._calc_rules)
+        self._calc_rules = calc_rules
+        self._bazi = self._eight_char_at(self._solar_time, context)
         self._pillars = four_pillars_from_tyme(self._bazi)
-        previous_provider = lunar.LunarHour.provider
-        lunar.LunarHour.provider = self.get_eightchar_provider(self._calc_rules)
-        try:
-            self._child_limit = eightchar.ChildLimit(self._solar_time, enums.Gender(gender.num))
-        finally:
-            lunar.LunarHour.provider = previous_provider
+        if rules is None:
+            previous_provider = lunar.LunarHour.provider
+            lunar.LunarHour.provider = self.get_eightchar_provider(calc_rules)
+            try:
+                child = eightchar.ChildLimit(self._solar_time, enums.Gender(gender.num))
+            finally:
+                lunar.LunarHour.provider = previous_provider
+            self._luck = LuckSchedule(child.get_eight_char(), child.is_forward(), child, None)
+        else:
+            self._luck = LuckSchedule.calculate(
+                self._solar_time, self._bazi, self.pillars, gender, rules.luck_start_method,
+            )
 
         self.assemble()
         self.analyze()
 
     @classmethod
+    @deprecated(_DEPRECATED)
     def create(cls, dt: datetime.datetime, gender: Gender, calc_rules: dict[str, str] | None = None) -> Self:
         """创建完整命盘，与直接调用构造函数等价。
 
         `dt` 必须是调用方已经归一化好的排盘时间，且必须是 naive datetime。
         """
-        return cls(dt, gender, calc_rules=calc_rules)
+        token = _legacy_factory.set(True)
+        try:
+            return cls(dt, gender, calc_rules=calc_rules)
+        finally:
+            _legacy_factory.reset(token)
+
+    @property
+    def rules(self) -> BirthChartRules | None:
+        return self._rules
+
+    @property
+    def time_context(self) -> TimeContext | None:
+        return self._time_context
+
+    @classmethod
+    def from_normalized_time(
+        cls, dt: datetime.datetime, gender: Gender, *, rules: BirthChartRules | None = None,
+    ) -> Self:
+        """使用已经归一化的无时区钟面，逐盘选择换日和起运算法。"""
+        return cls._from_time(dt, gender, rules, None)
+
+    @classmethod
+    def from_local_time(
+        cls, local_dt: datetime.datetime, gender: Gender, *, timezone: str,
+        day_hour_basis: DayHourBasis = "civil", longitude: float | None = None,
+        fold: Literal[0, 1] | None = None, rules: BirthChartRules | None = None,
+    ) -> Self:
+        """按出生瞬间判交节，按出生地民用时间或真太阳时定日、时柱。"""
+        context = resolve_local_time(local_dt, timezone, day_hour_basis, longitude, fold)
+        return cls._from_time(context.civil_datetime, gender, rules, context)
+
+    @classmethod
+    def _from_time(
+        cls, dt: datetime.datetime, gender: Gender, rules: BirthChartRules | None, context: TimeContext | None,
+    ) -> Self:
+        if rules is None:
+            rules = BirthChartRules()
+        if not isinstance(rules, BirthChartRules):
+            raise TypeError("rules must be a BirthChartRules instance")
+        chart = cls.__new__(cls)
+        chart._initialize(dt, gender, rules.as_calc_rules(), rules, context)
+        return chart
+
+    @staticmethod
+    def _calendar_time(dt: datetime.datetime, context: TimeContext | None) -> solar.SolarTime:
+        if context is not None:
+            dt = context.instant_utc.astimezone(UTC8).replace(tzinfo=None)
+        return to_solar_time(dt)
+
+    def _eight_char_at(self, time: solar.SolarTime, context: TimeContext | None) -> eightchar.EightChar:
+        calendar = self.calc_eightchar(time.get_lunar_hour(), self._calc_rules)
+        if context is None:
+            return calendar
+        clock = to_solar_time(context.pillar_clock)
+        if clock == time:
+            return calendar
+        local = self.calc_eightchar(clock.get_lunar_hour(), self._calc_rules)
+        return eightchar.EightChar(calendar.get_year(), calendar.get_month(), local.get_day(), local.get_hour())
 
     def assemble(self) -> None:
         """装配盘面和各柱信息；构造过程会自动调用。"""
@@ -166,7 +250,11 @@ class BirthChart:
         self.kongwang = self.dayzhu.sixty_jiazi.get_kongwang()
         self.chinese_zodiac = self.yearzhu.zhi.chinese_zodiac()
         solar_day = self._solar_time.get_solar_day()
-        self.sign = solar_day.get_constellation().get_name()
+        civil_day = solar_day
+        if self.time_context is not None:
+            civil = self.time_context.civil_datetime
+            civil_day = solar.SolarDay.from_ymd(civil.year, civil.month, civil.day)
+        self.sign = civil_day.get_constellation().get_name()
         term = self._solar_time.get_term()
         days_since_term = solar_day.subtract(term.get_solar_day())
         self.term = solar.SolarTermDay(term, days_since_term)
