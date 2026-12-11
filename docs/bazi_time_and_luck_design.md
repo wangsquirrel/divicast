@@ -154,7 +154,8 @@ Tyme 另有 Lunar 按分钟、元亨利贞兼容两种折算器。以后需对�
 输出采用增量扩展：
 
 - 原有 `gregorian_birth`、`target_datetime` 的类型仍为 `datetime`。出生地工厂返回对应瞬间在出生地时区的 aware 时间，归一化工厂和旧入口保留传入的 naive 值。`birth_term_time` 与 `luck_cycles.start_date` 沿用 Tyme 的格式；出生地工厂中两者均为固定 UTC+08:00。终端展示标出这些时间的基准。
-- 只有出生地工厂在 `personal_info.time_context` 和 `target_flow.time_context` 各输出本次解析结果：`timezone`、带偏移的 `civil_datetime`、`instant_utc`、`day_hour_basis`、`pillar_clock`（用于日时柱的无时区钟面）以及适用的 `longitude`、`equation_of_time_seconds`。UTC 瞬间与带偏移的当地时间共同消除回拨歧义。旧记录缺少这些字段时仍可读取。
+- 只有出生地工厂在 `personal_info.time_context` 和 `target_flow.time_context` 各输出本次解析结果：`timezone`、带偏移的 `civil_datetime`、`instant_utc`、`day_hour_basis`、`pillar_clock`（用于日时柱的无时区钟面）以及适用的 `longitude`、`equation_of_time_seconds`。UTC 瞬间与时区名共同消除回拨歧义。旧记录缺少这些字段时仍可读取。
+- 历史时区的 UTC 偏移若含秒，JSON 中的 `gregorian_birth`、`target_datetime` 和相应的 `civil_datetime` 用等价的 UTC 时间表示。例如上海的 `1898-09-07 22:59:30+08:05:43` 写为 `1898-09-07T14:53:47Z`。标准模型读回时按该段 `time_context.instant_utc` 和 IANA 时区恢复当地钟面。先前写出的分钟偏移截断记录也可凭这两个字段恢复。整分钟偏移以及无时区输入沿用原 JSON 格式。
 - 两个新工厂都将 `rules.day_rollover` 映射为现有输出字段 `zi_hour` 的对应旧标识，关闭的命宫、命卦在输出规则字典中记为字符串 `disabled`。`natal_chart.calc_rules["luck_start_method"]` 返回实际执行的取值；`luck_cycles.start_offset` 为含五个整数的对象（`years`、`months`、`days`、`hours`、`minutes`），取自 provider。旧入口维持原字典内容。Pydantic 新字段均为可选；序列化旧模式时只省略新增空字段，原有空字段维持既有序列化行为。JSON Schema 会新增可选属性，应在版本说明中列明。
 
 ## 5. 实施与验收

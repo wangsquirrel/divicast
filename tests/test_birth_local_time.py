@@ -21,6 +21,70 @@ TRADITIONAL = BirthChartRules(luck_start_method="traditional_double_hours")
 
 
 class TestBirthLocalTime(unittest.TestCase):
+    def test_historical_offsets_preserve_instants_and_pillars_after_json(self):
+        rules = BirthChartRules(day_rollover="23:00")
+        for zone, birth_wall, target_wall in (
+            ("Asia/Shanghai", datetime(1898, 9, 7, 22, 59, 29, 123456), datetime(1898, 9, 7, 22, 59, 30)),
+            ("America/New_York", datetime(1880, 4, 5, 23), datetime(1880, 4, 6, 0, 59, 59, 987654)),
+        ):
+            with self.subTest(zone=zone):
+                birth = birth_wall.replace(tzinfo=ZoneInfo(zone))
+                target = target_wall.replace(tzinfo=ZoneInfo(zone))
+                chart = BirthChart.from_local_time(birth, Gender.Male, timezone=zone, rules=rules)
+                report = to_standard_format(chart, target)
+                wire = report.model_dump_json()
+                data = json.loads(wire)
+                self.assertEqual(data, report.model_dump(mode="json"))
+                python_data = report.model_dump()
+                restored = StandardBirthChartOutput.model_validate_json(wire)
+                for section, field, original in (
+                    ("personal_info", "gregorian_birth", birth),
+                    ("target_flow", "target_datetime", target),
+                ):
+                    instant = original.astimezone(UTC)
+                    self.assertEqual(python_data[section][field].utcoffset(), original.utcoffset())
+                    for stamp in (data[section][field], data[section]["time_context"]["civil_datetime"]):
+                        self.assertTrue(stamp.endswith("Z"))
+                        self.assertEqual(datetime.fromisoformat(stamp), instant)
+                    model = getattr(restored, section)
+                    for dt in (getattr(model, field), model.time_context.civil_datetime):
+                        self.assertEqual(dt.astimezone(UTC), instant)
+                        self.assertEqual(dt.astimezone(UTC), model.time_context.instant_utc)
+                        self.assertEqual(dt.replace(tzinfo=None), original.replace(tzinfo=None))
+                        self.assertEqual(dt.utcoffset(), original.utcoffset())
+                rebuilt = BirthChart.from_local_time(restored.personal_info.gregorian_birth, Gender.Male,
+                                                     timezone=zone, rules=rules)
+                self.assertEqual(rebuilt.pillars, chart.pillars)
+                flow = to_standard_format(rebuilt, restored.target_flow.target_datetime).target_flow
+                self.assertEqual(flow, report.target_flow)
+                if zone == "Asia/Shanghai":
+                    self.assertEqual((flow.day_pillar, flow.hour_pillar), ("癸酉", "癸亥"))
+
+    def test_read_previous_shanghai_record_with_truncated_offset(self):
+        birth = datetime(1898, 9, 7, 22, 59, 30, tzinfo=ZoneInfo("Asia/Shanghai"))
+        chart = BirthChart.from_local_time(birth, Gender.Male, timezone="Asia/Shanghai",
+                                          rules=BirthChartRules(day_rollover="23:00"))
+        data = to_standard_format(chart, birth).model_dump(mode="json")
+        for section, field in (("personal_info", "gregorian_birth"), ("target_flow", "target_datetime")):
+            data[section][field] = data[section]["time_context"]["civil_datetime"] = "1898-09-07T22:59:30+08:05"
+        restored = StandardBirthChartOutput.model_validate_json(json.dumps(data))
+        for dt in (restored.personal_info.gregorian_birth, restored.personal_info.time_context.civil_datetime,
+                   restored.target_flow.target_datetime, restored.target_flow.time_context.civil_datetime):
+            self.assertEqual(dt.astimezone(UTC), datetime(1898, 9, 7, 14, 53, 47, tzinfo=UTC))
+        flow = to_standard_format(chart, restored.target_flow.target_datetime).target_flow
+        self.assertEqual((flow.day_pillar, flow.hour_pillar), ("癸酉", "癸亥"))
+
+    def test_ordinary_and_normalized_json_keep_their_clock_format(self):
+        chart = BirthChart.from_local_time(INSTANT, Gender.Male, timezone="Asia/Kathmandu")
+        data = json.loads(to_standard_format(chart, INSTANT).model_dump_json())
+        for section, field in (("personal_info", "gregorian_birth"), ("target_flow", "target_datetime")):
+            self.assertEqual(data[section][field], "2026-02-04T01:50:00+05:45")
+            self.assertEqual(data[section]["time_context"]["civil_datetime"], data[section][field])
+        normalized = BirthChart.from_normalized_time(BIRTH, Gender.Male)
+        data = json.loads(to_standard_format(normalized, BIRTH).model_dump_json())
+        self.assertEqual(data["personal_info"]["gregorian_birth"], "2026-02-04T04:05:00")
+        self.assertEqual(data["target_flow"]["target_datetime"], "2026-02-04T04:05:00")
+
     def test_lichun_solar_clock_and_target_share_pillars(self):
         for basis, expected in (("civil", "丙寅"), ("apparent_solar", "乙丑")):
             with self.subTest(basis=basis):

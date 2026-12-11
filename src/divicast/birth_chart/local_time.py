@@ -1,24 +1,69 @@
 """Interpret local birth records and resolve the two clocks used for the pillars."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta, timezone
 from math import isfinite
-from typing import Literal
+from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo
+
+from pydantic import SerializerFunctionWrapHandler, WrapSerializer, model_validator
 
 DayHourBasis = Literal["civil", "apparent_solar"]
 UTC8 = timezone(timedelta(hours=8))
 
 
+def _has_subminute_offset(dt: datetime) -> bool:
+    offset = dt.utcoffset()
+    return offset is not None and bool(offset % timedelta(minutes=1))
+
+
+def _serialize_civil_datetime(dt: datetime, handler: SerializerFunctionWrapHandler):
+    # RFC 3339 offsets only carry minutes. Preserve the instant using Z in that case.
+    return handler(dt.astimezone(UTC) if _has_subminute_offset(dt) else dt)
+
+
+CivilDateTime = Annotated[datetime, WrapSerializer(_serialize_civil_datetime, when_used="json")]
+
+
+def restore_historical_clock(value: datetime, local: datetime) -> datetime:
+    """Recognize the UTC wire value or an older copy of the wall time with truncated offset."""
+    offset = value.utcoffset()
+    local_offset = local.utcoffset()
+    minute = timedelta(minutes=1)
+    if offset is None or local_offset is None or not local_offset % minute:
+        return value
+    if value.astimezone(UTC) == local.astimezone(UTC):
+        return local
+    if (
+        not offset % minute
+        and value.replace(tzinfo=None) == local.replace(tzinfo=None)
+        and abs(offset - local_offset) < minute
+    ):
+        return local
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class TimeContext:
     timezone: str
-    civil_datetime: datetime
+    civil_datetime: CivilDateTime
     instant_utc: datetime
     day_hour_basis: DayHourBasis
     pillar_clock: datetime
     longitude: float | None
     equation_of_time_seconds: float | None
+
+    @model_validator(mode="after")
+    def _restore_historical_civil_time(self) -> Self:
+        zone = self.civil_datetime.tzinfo
+        if (isinstance(zone, ZoneInfo) and zone.key == self.timezone) or self.instant_utc.utcoffset() is None:
+            return self
+        # instant_utc also survives in older records with a truncated civil offset.
+        local = self.instant_utc.astimezone(ZoneInfo(self.timezone))
+        restored = restore_historical_clock(self.civil_datetime, local)
+        if restored is not self.civil_datetime:
+            return replace(self, civil_datetime=restored)
+        return self
 
 
 def _instant_utc(dt: datetime, zone: ZoneInfo, fold: int | None) -> datetime:

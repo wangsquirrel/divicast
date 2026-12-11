@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import ClassVar, List, Optional, Tuple
+from typing import Annotated, ClassVar, List, Optional, Tuple
 
-from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer, validator
+from pydantic import (
+    AfterValidator, BaseModel, Field, SerializerFunctionWrapHandler, ValidationInfo, model_serializer, validator,
+)
 from tyme4py import sixtycycle
 
 from divicast.birth_chart.analysis_models import ChartAnalysis as InternalChartAnalysis
@@ -11,7 +13,16 @@ from divicast.time_utils import four_pillars_from_tyme
 
 from ..entities.ganzhi import Tiangan
 from .birth import BirthChart, ZhuInfo
-from .local_time import TimeContext, resolve_local_time
+from .local_time import CivilDateTime, TimeContext, resolve_local_time, restore_historical_clock
+
+
+def _restore_chart_datetime(value: datetime, info: ValidationInfo) -> datetime:
+    # Both report sections declare time_context before their displayed timestamp.
+    context = (info.data or {}).get("time_context")
+    return restore_historical_clock(value, context.civil_datetime) if context is not None else value
+
+
+ChartDateTime = Annotated[CivilDateTime, AfterValidator(_restore_chart_datetime)]
 
 
 class _OptionalExtension(BaseModel):
@@ -30,7 +41,7 @@ class _OptionalExtension(BaseModel):
 class PersonalInfo(_OptionalExtension):
     _extension = "time_context"
     time_context: TimeContext | None = None
-    gregorian_birth: datetime = Field(..., description="公历出生时间")
+    gregorian_birth: ChartDateTime = Field(..., description="公历出生时间，含秒的时区偏移在 JSON 中以 UTC 表示")
     lunar_birth: Optional[str] = Field(None, description="农历出生日期与时辰，出生地工厂按固定 UTC+08:00 取值")
     gender: str = Field(..., description="性别，男/女")
     zodiac: str = Field(..., description="生肖")
@@ -137,7 +148,7 @@ class LuckCycles(_OptionalExtension):
 class TargetFlow(_OptionalExtension):
     _extension = "time_context"
     time_context: TimeContext | None = None
-    target_datetime: datetime = Field(..., description="目标日期时间")
+    target_datetime: ChartDateTime = Field(..., description="目标日期时间，含秒的时区偏移在 JSON 中以 UTC 表示")
     lunar_date: Optional[str] = Field(None, description="目标日期农历")
     year_pillar: str = Field(..., description="流年干支")
     month_pillar: str = Field(..., description="流月干支")
