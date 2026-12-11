@@ -43,28 +43,13 @@
 
 ### 1. 出生时间建盘
 
-当前提供的主入口是：
+从 `divicast.birth_chart` 导入 `BirthChart`、`BirthChartRules` 和 `Gender`。两种工厂均返回可直接传给 `to_standard_format()` 的完整命盘。
 
-```python
-BirthChart.create(dt, gender, calc_rules=None)
-```
-
-直接调用 `BirthChart(dt, gender, calc_rules=None)` 与上述入口等价，均在返回前
-完成盘面装配和分析，可立即传给 `to_standard_format()`。
-调用方无需再调用 `assemble()`、`analyze()`。
-
-已经实现：
-
-- 根据输入时间生成年柱、月柱、日柱、时柱
-- 读取节气、生肖、星座等基础信息
-- 自动补齐命盘对象上的静态字段
-- 自动执行分析流程，生成统一的 `heuristic_analysis`
-
-时间约定：
-
-- 只接受 `naive datetime`
-- 调用方必须先完成时区、地点、真太阳时等归一化
-- 库内不做时区换算和真太阳时修正
+- `from_normalized_time(dt, gender, *, rules=None)` 接受已归一化的无时区钟面，目标流时沿用相同时间口径。
+- `from_local_time(local_dt, gender, *, timezone, day_hour_basis="civil", longitude=None, fold=None, rules=None)` 接受出生地民用记录或已知瞬间。年、月柱和起运按固定东八区历法时刻计算，日、时柱按出生地所选钟面计算。目标流时传带偏移的瞬间。
+- 八字默认零点换日，23:00 至 23:59:59 保留当天日柱，时干按次日推算。选择 `BirthChartRules(day_rollover="23:00")` 可让日柱同时进到次日。起运默认按秒折算，可用 `luck_start_method="traditional_double_hours"` 切换为按天数和时辰数折算。
+- 旧构造函数和 `create` 会发出弃用警告，保留原参数和结果。[时间验证、输出和迁移说明](bazi_time_and_luck_design.md)
+- 古代日期沿用 Tyme 的儒略历／格里历切换。1582-10-04 的下一天是 1582-10-15，中间十个日期传入会报错。改革前直接传 Python 延伸格里历日期，两者对同一日期数字的解释不同。[美国海军天文台历法说明](https://aa.usno.navy.mil/data/JulianDate)
 
 ### 2. 四柱基础盘面
 
@@ -574,26 +559,32 @@ StandardBirthChartOutput
 
 ## 当前测试覆盖
 
-当前八字模块已经有专门测试覆盖以下内容：
+### 出生时间到四柱
 
-- 标准输出结构
-- 五行 / 旺衰 / 喜忌分析
-- 关系分析
-- 格局分析
-- 时间输入约束
+日常回归包含三类依据，各自验证不同的问题。
 
-主要测试文件包括：
+- [权威历表用例](../tests/test_birth_calendar.py)用香港天文台年历核对 2024 年立春、农历正月初一、闰日与次日的四柱，并检查闰日每个时辰及零点交接前一秒和当秒。另取日本国立天文台公布的全部 24 个节气，换算为 UTC+08:00 后在前后各两分钟检查两种规则的年、月柱。十二节应换月，中气应保持原月。[香港天文台 2024 年 2 月历](https://www.hko.gov.hk/tc/gts/astron2024/files/HKO_almanac_2024.pdf#page=7) · [日本国立天文台 2024 年暦要項](https://eco.mtk.nao.ac.jp/koyomi/yoko/2024/rekiyou242.html)
+- [2026 年逐秒回归](../tests/test_four_pillars.py)检查 Tyme 锁定版本的交节前一秒和当秒。[DE421 星历记录](../tests/fixtures/sixline_reference.md#de421-solar-terms)列出了这些切换秒与独立星历的差值。
+- [72 个外部命盘](../tests/test_birth_chart_bazi_mcp_regression.py)用于检查标准输出与 bazi-mcp 的一致性。两端使用同系列 Tyme 算法。
 
-- `tests/test_birth_chart.py`
-- `tests/test_birth_chart_analysis.py`
-- `tests/test_birth_chart_relations.py`
-- `tests/test_geju.py`
-- `tests/test_time_contract.py`
+[四柱组合穷举](../tests/bazi_calendar_audit.py)可单独运行：
 
-此外也有基础实体与时间提取相关测试，间接支持八字模块：
+```bash
+uv run --locked python -m tests.bazi_calendar_audit
+```
 
-- `tests/test_base.py`
-- `tests/test_mix.py`
+穷举按 60 种年柱、每年 12 个节月、60 种日柱选择 43,200 个公历日期。以 1984 甲子年和 2024-02-29 癸亥日为锚点，按六十干支循环与月干、时干对照表推算期望值。取样日在 1804 至 2044 年的每月 10 至 28 日之间，避开换月边界。每种完整四柱至少有一个实际时间传入 `BirthChart.from_normalized_time()`，检查返回的四柱并按规则去重计数。[1984 年对照表](https://www.hko.gov.hk/tc/gts/time/calendar/pdf/files/1984.pdf) · [香港天文台干支表二至表五](https://www.hko.gov.hk/tc/gts/time/stemsandbranches.htm)
+
+| 八字换日规则 | 同一个日柱可配的时柱数 | 完整四柱组合数 |
+| --- | ---: | ---: |
+| 默认零点换日 | 13（早子、晚子的时干不同） | 561,600 |
+| 23:00 换日 | 12 | 518,400 |
+
+组合覆盖检验每种四柱能否由实际时间正确生成。交节瞬间的归属由边界用例单独检验；历史交节的已知错例见[已知问题](known_issues.md#已确认的问题)。
+
+### 其他命盘回归
+
+`tests/test_birth_chart.py`、`tests/test_birth_chart_analysis.py`、`tests/test_birth_chart_relations.py` 和 `tests/test_geju.py` 分别覆盖标准输出、旺衰与喜忌、干支关系和格局。基础干支另有实体测试。
 
 ## 当前适合的使用场景
 
@@ -609,9 +600,7 @@ StandardBirthChartOutput
 
 以下能力当前没有在库内解决，调用方需要自行处理或接受当前限制：
 
-- 时区自动换算
-- 地点经度换算
-- 真太阳时修正
+- 由地名推断经度或原始出生记录使用的时区
 - 多流派自由切换的完整公开接口
 - 严格意义上的人工断盘级格局 / 用神 / 调候结论
 - 高阶合化成立条件的完整术数判定

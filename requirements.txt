@@ -1,3 +1,4 @@
 pydantic>=2.11.9
 rich==14.0.0
 tyme4py==1.5.1
+tzdata

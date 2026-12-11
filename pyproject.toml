@@ -11,8 +11,12 @@ dependencies = [
     "pydantic>=2.11.9",
     "rich==14.0.0",
     "tyme4py==1.5.1",
+    "tzdata",
 ]
 license = { file = "LICENSE" }
+
+[project.optional-dependencies]
+solar-time = ["astronomy-engine==2.1.19"]
 
 [project.urls]
 "Homepage" = "https://github.com/wangsquirrel/divicast"
@@ -24,6 +28,7 @@ build-backend = "uv_build"
 [dependency-groups]
 test = [
     "jsonschema>=4.25.0",
+    "astronomy-engine==2.1.19",
 ]
 
 [tool.black]

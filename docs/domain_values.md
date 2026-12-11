@@ -82,7 +82,7 @@ dt = datetime(2026, 9, 16, 23)
 rules = {"zi_hour": "lunar_sect2_day_same"}
 pillars = create_four_pillars(dt, calc_rules=rules)
 
-birth_chart = BirthChart(dt, Gender.Male, calc_rules=rules)
+birth_chart = BirthChart.from_normalized_time(dt, Gender.Male)
 assert birth_chart.pillars == pillars
 assert birth_chart.dayzhu.sixty_jiazi is birth_chart.pillars.day
 assert birth_chart.chart_analysis.geju.geju is not None
@@ -92,9 +92,9 @@ assert sixline.bazi is pillars
 assert sixline.calendar.pillar_source == "provided"
 ```
 
-`BirthChart(...)` 和 `BirthChart.create(...)` 都在返回前完成盘面装配和分析。
-`create()` 委托构造函数，不重复计算。调用方无需再调用 `assemble()`、`analyze()`；
-这两个方法仍可显式调用，但不再是创建命盘的必需步骤。
+两个八字工厂都在返回前完成盘面装配和分析。已有归一化钟面使用
+`from_normalized_time`，出生地记录使用 `from_local_time`。旧构造和 `create`
+保留原有字典参数并发出弃用警告。
 
 `create_four_pillars()` 负责调用历法，并返回领域 `FourPillars`。
 已有 Tyme `EightChar` 时，使用 `four_pillars_from_tyme()` 转换；该适配函数
@@ -105,7 +105,7 @@ assert sixline.calendar.pillar_source == "provided"
 | 入口 | 默认 `zi_hour` |
 | --- | --- |
 | `create_four_pillars()`、六爻时间起盘 | `default_next_day`：23 点换日 |
-| `BirthChart(...)`、`BirthChart.create()` | `lunar_sect2_day_same`：晚子时日柱仍属当天 |
+| 八字新工厂与旧兼容入口 | 零点换日，晚子时日柱仍属当天（旧标识 `lunar_sect2_day_same`） |
 
 两个系统使用相同时间和明确的相同规则时，得到相等的四柱值。
 六爻显式传入 `bazi=FourPillars(...)` 时，不能同时传入 `calc_rules`；

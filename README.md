@@ -75,27 +75,22 @@ d = DivinatorySymbol.from_coin_counts(
 
 ### 八字
 
-以下是一个简单的八字排盘示例：
-
-更多用法请参考 examples/bazi_example.py。
+出生记录使用当地民用时间时，传记录所在的 IANA 时区。出生地工厂按出生瞬间判交节，按民用钟面或当地真太阳时定日时柱。
 
 ```python
-from datetime import datetime
-
-from divicast.birth_chart.birth import BirthChart
+from datetime import UTC, datetime
+from divicast.birth_chart import BirthChart, BirthChartRules, Gender
 from divicast.birth_chart.output import to_standard_format
-from divicast.entities.misc import Gender
 
-# 创建一个八字盘
-chart = BirthChart.create(
-    datetime(1990, 8, 15, 14, 30, 0),
-    gender=Gender.Male,
+chart = BirthChart.from_local_time(
+    datetime(1990, 8, 15, 14, 30), Gender.Male, timezone="Asia/Shanghai",
+    rules=BirthChartRules(luck_start_method="traditional_double_hours"),
 )
-
-# 输出八字及指定时间的运势信息
-output = to_standard_format(chart, target_dt=datetime(2026, 3, 21, 12, 30))
+output = to_standard_format(chart, datetime(2026, 3, 21, 4, 30, tzinfo=UTC))
 print(output.model_dump_json(exclude_none=True))
 ```
+
+使用真太阳时请安装 `pip install "divicast[solar-time]"`，并传入 `day_hour_basis="apparent_solar"` 及出生地经度 `longitude`（东正西负）。已有归一化钟面的业务使用 `BirthChart.from_normalized_time(dt, gender)`，时间与目标时间均为 naive。原构造函数及 `BirthChart.create()` 仍兼容原有参数，已标记弃用。完整规则和迁移对照见[出生地时间与起运](docs/bazi_time_and_luck_design.md)。
 
 领域符号、干支、四柱及 Python API 的调整见[领域对象与迁移说明](docs/domain_values.md)。
 当前已确认的规则缺陷和后续改进项见[已知问题](docs/known_issues.md)。
@@ -109,11 +104,8 @@ print(output.model_dump_json(exclude_none=True))
 
 ## 时间约定
 
-- 本库不处理时区、地点、真太阳时换算。
-- 传入八字 `BirthChart.create()`、`to_standard_format()` 及六爻起卦方法的时间，必须是调用方已经归一化好的排盘时间。
-- 当前只接受 `naive datetime`。如果传入带 `tzinfo` 的 aware `datetime`，库会直接拒绝。
+- 六爻和共享四柱函数接收调用方已归一化的无时区时间。八字按上文两个工厂各自的输入约定处理。
 - 六爻随机起卦和手动起卦省略 `now` 时读取当前北京时间（UTC+08:00），在 JSON 中标为 `calendar.time_basis="system_clock_utc8"`。显式传入的时间标为 `caller_normalized_naive`。
-- 如果你的业务口径是“当地真太阳时排盘”，请先在调用方完成转换，再把转换后的 `naive datetime` 传入本库。
 - 六爻和共享四柱函数完整保留分秒，默认立春换年、十二节换月、23 点换日；
   `calc_rules={"zi_hour": "lunar_sect2_day_same"}` 可选择 Tyme 流派 2 的日界，
   不依赖全局 provider。八字现有默认流派不变。
