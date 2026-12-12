@@ -31,6 +31,7 @@ uv run python -m unittest tests.test_geju
 # Run examples
 uv run python examples/sixline_example.py
 uv run python examples/bazi_example.py
+uv run python examples/bazi_chart_api.py
 
 # Build and publish to PyPI
 
@@ -84,6 +85,7 @@ src/divicast/
 - Use typed relationship properties (`wuxing`, `yinyang`) and structural protocols instead of a generic `belongs_to` registry.
 - Share `SixtyJiazi` and domain `FourPillars` between chart systems. Keep Pydantic output models separate from these domain values.
 - `ZhuInfo` requires a day master and computed shensha. All birth-chart factories return fully assembled and analyzed charts. The legacy constructor and `create()` retain their original contract and emit deprecation warnings.
+- For Python consumers, use `chart.natal`, `chart.luck` and `chart.at(target_dt)` from `divicast.birth_chart`. Keep rule selection per chart. Derive the legacy report from these calculations without changing the default JSON contract. Use actual transfer instants for active cycles, not calendar year labels.
 
 - Six-line casting conversion/validation belongs to `sixline/casting.py`; CLI/MCP adapters must consume
   `StandardDivinatorySymbolOutput` directly instead of duplicating input or calendar models.
@@ -106,6 +108,7 @@ src/divicast/
 - `time_utils.py`: shared datetime validation, per-call calendar rules, four pillars and旬空.
 - `birth_chart/birth.py`: birth chart（八字） assembly and analysis logic,
 - `docs/bazi_module.md`: birth chart（八字） module design, capabilities, output structure, test coverage and edge cases.
+- `docs/bazi_chart_api.md`: public Python chart API, supported methods, time boundaries, references and compatibility.
 - `sixline/divinatory_symbol.py`: six-line（六爻） divination symbol generation and logic
 - `docs/sixline_module.md`: six-line divination module design, capabilities, output structure, test coverage and edge cases.
 - `docs/domain_values.md`: shared domain values, capability protocols and Python API migration.

@@ -1,140 +1,147 @@
-"""
-命盘神煞体系的实现
-"""
-
+"""命盘神煞。保留每条查法的来源，兼容输出按柱去重。"""
+from collections.abc import Iterator
+from dataclasses import dataclass
 from itertools import combinations
 
 from ..entities.daemon import Daemon
-from ..entities.ganzhi import Tiangan
 from ..entities.misc import Gender
 from ..entities.pillars import FourPillars
 from ..entities.wuxing import YinYang
+from .relations import NATAL_POSITIONS, PillarPosition
+from .rules import SanqiMethod, TianyiMethod
+
+_STARS = {star.chinese_name: star for star in Daemon}
+
+
+@dataclass(frozen=True, slots=True)
+class ShenshaHit:
+    """一条命中。相同神煞的不同来源各占一条。"""
+
+    star: Daemon
+    target: PillarPosition
+    sources: tuple[PillarPosition, ...]
+    basis: str
+    matched: str
 
 
 def build_pillar_shensha(pillars: FourPillars, gender: Gender) -> list[list[Daemon]]:
-    """
-    神煞体系：
-    - 规则参考 cantian-tymext 的 getShen 实现
-    - 输出为年/月/日/时四柱的神煞列表
-    """
-    ganzhi_list = [str(pillar) for pillar in pillars]
-    year_gz, month_gz, day_gz, hour_gz = ganzhi_list
-    year_gan, year_zhi = year_gz[0], year_gz[1]
-    month_zhi = month_gz[1]
-    day_gan, day_zhi = day_gz[0], day_gz[1]
-    hour_zhi = hour_gz[1]
+    return collect_shensha(pillars, gender, TianyiMethod.GENG_CHOU_WEI)[0]
 
-    year_xun = XUN[year_gz]
-    day_xun = XUN[day_gz]
-    year_nayin_wuxing = NAYIN_WUXING[year_gz]
-    year_yinyang = Tiangan[year_gan].yinyang
-    gender_yinyang = gender.yinyang
 
-    gods = [set() for _ in range(4)]
+def collect_shensha(
+    pillars: FourPillars, gender: Gender, tianyi: TianyiMethod, sanqi: SanqiMethod = SanqiMethod.ORDERED_OR_REVERSED,
+) -> tuple[list[list[Daemon]], tuple[ShenshaHit, ...]]:
+    """沿用各规则原有的查询范围。年日均可起查时分别保留命中。"""
+    columns = tuple(map(str, pillars))
+    year, month, day, hour = columns
+    month_branch = month[1]
+    day_stem, day_branch = day[0], day[1]
+    nayin = str(pillars.year.get_nayin().wuxing)
+    year_basis = f"年支{year[1]}"
+    month_basis = f"月支{month_branch}"
+    day_basis = f"日干{day_stem}"
+    sound_basis = f"年柱纳音{pillars.year.get_nayin()}"
+    hits: list[ShenshaHit] = []
+    names: list[set[str]] = [set() for _ in columns]
 
-    def add(idx: int, name: str | None):
+    def add(i: int, name: str | None, source: int | tuple[int, ...], basis: str, matched: str) -> None:
         if name:
-            gods[idx].add(name)
+            indices = (source,) if isinstance(source, int) else source
+            sources = tuple(NATAL_POSITIONS[index] for index in indices)
+            hits.append(ShenshaHit(_STARS[name], NATAL_POSITIONS[i], sources, basis, matched))
+            names[i].add(name)
 
-    for i in range(4):
-        gz = ganzhi_list[i]
-        gan = gz[0]
-        zhi = gz[1]
-        add(i, grab_tianyiguiren(day_gan, year_gan, zhi))
-        add(i, grab_tiandeguiren(month_zhi, gz))
-        add(i, grab_yuedeguiren(month_zhi, gz))
-        add(i, grab_tiandehe(month_zhi, gz))
-        add(i, grab_yuedehe(month_zhi, gan))
-        add(i, grab_lushen(day_gan, zhi))
-        add(i, grab_taijiguiren(day_gan, year_gan, zhi))
-        add(i, grab_guoyinguiren(day_gan, year_gan, zhi))
-        add(i, grab_wenchangguiren(day_gan, year_gan, zhi))
-        add(i, grab_jinyu(year_gan, day_gan, zhi))
-        add(i, grab_yangren(day_gan, zhi))
-        add(i, grab_feiren(day_gan, zhi))
-        add(i, grab_xueren(month_zhi, zhi))
-        add(i, grab_liuxia(day_gan, zhi))
-        add(i, grab_hongyan(day_gan, zhi))
-        add(i, grab_fuxingguiren(year_gan, day_gan, zhi))
-        add(i, grab_dexiuguiren(month_zhi, gan))
-        add(i, grab_tianchuguiren(year_gan, day_gan, zhi))
-        add(i, grab_tianguanguiren(day_gan, year_gan, zhi))
+    def by_stem(i: int, name: str, table: dict[str, str]) -> None:
+        zhi = columns[i][1]
+        for j in (0, 2):
+            stem = columns[j][0]
+            if zhi in table[stem]:
+                add(i, name, j, f"{'年' if j == 0 else '日'}干{stem}", zhi)
+
+    tianyi_table = TIANYIGUIREN_MAP if tianyi == TianyiMethod.GENG_CHOU_WEI else {**TIANYIGUIREN_MAP, "庚": "寅午"}
+    # 保留旧实现向按柱集合写入名称的顺序，避免同一进程内改变已有快照。
+    for i, gz in enumerate(columns):
+        gan, zhi = gz[0], gz[1]
+        by_stem(i, "天乙贵人", tianyi_table)
+        add(i, grab_tiandeguiren(month_branch, gz), 1, month_basis, TIANDEGUIREN_MAP[month_branch])
+        add(i, grab_yuedeguiren(month_branch, gz), 1, month_basis, gan)
+        add(i, grab_tiandehe(month_branch, gz), 1, month_basis, TIANDEHE_MAP[month_branch])
+        add(i, grab_yuedehe(month_branch, gan), 1, month_basis, gan)
+        add(i, grab_lushen(day_stem, zhi), 2, day_basis, zhi)
+        by_stem(i, "太极贵人", TAIJIGUIREN_MAP)
+        by_stem(i, "国印", GUOYINGUIREN_MAP)
+        by_stem(i, "文昌贵人", WENCHANGGUIREN_MAP)
+        by_stem(i, "金舆", JINYU_MAP)
+        add(i, grab_yangren(day_stem, zhi), 2, day_basis, zhi)
+        add(i, grab_feiren(day_stem, zhi), 2, day_basis, zhi)
+        add(i, grab_xueren(month_branch, zhi), 1, month_basis, zhi)
+        add(i, grab_liuxia(day_stem, zhi), 2, day_basis, zhi)
+        add(i, grab_hongyan(day_stem, zhi), 2, day_basis, zhi)
+        by_stem(i, "福星贵人", FUXINGGUIREN_MAP)
+        add(i, grab_dexiuguiren(month_branch, gan), 1, month_basis, gan)
+        by_stem(i, "天厨贵人", TIANCHUGUIREN_MAP)
+        by_stem(i, "天官贵人", TIANGUANGUIREN_MAP)
 
     for i in range(1, 4):
-        gz = ganzhi_list[i]
+        gz = columns[i]
         zhi = gz[1]
-        add(i, grab_xuetang(year_nayin_wuxing, day_gan, gz))
-        add(i, grab_ciguan(year_nayin_wuxing, day_gan, gz))
-        add(i, grab_zaisha(year_zhi, zhi))
-        add(i, grab_guchen(year_zhi, zhi))
-        add(i, grab_guasu(year_zhi, zhi))
-        add(i, grab_hongluan(year_zhi, zhi))
-        add(i, grab_tianxi(year_zhi, zhi))
-        add(i, grab_goujiaosha(year_zhi, zhi))
-        add(i, grab_yuanchen(year_yinyang, year_zhi, gender_yinyang, zhi))
-        add(i, grab_sangmen(year_zhi, zhi))
-        add(i, grab_diaoke(year_zhi, zhi))
-        add(i, grab_pima(year_zhi, zhi))
-        add(i, grab_pitou(year_zhi, zhi))
-        add(i, grab_liuer(year_zhi, zhi))
+        for name, table in (("学堂", XUETANG_MAP), ("词馆", CIGUAN_MAP)):
+            if table[nayin] == zhi:
+                add(i, name, 0, sound_basis, zhi)
+            if table[day_stem] == gz:
+                add(i, name, 2, day_basis, gz)
+        for rule in (
+            grab_zaisha, grab_guchen, grab_guasu, grab_hongluan, grab_tianxi, grab_goujiaosha,
+        ):
+            add(i, rule(year[1], zhi), 0, year_basis, zhi)
+        yuanchen = grab_yuanchen(pillars.year.gan.yinyang, year[1], gender.yinyang, zhi)
+        add(i, yuanchen, 0, f"年柱{year}、{gender}命", zhi)
 
-    for i in range(4):
+        for rule in (grab_sangmen, grab_diaoke, grab_pima, grab_pitou, grab_liuer):
+            add(i, rule(year[1], zhi), 0, year_basis, zhi)
+
+    for i, gz in enumerate(columns):
+        zhi = gz[1]
         if i != 1:
-            add(i, grab_tianyi(month_zhi, ganzhi_list[i][1]))
-
-    for i in range(4):
-        if i != 0:
-            add(i, grab_jiangxing(year_zhi, ganzhi_list[i][1]))
-            add(i, grab_yima(year_zhi, ganzhi_list[i][1]))
-            add(i, grab_huagai(year_zhi, ganzhi_list[i][1]))
-            add(i, grab_wangshen(year_zhi, ganzhi_list[i][1]))
-            add(i, grab_jiesha(year_zhi, ganzhi_list[i][1]))
-            add(i, grab_kongwang(year_xun, ganzhi_list[i][1]))
-            add(i, grab_taohua(year_zhi, ganzhi_list[i][1]))
-            add(i, grab_tianluodiwang1(year_zhi, ganzhi_list[i][1]))
-        if i != 2:
-            add(i, grab_jiangxing(day_zhi, ganzhi_list[i][1]))
-            add(i, grab_yima(day_zhi, ganzhi_list[i][1]))
-            add(i, grab_huagai(day_zhi, ganzhi_list[i][1]))
-            add(i, grab_wangshen(day_zhi, ganzhi_list[i][1]))
-            add(i, grab_jiesha(day_zhi, ganzhi_list[i][1]))
-            add(i, grab_kongwang(day_xun, ganzhi_list[i][1]))
-            add(i, grab_taohua(day_zhi, ganzhi_list[i][1]))
-            add(i, grab_tianluodiwang1(day_zhi, ganzhi_list[i][1]))
-
-    add(2, grab_tiansheri(month_zhi, day_gz))
-    for i in _sanqi_positions("".join(gz[0] for gz in ganzhi_list)):
-        add(i, "三奇贵人")
-    add(2, grab_sifeiri(month_zhi, day_gz))
-    add(2, grab_tianluodiwang2(year_nayin_wuxing, day_zhi))
-    add(2, grab_yinchayangcuo(day_gz))
-    add(2, grab_kuigang(day_gz))
-    add(2, grab_guluan(day_gz))
-    add(2, grab_shiedabai(day_gz))
-    add(2, grab_jinshen(day_gz))
-    add(3, grab_jinshen(hour_gz))
-    add(2, grab_tianzhuan(month_zhi, day_gz))
-    add(2, grab_dizhuan(month_zhi, day_gz))
-    add(2, grab_shiling(day_gz))
-    add(2, grab_liuxiu(day_gz))
-    add(2, grab_bazhuan(day_gz))
-    add(2, grab_jiuchou(day_gz))
-    add(2, grab_tongzisha(month_zhi, year_nayin_wuxing, day_zhi))
-    add(3, grab_tongzisha(month_zhi, year_nayin_wuxing, hour_zhi))
-    add(2, grab_gonglu(day_gz, hour_gz))
-    add(2, grab_jinshenx(day_gz))
-    add(3, grab_gejiaosha(day_zhi, hour_zhi))
-
-    result: list[list[Daemon]] = []
-    for item in gods:
-        daemons: list[Daemon] = []
-        for name in item:
-            try:
-                daemons.append(Daemon[name])
-            except Exception:
+            add(i, grab_tianyi(month_branch, zhi), 1, month_basis, zhi)
+        for j, title in ((0, "年"), (2, "日")):
+            if i == j:
                 continue
-        result.append(daemons)
-    return result
+            ref = columns[j][1]
+            for branch_rule in (grab_jiangxing, grab_yima, grab_huagai, grab_wangshen, grab_jiesha):
+                add(i, branch_rule(ref, zhi), j, f"{title}支{ref}", zhi)
+            xun = XUN[columns[j]]
+            add(i, grab_kongwang(xun, zhi), j, f"{title}柱{xun}旬空{KONGWANG_MAP[xun]}", zhi)
+
+            for branch_rule in (grab_taohua, grab_tianluodiwang1):
+                add(i, branch_rule(ref, zhi), j, f"{title}支{ref}", zhi)
+
+    add(2, grab_tiansheri(month_branch, day), 1, month_basis, day)
+    for indices, stems in _sanqi_groups("".join(col[0] for col in columns), sanqi):
+        for i in indices:
+            add(i, "三奇贵人", indices, stems, columns[i][0])
+
+    add(2, grab_sifeiri(month_branch, day), 1, month_basis, day)
+    add(2, grab_tianluodiwang2(nayin, day_branch), 0, sound_basis, day_branch)
+    for day_rule in (grab_yinchayangcuo, grab_kuigang, grab_guluan, grab_shiedabai):
+        add(2, day_rule(day), 2, f"日柱{day}", day)
+    for i in (2, 3):
+        gz = columns[i]
+        add(i, grab_jinshen(gz), i, f"{'日' if i == 2 else '时'}柱{gz}", gz)
+    for month_rule in (grab_tianzhuan, grab_dizhuan):
+        add(2, month_rule(month_branch, day), 1, month_basis, day)
+    for day_rule in (grab_shiling, grab_liuxiu, grab_bazhuan, grab_jiuchou):
+        add(2, day_rule(day), 2, f"日柱{day}", day)
+    for i in (2, 3):
+        gz = columns[i]
+        if gz[1] in _tongzi_month_branches(month_branch):
+            add(i, "童子煞", 1, month_basis, gz[1])
+        if gz[1] in _TONGZI_NAYIN[nayin]:
+            add(i, "童子煞", 0, sound_basis, gz[1])
+    add(2, grab_gonglu(day, hour), (2, 3), f"日柱{day}、时柱{hour}", day)
+    add(2, grab_jinshenx(day), 2, f"日柱{day}", day)
+    add(3, grab_gejiaosha(day_branch, hour[1]), 2, f"日支{day_branch}", hour[1])
+    return [[_STARS[name] for name in row] for row in names], tuple(hits)
 
 
 NAYIN_WUXING = {
@@ -456,7 +463,7 @@ GUOYINGUIREN_MAP = {
     "癸": "申",
 }
 
-_SANQI_STEMS = {"甲戊庚", "庚戊甲", "乙丙丁", "丁丙乙", "壬癸辛", "辛癸壬"}
+_SANQI_FORWARD = {"甲戊庚", "乙丙丁", "壬癸辛"}
 
 WENCHANGGUIREN_MAP = {
     "甲": "巳",
@@ -1040,17 +1047,18 @@ def grab_guoyinguiren(day_gan: str, year_gan: str, zhi: str) -> str | None:
     return None
 
 
-def _sanqi_positions(stems: str) -> set[int]:
-    """三奇允许顺排、逆排和隔柱，多个组合同时成立时合并参与位置。"""
-    positions: set[int] = set()
-    for i, j, k in combinations(range(len(stems)), 3):
-        if stems[i] + stems[j] + stems[k] in _SANQI_STEMS:
-            positions.update((i, j, k))
-    return positions
+def _sanqi_groups(stems: str, method: SanqiMethod) -> Iterator[tuple[tuple[int, int, int], str]]:
+    for indices in combinations(range(len(stems)), 3):
+        group = "".join(stems[i] for i in indices)
+        if method == SanqiMethod.CONSECUTIVE_FORWARD:
+            if indices[2] - indices[0] == 2 and group in _SANQI_FORWARD:
+                yield indices, group
+        elif group in _SANQI_FORWARD or group[::-1] in _SANQI_FORWARD:
+            yield indices, group
 
 
 def grab_sanqiguiren(bazi: str) -> str | None:
-    return "三奇贵人" if _sanqi_positions(bazi) else None
+    return "三奇贵人" if any(_sanqi_groups(bazi, SanqiMethod.ORDERED_OR_REVERSED)) else None
 
 
 def grab_wenchangguiren(day_gan: str, year_gan: str, zhi: str) -> str | None:
@@ -1132,12 +1140,10 @@ def grab_sifeiri(month_zhi: str, day_ganzhi: str) -> str | None:
 
 
 def grab_tianluodiwang2(year_nayin: str, day_zhi: str) -> str | None:
-    if year_nayin == "火":
-        if day_zhi in ("戌", "亥"):
-            return "天罗地网"
-    elif year_nayin in ("水", "土"):
-        if day_zhi in ("辰", "巳"):
-            return "天罗地网"
+    if year_nayin == "火" and day_zhi in ("戌", "亥"):
+        return "天罗地网"
+    if year_nayin in ("水", "土") and day_zhi in ("辰", "巳"):
+        return "天罗地网"
     return None
 
 
@@ -1292,22 +1298,16 @@ def grab_jiuchou(day_ganzhi: str) -> str | None:
     return None
 
 
+_TONGZI_NAYIN = {"金": "午卯", "木": "午卯", "水": "酉戌", "火": "酉戌", "土": "辰巳"}
+
+
+def _tongzi_month_branches(month_zhi: str) -> str:
+    return "寅子" if month_zhi in "寅卯辰申酉戌" else "卯未辰"
+
+
 def grab_tongzisha(month_zhi: str, year_nayin: str, rest_zhi: str) -> str | None:
-    if month_zhi in "寅卯辰申酉戌":
-        if rest_zhi in ("寅", "子"):
-            return "童子煞"
-    elif month_zhi in "巳午未亥子丑":
-        if rest_zhi in ("卯", "未", "辰"):
-            return "童子煞"
-    if year_nayin in ("金", "木"):
-        if rest_zhi in ("午", "卯"):
-            return "童子煞"
-    elif year_nayin in ("水", "火"):
-        if rest_zhi in ("酉", "戌"):
-            return "童子煞"
-    elif year_nayin == "土":
-        if rest_zhi in ("辰", "巳"):
-            return "童子煞"
+    if rest_zhi in _tongzi_month_branches(month_zhi) or rest_zhi in _TONGZI_NAYIN[year_nayin]:
+        return "童子煞"
     return None
 
 

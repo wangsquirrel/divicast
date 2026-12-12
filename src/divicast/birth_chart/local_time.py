@@ -81,7 +81,7 @@ def _instant_utc(dt: datetime, zone: ZoneInfo, fold: int | None) -> datetime:
 
     if dt.fold:
         raise ValueError("for a naive datetime, pass fold as a keyword argument")
-    candidates = {}
+    candidates: dict[int, datetime] = {}
     for index in (0, 1):
         candidate = dt.replace(tzinfo=zone, fold=index).astimezone(UTC)
         local = candidate.astimezone(zone)
@@ -132,7 +132,10 @@ def resolve_local_time(
         if longitude is None:
             raise ValueError("longitude is required for apparent_solar")
         equation = _equation_of_time_seconds(instant)
-        difference = 240 * longitude + equation - civil.utcoffset().total_seconds()
+        offset = civil.utcoffset()
+        if offset is None:
+            raise ValueError("cannot resolve UTC offset for apparent solar time")
+        difference = 240 * longitude + equation - offset.total_seconds()
         # Select the solar date closest to the civil record, including at the date line.
         clock += timedelta(seconds=(difference + 43200) % 86400 - 43200)
     return TimeContext(timezone_name, civil, instant, basis, clock.replace(microsecond=0), longitude, equation)

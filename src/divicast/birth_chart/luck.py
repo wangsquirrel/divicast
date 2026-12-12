@@ -1,49 +1,271 @@
-"""Per-chart start-of-luck calculation and the civil-year labels used by fortune tables."""
+"""选节、交运和按立春编排的小运。表内公历年编号不决定交运瞬间。"""
 
-from dataclasses import dataclass
-from typing import Literal
+from __future__ import annotations
 
-from tyme4py.eightchar import ChildLimit, ChildLimitInfo, EightChar
-from tyme4py.eightchar.provider.impl import DefaultChildLimitProvider, LunarSect1ChildLimitProvider
+from dataclasses import dataclass, field
+from datetime import date, datetime, timezone
+from enum import StrEnum
+from typing import TYPE_CHECKING
+
+from tyme4py.eightchar import ChildLimit, ChildLimitInfo
+from tyme4py.eightchar.provider.impl import (
+    DefaultChildLimitProvider,
+    LunarSect1ChildLimitProvider,
+    LunarSect2ChildLimitProvider,
+)
+from tyme4py.sixtycycle import SixtyCycleYear
 from tyme4py.solar import SolarTerm, SolarTime
 
-from divicast.entities.misc import Gender
-from divicast.entities.pillars import FourPillars
+from ..entities.ganzhi import SixtyJiazi
+from ..entities.misc import Gender
+from ..entities.pillars import FourPillars
+from .details import PillarDetails, describe
+from .local_time import UTC8
+from .rules import BirthChartRules, LifeStageMethod, LuckStartMethod, MinorFortuneMethod
+from .terms import TermInstant, calendar_datetime, flow_year_number, preceding_jie, term_instant
 
-LuckStartMethod = Literal["tyme_seconds", "traditional_double_hours"]
+if TYPE_CHECKING:
+    from .birth import BirthChart
 
 
 @dataclass(frozen=True, slots=True)
 class LuckSchedule:
-    eight_char: EightChar
+    """Internal Tyme boundary. The provider belongs to this calculation only."""
+
     forward: bool
-    timing: ChildLimitInfo | ChildLimit
-    selected_jie: SolarTerm | None
+    timing: ChildLimitInfo
+    selected_jie: SolarTerm
 
     @classmethod
     def calculate(
-        cls, birth: SolarTime, eight_char: EightChar, pillars: FourPillars, gender: Gender, method: LuckStartMethod,
-    ) -> "LuckSchedule":
+        cls,
+        birth: SolarTime,
+        pillars: FourPillars,
+        gender: Gender,
+        method: str | None,
+    ) -> LuckSchedule:
         forward = gender.yinyang == pillars.year.gan.yinyang
-        jie = birth.get_term()
-        if not jie.is_jie():
-            jie = jie.next(-1)
+        jie = preceding_jie(birth.get_term())
         if forward:
             jie = jie.next(2)
-        provider = DefaultChildLimitProvider() if method == "tyme_seconds" else LunarSect1ChildLimitProvider()
-        return cls(eight_char, forward, provider.get_info(birth, jie), jie)
+        if method is None:
+            # 旧构造入口仍允许外部定制起运器，无需为 ChildLimit 重新排盘或写入全局日界。
+            provider = ChildLimit.provider
+        else:
+            provider = {
+                LuckStartMethod.TYME_SECONDS: DefaultChildLimitProvider,
+                LuckStartMethod.TRADITIONAL_DOUBLE_HOURS: LunarSect1ChildLimitProvider,
+                LuckStartMethod.LUNAR_MINUTES: LunarSect2ChildLimitProvider,
+            }[LuckStartMethod(method)]()
+        return cls(forward, provider.get_info(birth, jie), jie)
+
+
+class LuckPhase(StrEnum):
+    BEFORE_BIRTH = "before_birth"
+    CHILDHOOD = "childhood"
+    MAJOR = "major"
+
+
+@dataclass(frozen=True, slots=True)
+class LuckOffset:
+    years: int
+    months: int
+    days: int
+    hours: int
+    minutes: int
+
+
+@dataclass(frozen=True, slots=True)
+class MajorCycle:
+    """第 number 步为 [start_at, end_at)。表内年份和年龄为首末编号，均含端点。"""
+
+    number: int
+    pillar: PillarDetails
+    start_at: datetime
+    end_at: datetime | None
+    year_range: tuple[int, int]
+    age_range: tuple[int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class FlowYear:
+    year: int
+    pillar: PillarDetails
+    minor: PillarDetails
+    table_age: int
+
+
+@dataclass(frozen=True, slots=True)
+class ChildhoodYear:
+    annual: FlowYear
+    start_at: datetime
+    end_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class FlowMonth:
+    index: int
+    pillar: PillarDetails
+    start: TermInstant
+    end: TermInstant
+    calendar_start: date
+
+
+def _anniversary(first: datetime, years: int) -> datetime:
+    year = first.year + years
+    if year > datetime.max.year:
+        raise ValueError("major cycle extends beyond datetime year 9999")
+    try:
+        return first.replace(year=year)
+    except ValueError:
+        # 基准始终是首次交运。2 月 29 日在平年取 2 月末，之后的闰年仍取 29 日。
+        if first.month == 2 and first.day == 29:
+            return first.replace(year=year, day=28)
+        raise
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LuckTimeline:
+    """按需查询运表。year 参数表示立春所在公历年。"""
+
+    birth_at: datetime
+    birth_flow_year: int
+    forward: bool
+    selected_jie: TermInstant
+    start_at: datetime
+    start_offset: LuckOffset
+    gender: Gender
+    pillars: FourPillars
+    rules: BirthChartRules | None = field(repr=False)
+
+    @classmethod
+    def _from_chart(cls, chart: BirthChart) -> LuckTimeline:
+        schedule = chart._luck
+        timing = schedule.timing
+        zone = UTC8 if chart.time_context else None
+        birth = chart.time_context.instant_utc.astimezone(UTC8) if chart.time_context else chart.birth_datetime
+        return cls(
+            birth_at=birth,
+            birth_flow_year=flow_year_number(chart._solar_time),
+            forward=schedule.forward,
+            selected_jie=term_instant(schedule.selected_jie, zone),
+            start_at=calendar_datetime(timing.get_end_time(), zone),
+            start_offset=LuckOffset(
+                timing.get_year_count(),
+                timing.get_month_count(),
+                timing.get_day_count(),
+                timing.get_hour_count(),
+                timing.get_minute_count(),
+            ),
+            gender=chart.gender,
+            pillars=chart.pillars,
+            rules=chart.rules,
+        )
 
     @property
-    def start_year(self) -> int:
-        return self.timing.get_end_time().get_year()
+    def start_age(self) -> int:
+        """表龄。实际折算间隔见 start_offset。"""
+        return self.start_at.year - self.birth_at.year + 1
 
-    def age_in(self, year: int) -> int:
-        return year - self.timing.get_start_time().get_year() + 1
+    def _describe(self, pillar: SixtyJiazi) -> PillarDetails:
+        method = self.rules.life_stage if self.rules else LifeStageMethod.TEN_STEMS
+        return describe(pillar, self.pillars.day.gan, method)
 
-    def major_pillar(self, decade_index: int) -> str:
-        step = decade_index + 1
-        return self.eight_char.get_month().next(step if self.forward else -step).get_name()
+    def _step(self, pillar: SixtyJiazi, step: int) -> PillarDetails:
+        step = step if self.forward else -step
+        return self._describe(SixtyJiazi(pillar.gan.next(step), pillar.zhi.next(step)))
 
-    def minor_pillar(self, year: int) -> str:
-        age = self.age_in(year)
-        return self.eight_char.get_hour().next(age if self.forward else -age).get_name()
+    def major_cycle(self, number: int) -> MajorCycle:
+        if type(number) is not int or number < 1:
+            raise ValueError("major cycle number starts at 1")
+        years = (number - 1) * 10
+        start = _anniversary(self.start_at, years)
+        age = self.start_age + years
+        # 已经开始的最后一步仍能查询，超出 datetime 上界的终点不虚构时间。
+        end = _anniversary(self.start_at, years + 10) if start.year + 10 <= datetime.max.year else None
+        return MajorCycle(
+            number,
+            self._step(self.pillars.month, number),
+            start,
+            end,
+            (start.year, start.year + 9),
+            (age, age + 9),
+        )
+
+    def major_cycles(self, count: int = 10) -> tuple[MajorCycle, ...]:
+        if type(count) is not int or count < 1:
+            raise ValueError("count must be a positive integer")
+        return tuple(self.major_cycle(i) for i in range(1, count + 1))
+
+    def _cycle_at(self, instant: datetime) -> tuple[LuckPhase, MajorCycle | None, MajorCycle | None]:
+        if instant < self.birth_at:
+            return LuckPhase.BEFORE_BIRTH, None, None
+        if instant < self.start_at:
+            return LuckPhase.CHILDHOOD, None, self.major_cycle(1)
+        index = (instant.year - self.start_at.year) // 10
+        if instant < _anniversary(self.start_at, 10 * index):
+            index -= 1
+        current = self.major_cycle(index + 1)
+        following = self.major_cycle(index + 2) if current.end_at is not None else None
+        return LuckPhase.MAJOR, current, following
+
+    def _minor(self, year: int) -> PillarDetails:
+        method = self.rules.minor_fortune if self.rules else MinorFortuneMethod.CHILD_LIMIT
+        if method == MinorFortuneMethod.CHILD_LIMIT:
+            return self._step(self.pillars.hour, year - self.birth_at.year + 1)
+        elapsed = year - self.birth_flow_year
+        if method == MinorFortuneMethod.HOUR_PILLAR:
+            return self._step(self.pillars.hour, elapsed + 1)
+        # 男从丙寅顺行，女从壬申逆行，独立于大运顺逆。
+        start = SixtyJiazi.parse("丙寅" if self.gender == Gender.Male else "壬申")
+        delta = elapsed if self.gender == Gender.Male else -elapsed
+        return self._describe(SixtyJiazi(start.gan.next(delta), start.zhi.next(delta)))
+
+    def annual(self, year: int) -> FlowYear:
+        """按立春年份查年柱、小运。出生前的整个流年不排小运。"""
+        if type(year) is not int or not self.birth_flow_year <= year <= datetime.max.year:
+            raise ValueError("year must be between birth_flow_year and 9999")
+        pillar = SixtyCycleYear.from_year(year).get_sixty_cycle().get_name()
+        return FlowYear(
+            year, self._describe(SixtyJiazi.parse(pillar)), self._minor(year), year - self.birth_at.year + 1
+        )
+
+    def childhood_years(self) -> tuple[ChildhoodYear, ...]:
+        """出生到交首运按立春分段。恰在出生时交运返回空序列。"""
+        result = []
+        start = self.birth_at
+        year = self.birth_flow_year
+        while start < self.start_at:
+            boundary = term_instant(SolarTerm.from_name(year + 1, "立春"), self._zone).at
+            end = min(boundary, self.start_at)
+            if end > start:
+                result.append(ChildhoodYear(self.annual(year), start, end))
+                start = end
+            year += 1
+        return tuple(result)
+
+    @property
+    def _zone(self) -> timezone | None:
+        return UTC8 if self.birth_at.tzinfo else None
+
+    def flow_months(self, year: int) -> tuple[FlowMonth, ...]:
+        """从本年立春到下一年立春。公历月首日另外按 Tyme 日历提供。"""
+        if type(year) is not int or not 1 <= year < datetime.max.year:
+            raise ValueError("flow months require a year between 1 and 9998")
+        first = SolarTerm.from_name(year, "立春")
+        start = term_instant(first, self._zone)
+        results = []
+        for index, month in enumerate(SixtyCycleYear.from_year(year).get_months(), start=1):
+            end = term_instant(first.next(index * 2), self._zone)
+            calendar_day = month.get_first_day().get_solar_day()
+            results.append(
+                FlowMonth(
+                    index,
+                    self._describe(SixtyJiazi.parse(month.get_sixty_cycle().get_name())),
+                    start,
+                    end,
+                    date(calendar_day.get_year(), calendar_day.get_month(), calendar_day.get_day()),
+                )
+            )
+            start = end
+        return tuple(results)

@@ -1,8 +1,11 @@
 import json
 import unittest
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
-from tyme4py.eightchar.provider.impl import DefaultChildLimitProvider
+from tyme4py.eightchar import ChildLimit
+from tyme4py.eightchar.provider.impl import DefaultChildLimitProvider, LunarSect1ChildLimitProvider
+from tyme4py.lunar import LunarHour
 from tyme4py.solar import SolarTerm
 
 from divicast.birth_chart import BirthChart, BirthChartRules
@@ -12,6 +15,26 @@ from divicast.time_utils import to_solar_time
 
 
 class TestBirthLuckContract(unittest.TestCase):
+    def test_legacy_provider_observes_unchanged_global_day_boundary(self):
+        marker = object()
+        observed = []
+
+        class RecordingProvider(LunarSect1ChildLimitProvider):
+            def get_info(self, birth_time, term):
+                observed.append((LunarHour.provider, term.get_name()))
+                return super().get_info(birth_time, term)
+
+        birth = datetime(2024, 3, 6, 4, 30)
+        with patch.object(ChildLimit, "provider", RecordingProvider()), patch.object(LunarHour, "provider", marker):
+            with self.assertWarns(DeprecationWarning):
+                old = BirthChart.create(birth, Gender.Male)
+            new = BirthChart.from_normalized_time(birth, Gender.Male)
+            self.assertIs(LunarHour.provider, marker)
+        self.assertEqual(observed, [(marker, "清明")])
+        self.assertEqual(old.luck.start_at, datetime(2034, 1, 6, 4, 30))
+        self.assertEqual(old.luck.selected_jie, new.luck.selected_jie)
+        self.assertEqual(new.luck.start_at, datetime(2033, 12, 28, 21, 4))
+
     def test_no_minor_fortune_before_birth_even_in_the_same_flow_year(self):
         birth = datetime(1990, 8, 15, 14, 30)
         chart = BirthChart.from_normalized_time(birth, Gender.Male)
