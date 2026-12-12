@@ -2,6 +2,8 @@
 命盘神煞体系的实现
 """
 
+from itertools import combinations
+
 from ..entities.daemon import Daemon
 from ..entities.ganzhi import Tiangan
 from ..entities.misc import Gender
@@ -101,7 +103,8 @@ def build_pillar_shensha(pillars: FourPillars, gender: Gender) -> list[list[Daem
             add(i, grab_tianluodiwang1(day_zhi, ganzhi_list[i][1]))
 
     add(2, grab_tiansheri(month_zhi, day_gz))
-    add(2, grab_sanqiguiren("".join(ganzhi_list)))
+    for i in _sanqi_positions("".join(gz[0] for gz in ganzhi_list)):
+        add(i, "三奇贵人")
     add(2, grab_sifeiri(month_zhi, day_gz))
     add(2, grab_tianluodiwang2(year_nayin_wuxing, day_zhi))
     add(2, grab_yinchayangcuo(day_gz))
@@ -453,7 +456,7 @@ GUOYINGUIREN_MAP = {
     "癸": "申",
 }
 
-SANQIGUIREN_MAP = [r"甲.*戊.*庚|庚.*戊.*甲", r"乙.*丙.*丁|丁.*丙.*乙", r"壬.*癸.*辛|辛.*癸.*壬"]
+_SANQI_STEMS = {"甲戊庚", "庚戊甲", "乙丙丁", "丁丙乙", "壬癸辛", "辛癸壬"}
 
 WENCHANGGUIREN_MAP = {
     "甲": "巳",
@@ -1037,13 +1040,17 @@ def grab_guoyinguiren(day_gan: str, year_gan: str, zhi: str) -> str | None:
     return None
 
 
-def grab_sanqiguiren(bazi: str) -> str | None:
-    import re
+def _sanqi_positions(stems: str) -> set[int]:
+    """三奇允许顺排、逆排和隔柱，多个组合同时成立时合并参与位置。"""
+    positions: set[int] = set()
+    for i, j, k in combinations(range(len(stems)), 3):
+        if stems[i] + stems[j] + stems[k] in _SANQI_STEMS:
+            positions.update((i, j, k))
+    return positions
 
-    for combo in SANQIGUIREN_MAP:
-        if re.search(combo, bazi):
-            return "三奇贵人"
-    return None
+
+def grab_sanqiguiren(bazi: str) -> str | None:
+    return "三奇贵人" if _sanqi_positions(bazi) else None
 
 
 def grab_wenchangguiren(day_gan: str, year_gan: str, zhi: str) -> str | None:

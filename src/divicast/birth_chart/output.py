@@ -745,11 +745,14 @@ def _pillar_tengod_element_yinyang(
 
 
 def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFlow:
-    context = birth_chart.time_context
-    if context is not None:
+    birth_context = birth_chart.time_context
+    context = None
+    if birth_context is not None:
         if not isinstance(target_dt, datetime) or target_dt.tzinfo is None:
             raise ValueError("target_dt must be aware for a local-time chart")
-        context = resolve_local_time(target_dt, context.timezone, context.day_hour_basis, context.longitude)
+        context = resolve_local_time(
+            target_dt, birth_context.timezone, birth_context.day_hour_basis, birth_context.longitude,
+        )
         target_dt = context.civil_datetime
     solar_time = birth_chart._calendar_time(target_dt, context)
     lunar_hour = solar_time.get_lunar_hour()
@@ -771,7 +774,12 @@ def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFl
     cycle_day = solar_time.get_sixty_cycle_hour().get_sixty_cycle_day()
     flow_year = cycle_day.get_sixty_cycle_month().get_sixty_cycle_year()
     flow_months = _build_flow_months(birth_chart, flow_year)
-    minor_pillar = _find_minor_pillar_for_year(birth_chart, flow_year.get_year())
+    # 出生前仍可查目标时刻的干支，但没有小运。夏令时回拨时按实际瞬间比较。
+    if context is not None and birth_context is not None:
+        before_birth = context.instant_utc < birth_context.instant_utc
+    else:
+        before_birth = target_dt < birth_chart._birth_solar
+    minor_pillar = None if before_birth else _find_minor_pillar_for_year(birth_chart, flow_year.get_year())
 
     return TargetFlow(
         target_datetime=target_dt,

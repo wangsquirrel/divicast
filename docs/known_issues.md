@@ -30,11 +30,8 @@ uv run --locked --with astronomy-engine==2.1.19 python -m tests.audit_bazi_jie
 
 | 位置 | 问题及影响 |
 | --- | --- |
-| `birth_chart/analysis.py::_element_that_restrains` | 当前按 `(target.num + 2) % 5` 返回“我克”的五行，却用于“克我”的官杀关系。例如木得到土而非金，会影响喜忌分析。 |
-| `birth_chart/geju.py::_is_gou_chen_de_wei` | 当前判断要求戊干配丑、未支，这些不属于六十甲子，合法命盘无法命中该分支。原来的非法测试输入已改为构造拒绝测试，格局规则仍待依据明确的领域口径修正。 |
 | `birth_chart/birth.py::BirthChart.__init__` | 仅旧兼容入口的起运计算临时替换 `lunar.LunarHour.provider`。虽然会在 `finally` 中恢复，不同规则的并发调用仍可能互相干扰。共享四柱函数不依赖此全局状态。 |
 | 八字 `calc_rules` 的保存、校验与输出 | 旧兼容入口的非空规则字典仍保留调用方引用，规则校验分散，部分未实际支持的口径可能进入输出元数据。应统一规则对象和验证，并保证元数据反映实际算法。 |
-| `birth_chart/analysis.py` 的干支关系分析 | 部分相合模式命中后直接输出“化”的结果，尚未完整判断成化条件。面向 AI 的输出需要明确区分相合关系与成化结论。 |
 
 ## 后续结构改进
 

@@ -270,32 +270,14 @@ class BirthChart:
         self.chart_analysis = analyze_chart(self)
 
     def _calc_minggua(self) -> str:
-        """
-        命卦（八宅）计算规则:
-        - 使用 Tyme 给出的农历年
-        - 1900-1999: 男 = 10 - (year % 9), 女 = (year % 9) + 5
-        - 2000-2099: 男 = 9 - (year % 9), 女 = (year % 9) + 6
-        - 结果为 5 时：男取 2（坤），女取 8（艮）
-        """
+        """按农历年推八宅命卦。下元甲子（1984）男起兑七、女起艮八，男逆女顺。"""
         method = self._calc_rules.get("minggua", "bazhai")
         if method != "bazhai":
             return ""
         lunar_year = self._solar_time.get_solar_day().get_lunar_day().get_year()
 
-        if 1900 <= lunar_year <= 1999:
-            base_male = 10
-            base_female = 5
-        else:
-            base_male = 9
-            base_female = 6
-
-        remainder = lunar_year % 9
-        if self._gender == Gender.Male:
-            num = base_male - remainder
-        else:
-            num = base_female + remainder
-        while num > 9:
-            num -= 9
+        elapsed = lunar_year - 1984
+        num = (7 - elapsed if self._gender == Gender.Male else 8 + elapsed) % 9 or 9
         if num == 5:
             num = 2 if self._gender == Gender.Male else 8
 

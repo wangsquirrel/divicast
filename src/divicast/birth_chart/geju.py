@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from ..entities.ganzhi import Canggan, Dizhi, Shishen, Tiangan
+from ..entities.ganzhi import Canggan, Dizhi, Shishen, SixtyJiazi, Tiangan, TwelveZhangsheng
 from ..entities.wuxing import Wuxing
 from .analysis_enums import Geju, Strength
 from .analysis_models import ChartAnalysis, GejuAnalysis
@@ -38,18 +38,8 @@ ZHENGGE_MAP = {
     Shishen.JieCai: Geju.JIE_CAI,
 }
 
-SPECIAL_LINGGUAN = {
-    Tiangan.Jia: Dizhi.Mou,
-    Tiangan.Yi: Dizhi.Yin,
-    Tiangan.Bing: Dizhi.Si,
-    Tiangan.Wu: Dizhi.Si,
-    Tiangan.Ding: Dizhi.Wu,
-    Tiangan.Ji: Dizhi.Wu,
-    Tiangan.Geng: Dizhi.Shen,
-    Tiangan.Xin: Dizhi.You,
-    Tiangan.Ren: Dizhi.Hai,
-    Tiangan.Gui: Dizhi.Zi,
-}
+_JING_LAN_BRANCHES = {Dizhi.Shen, Dizhi.Zi, Dizhi.Chen}
+_GOU_CHEN_DAYS = {SixtyJiazi.parse(day) for day in ("戊寅", "戊辰", "戊子", "戊申", "己卯", "己亥", "己未")}
 
 HUA_RULES = {
     (Tiangan.Jia, Tiangan.Ji): (Wuxing.Earth, Geju.HUA_JIA, Geju.HUA_JI),
@@ -115,7 +105,7 @@ def _check_hard_special_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -
         return Geju.LIU_YIN_CHAO_YANG
     if _is_liu_ren_qu_gen(birth_chart):
         return Geju.LIU_REN_QU_GEN
-    if _is_gou_chen_de_wei(birth_chart):
+    if _is_gou_chen_de_wei(birth_chart, analysis):
         return Geju.GOU_CHEN_DE_WEI
     if _is_xuan_wu_dang_quan(birth_chart, analysis):
         return Geju.XUAN_WU_DANG_QUAN
@@ -140,8 +130,15 @@ def _is_kuigang(birth_chart: BirthChart) -> bool:
 
 
 def _is_guilu(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
-    expected_zhi = SPECIAL_LINGGUAN.get(birth_chart.dayzhu.gan)
-    if expected_zhi is None or birth_chart.dayzhu.zhi != expected_zhi:
+    # 日禄归时：时支为日干的临官位。月令为官杀或天干透财官时先按财官论。
+    if birth_chart.bihourzhu.xingyun != TwelveZhangsheng.LinGuan:
+        return False
+    if analysis.strength.month_ling_shishen_family == "官杀":
+        return False
+    if any(
+        zhu.zhuxing in (Shishen.ZhengGuan, Shishen.QiSha, Shishen.ZhengCai, Shishen.PianCai)
+        for zhu in (birth_chart.yearzhu, birth_chart.monthzhu, birth_chart.bihourzhu)
+    ):
         return False
 
     strength = analysis.strength.day_master_strength
@@ -163,7 +160,17 @@ def _is_qiqiang_bei(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
 
 
 def _is_jinglan_cha(birth_chart: BirthChart) -> bool:
-    return birth_chart.dayzhu.gan == Tiangan.Geng and birth_chart.dayzhu.zhi in (Dizhi.Zi, Dizhi.Shen, Dizhi.Chen)
+    if birth_chart.dayzhu.gan != Tiangan.Geng or birth_chart.dayzhu.zhi not in _JING_LAN_BRANCHES:
+        return False
+    # 取《三命通会》卷六“全逢润下”的条件，三庚透干，申子辰全，不见明火。
+    stems = [pillar.gan for pillar in birth_chart.pillars]
+    branches = {pillar.zhi for pillar in birth_chart.pillars}
+    return (
+        stems.count(Tiangan.Geng) >= 3
+        and _JING_LAN_BRANCHES.issubset(branches)
+        and not any(stem.wuxing == Wuxing.Fire for stem in stems)
+        and branches.isdisjoint((Dizhi.Si, Dizhi.Wu))
+    )
 
 
 def _is_liu_jia_qu_gan(birth_chart: BirthChart) -> bool:
@@ -179,11 +186,17 @@ def _is_liu_yin_chao_yang(birth_chart: BirthChart) -> bool:
 
 
 def _is_liu_ren_qu_gen(birth_chart: BirthChart) -> bool:
-    return birth_chart.dayzhu.gan == Tiangan.Ren and birth_chart.dayzhu.zhi == Dizhi.Yin
+    # 壬日按五鼠遁从庚子起，寅时必为壬寅。
+    return birth_chart.dayzhu.gan == Tiangan.Ren and birth_chart.bihourzhu.zhi == Dizhi.Yin
 
 
-def _is_gou_chen_de_wei(birth_chart: BirthChart) -> bool:
-    return birth_chart.dayzhu.gan == Tiangan.Wu and birth_chart.dayzhu.zhi in (Dizhi.Chou, Dizhi.Wei)
+def _is_gou_chen_de_wei(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
+    # 《三命通会》卷六所列日柱，身旺且财或官得时。
+    return (
+        birth_chart.pillars.day in _GOU_CHEN_DAYS
+        and analysis.strength.day_master_strength in (Strength.STRONG, Strength.VERY_STRONG)
+        and analysis.strength.month_ling_shishen_family in ("财星", "官杀")
+    )
 
 
 def _is_xuan_wu_dang_quan(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
