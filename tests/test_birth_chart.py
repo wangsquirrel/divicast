@@ -2,7 +2,7 @@ import datetime
 import unittest
 
 from divicast.birth_chart.birth import BirthChart, Gender
-from divicast.birth_chart.output import ChartAnalysisOutput, StandardBirthChartOutput, to_standard_format
+from divicast.birth_chart.output import ChartAnalysisOutput, to_standard_format
 
 
 class TestBirthChart(unittest.TestCase):
@@ -77,7 +77,10 @@ class TestBirthChart(unittest.TestCase):
         )
         self.assertIsInstance(output.heuristic_analysis, ChartAnalysisOutput)
         self.assertEqual("土", output.heuristic_analysis.wuxing.month_zhi_wuxing)
-        self.assertEqual(6.98, output.heuristic_analysis.wuxing.items["木"].percentage)
+        # 壬日戌月，土为官杀，月令加权 1.8。木分为 1，总分为 14.525。
+        self.assertEqual("官杀", output.heuristic_analysis.strength.month_ling_shishen_family)
+        self.assertEqual(14.525, output.heuristic_analysis.wuxing.total_score)
+        self.assertEqual(6.88, output.heuristic_analysis.wuxing.items["木"].percentage)
         self.assertEqual("明显偏弱", output.heuristic_analysis.wuxing.items["木"].balance_label)
         self.assertEqual("明显偏旺", output.heuristic_analysis.wuxing.items["土"].balance_label)
         self.assertIn("比劫", output.heuristic_analysis.ten_god.ten_god_family_scores)

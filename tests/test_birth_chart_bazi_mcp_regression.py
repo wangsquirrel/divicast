@@ -1,5 +1,6 @@
 import json
 import unittest
+from copy import deepcopy
 from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -8,7 +9,6 @@ from divicast.birth_chart.birth import BirthChart
 from divicast.birth_chart.output import to_standard_format
 from divicast.entities.misc import Gender
 
-
 FIXTURE_PATH = Path(__file__).with_name("fixtures") / "bazi_mcp_goldens.json"
 EXPECTED_CATEGORIES = {
     "lichun_boundary",
@@ -16,6 +16,12 @@ EXPECTED_CATEGORIES = {
     "zi_hour",
     "leap_month",
     "fortune_direction",
+}
+
+# 外部样本把三奇统一放在日柱。保留原始快照，只为这两盘补上同样参与甲戊庚的柱位。
+ADDITIONAL_SANQI_PILLARS = {
+    "term_清明_pre": ("year", "hour"),           # 甲丁戊庚
+    "term_清明_post": ("year", "month", "hour"),  # 甲戊戊庚，两个戊都能参与
 }
 
 
@@ -111,11 +117,16 @@ class TestBirthChartBaziMcpRegression(unittest.TestCase):
 
     def test_standard_output_matches_bazi_mcp_golden_set(self):
         for sample in self.samples:
+            expected = deepcopy(sample["expected"])
+            for key in ADDITIONAL_SANQI_PILLARS.get(sample["id"], ()):
+                shensha = expected["natal_chart"]["four_pillars"][key]["shensha"]
+                self.assertNotIn("三奇贵人", shensha)
+                shensha.append("三奇贵人")
             for factory in (BirthChart.from_normalized_time, BirthChart.create):
                 with self.subTest(sample=sample["id"], category=sample["category"], factory=factory.__name__):
                     dt = datetime.fromisoformat(sample["solar_datetime"])
                     actual = _normalize_actual_output(dt, sample["gender"], factory)
-                    _assert_nested_equal(self, sample["expected"], actual, sample["id"])
+                    _assert_nested_equal(self, expected, actual, sample["id"])
 
 
 if __name__ == "__main__":

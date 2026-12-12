@@ -1,7 +1,7 @@
 import datetime
 import unittest
 
-from divicast.birth_chart.birth import BirthChart, Gender, ZhuInfo
+from divicast.birth_chart.birth import BirthChart, Gender
 from divicast.birth_chart.geju import Geju
 from tests.helpers import build_chart
 
@@ -23,20 +23,53 @@ class TestGeju(unittest.TestCase):
 
     def test_hard_special_geju_cases(self):
         cases = [
-            ("归禄格", ("庚申", "庚申", "庚申", "辛酉"), Geju.GUI_LU),
-            ("壬骑龙背格", ("甲辰", "庚辰", "壬辰", "壬辰"), Geju.QI_QIANG_BEI),
-            ("井栏叉格", ("甲子", "丙寅", "庚子", "丁卯"), Geju.JING_LAN_CHA),
+            ("归禄格", ("壬午", "癸卯", "甲戌", "丙寅"), Geju.GUI_LU),
+            ("壬骑龙背格", ("甲辰", "癸酉", "壬辰", "甲辰"), Geju.QI_QIANG_BEI),
+            ("井栏叉格", ("庚辰", "甲申", "庚子", "庚辰"), Geju.JING_LAN_CHA),
             ("六甲趋干格", ("庚申", "丙子", "甲午", "乙亥"), Geju.LIU_JIA_QU_GAN),
             ("六乙鼠贵格", ("庚申", "丙子", "乙卯", "丙子"), Geju.LIU_YI_SHU_GUI),
             ("六阴朝阳格", ("庚申", "丙子", "辛巳", "丁丑"), Geju.LIU_YIN_CHAO_YANG),
-            ("六壬趋艮格", ("庚申", "丙子", "壬寅", "丁卯"), Geju.LIU_REN_QU_GEN),
-            ("玄武当权格", ("庚申", "壬子", "壬午", "辛亥"), Geju.XUAN_WU_DANG_QUAN),
+            ("六壬趋艮格", ("甲辰", "丙寅", "壬寅", "壬寅"), Geju.LIU_REN_QU_GEN),
+            ("勾陈得位格", ("庚辰", "戊寅", "己亥", "庚午"), Geju.GOU_CHEN_DE_WEI),
+            ("玄武当权格", ("辛丑", "丁酉", "壬午", "庚子"), Geju.XUAN_WU_DANG_QUAN),
         ]
 
         for label, pillars, expected in cases:
             with self.subTest(geju=label):
                 chart = build_chart(*pillars)
                 self.assertEqual(chart.chart_analysis.geju.geju, expected)
+
+    def test_missing_special_pattern_conditions(self):
+        for pillars, excluded in (
+            ("庚申 庚申 庚申 辛酉", Geju.GUI_LU),  # 日支临官，时支不临官
+            ("壬午 癸卯 甲戌 丁卯", Geju.GUI_LU),  # 甲禄在寅
+            ("庚申 癸卯 甲戌 丙寅", Geju.GUI_LU),  # 七杀透干
+            ("甲子 丙寅 庚子 丁卯", Geju.JING_LAN_CHA),  # 缺申、辰
+            ("庚辰 甲申 庚子 辛酉", Geju.JING_LAN_CHA),  # 申子辰全但不透三庚
+            ("丁酉 庚申 庚子 庚辰", Geju.JING_LAN_CHA),  # 透丁火
+            ("庚午 庚申 庚子 庚辰", Geju.JING_LAN_CHA),  # 有午火
+            ("庚申 丙子 壬寅 丁卯", Geju.LIU_REN_QU_GEN),  # 壬寅日，非寅时
+            ("戊午 丙辰 己未 戊子", Geju.GOU_CHEN_DE_WEI),  # 财官不得月令
+        ):
+            with self.subTest(pillars=pillars):
+                chart = build_chart(*pillars.split())
+                self.assertNotEqual(chart.chart_analysis.geju.geju, excluded)
+
+    def test_liu_ren_qu_gen_uses_hour_not_day_branch(self):
+        for day, hour, day_pillar, hour_pillar, matches in (
+            (8, 4, "壬寅", "壬寅", True),
+            (8, 12, "壬寅", "丙午", False),
+            (18, 4, "壬子", "壬寅", True),
+        ):
+            with self.subTest(day=day, hour=hour):
+                chart = BirthChart.from_normalized_time(datetime.datetime(2024, 2, day, hour), Gender.Male)
+                self.assertEqual((str(chart.pillars.day), str(chart.pillars.hour)), (day_pillar, hour_pillar))
+                self.assertEqual(chart.chart_analysis.geju.geju == Geju.LIU_REN_QU_GEN, matches)
+
+    def test_ren_day_with_hai_hour_matches_guilu_before_other_candidates(self):
+        for pillars in ("庚申 壬子 壬午 辛亥", "辛酉 庚申 壬子 辛亥"):
+            with self.subTest(pillars=pillars):
+                self.assertEqual(build_chart(*pillars.split()).chart_analysis.geju.geju, Geju.GUI_LU)
 
     def test_zhengge_cases(self):
         cases = [
@@ -79,7 +112,7 @@ class TestGeju(unittest.TestCase):
             ("从财格", ("己丑", "戊戌", "乙酉", "己丑"), Geju.CONG_CAI),
             ("从杀格", ("壬子", "癸亥", "丙子", "壬申"), Geju.CONG_SHA),
             ("从儿格", ("丁卯", "乙未", "癸卯", "甲寅"), Geju.CONG_ER),
-            ("从强格", ("辛酉", "庚申", "壬子", "辛亥"), Geju.CONG_QIANG),
+            ("从强格", ("庚子", "乙酉", "壬申", "庚子"), Geju.CONG_QIANG),
         ]
 
         for label, pillars, expected in cases:
@@ -100,8 +133,14 @@ class TestGeju(unittest.TestCase):
                 self.assertEqual(chart.chart_analysis.geju.geju, expected)
 
     def test_qiqiang_bei_takes_priority_over_kuigang(self):
-        chart = build_chart("甲辰", "庚辰", "壬辰", "壬辰")
+        chart = BirthChart.from_normalized_time(datetime.datetime(2024, 9, 25, 8), Gender.Male)
+        self.assertEqual(str(chart.pillars), "甲辰 癸酉 壬辰 甲辰")
         self.assertEqual(chart.chart_analysis.geju.geju, Geju.QI_QIANG_BEI)
+
+    def test_chen_month_is_not_a_resource_for_ren_water(self):
+        chart = build_chart("甲辰", "庚辰", "壬辰", "壬辰")
+        self.assertEqual(chart.chart_analysis.strength.month_ling_shishen_family, "官杀")
+        self.assertEqual(chart.chart_analysis.geju.geju, Geju.KUIGANG)
 
     def test_soft_special_is_checked_before_regular_fallback(self):
         chart = build_chart("庚申", "癸酉", "癸亥", "丙寅")
@@ -112,9 +151,6 @@ class TestGeju(unittest.TestCase):
         self.assertNotEqual(chart.chart_analysis.geju.geju, Geju.KUIGANG)
 
     def test_invalid_ganzhi_is_rejected_before_geju_analysis(self):
-        # The existing 勾陈得位 rule names 戊丑/戊未, neither of which is a
-        # legal day pillar. Keep chart construction honest while that rule
-        # awaits a separate correction; do not bypass the value invariant.
         for invalid_day in ("甲卯", "戊丑", "戊未"):
             with self.subTest(day=invalid_day), self.assertRaises(ValueError):
                 build_chart("庚申", "丙子", invalid_day, "丁卯")

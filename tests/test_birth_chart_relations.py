@@ -1,8 +1,13 @@
 import unittest
+from datetime import datetime
+from itertools import combinations_with_replacement
 from types import SimpleNamespace
 
+from divicast.birth_chart import BirthChart, Gender
 from divicast.birth_chart.analysis import BirthChartAnalyzer
 from divicast.birth_chart.analysis_enums import Zhu
+from divicast.birth_chart.output import to_standard_format
+from divicast.birth_chart.relation_models import RelationOutcomeKind
 from divicast.entities.ganzhi import Dizhi, Tiangan
 
 
@@ -37,7 +42,8 @@ class TestBirthChartRelations(unittest.TestCase):
         self.assertEqual([Zhu.YEAR, Zhu.MONTH, Zhu.DAY], [item.pillar for item in sanhe.participants])
 
         tiangan_he = next(event for event in relations.events if event.name == "天干五合")
-        self.assertEqual("化土", str(tiangan_he.outcome))
+        self.assertEqual(RelationOutcomeKind.HUA_CANDIDATE, tiangan_he.outcome.kind)
+        self.assertEqual("土", str(tiangan_he.outcome.wuxing))
         self.assertEqual([Zhu.YEAR, Zhu.MONTH], [item.pillar for item in tiangan_he.participants])
 
         self.assertTrue(
@@ -46,6 +52,31 @@ class TestBirthChartRelations(unittest.TestCase):
                 for item in relations.pillar_index.for_pillar(Zhu.YEAR).dizhi
             )
         )
+
+    def test_he_does_not_assert_transformation_in_events_or_index(self):
+        dt = datetime(1990, 8, 15, 14, 30)
+        chart = BirthChart.from_normalized_time(dt, Gender.Male)
+        relations = to_standard_format(chart, dt).heuristic_analysis.relations
+        expected = {"天干五合": "木（成化未判定）", "地支六合": "土（成化未判定）"}
+        self.assertEqual({e.name: e.result for e in relations.events if e.relation == "合"}, expected)
+        indexed = [
+            item for _, pillar in relations.by_pillar for item in pillar.stem + pillar.branch
+            if item.relation == "合"
+        ]
+        self.assertEqual(len(indexed), 4)
+        for item in indexed:
+            self.assertEqual(item.result, expected[item.name])
+            self.assertEqual(item.result, relations.events[item.event_index].result)
+
+    def test_four_stem_clashes(self):
+        for left, right in combinations_with_replacement(Tiangan, 2):
+            chart = _build_chart(
+                (left, Dizhi.Zi), (right, Dizhi.Chou), (left, Dizhi.Yin), (right, Dizhi.Mou),
+            )
+            events = BirthChartAnalyzer().analyze_relations(chart).events
+            pair = f"{left}{right}"
+            with self.subTest(pair=pair):
+                self.assertEqual(any(e.name == "天干冲" for e in events), pair in ("甲庚", "乙辛", "丙壬", "丁癸"))
 
     def test_relation_events_support_pair_branch_relations(self):
         chart = _build_chart(

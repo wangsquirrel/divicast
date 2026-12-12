@@ -93,7 +93,7 @@
 其中：
 
 - `minggong` 默认使用 `tyme4py` 的 `get_own_sign()`
-- `minggua` 当前实现的是八宅命卦算法
+- `minggua` 用农历年计算八宅命卦。以下元甲子（1984）为起点，男从七兑逆行、女从八艮顺行，每年移一宫，遇五黄男寄坤、女寄艮。生肖仍按立春换年，两者在春节与立春之间可能采用不同年份。[《八宅明镜详解》三元命卦表](https://www.originofself.com/library/XMXTFS/BaZhaiMingJingXiangJie1.pdf#page=55)
 - 这些口径会写入 `calc_rules`
 
 ### 4. 神煞体系
@@ -111,6 +111,7 @@
 - 神煞规则集中在 `birth_chart/daemon.py`
 - 输出结果按四柱分别附着到 `ZhuInfo.shensha`
 - 标准输出中提供柱级神煞和全盘汇总神煞
+- 三奇贵人按年、月、日、时的天干次序查甲戊庚、乙丙丁、壬癸辛，沿用顺排、逆排和隔柱取法。标记所有参与组合的柱，全盘汇总只计一次。
 
 当前八字排盘已接入输出的神煞清单：
 
@@ -207,7 +208,7 @@
 - 流时
 - 各自的十神
 - 各自的天干五行与阴阳
-- 目标年份对应的小运
+- 目标年份对应的小运。若目标时刻早于出生时刻，小运为空，流年、流月、流日、流时仍按目标时刻计算。
 
 此外，还实现了目标年份的流月列表：
 
@@ -416,7 +417,7 @@ StandardBirthChartOutput
 
 目前已覆盖：
 
-- 天干冲
+- 天干冲按甲庚、乙辛、丙壬、丁癸四组查，戊己居中不冲。[四柱论命基础](https://tianyugong.com/448-2/)
 - 天干五合
 - 地支相刑
 - 地支六冲
@@ -433,7 +434,7 @@ StandardBirthChartOutput
 - 关系名称
 - 关系大类
 - 参与者
-- 结果（如化土、火局）
+- 关系对应的五行。天干五合和地支六合只标注候选五行，例如丁壬合为“木（成化未判定）”。三合、三会保留“火局”等局名。事件与按柱索引采用相同判定。[《三命通会》卷二](https://zh.wikisource.org/zh-hans/三命通會/卷二)
 - 细分说明（如无恩之刑、自刑）
 
 ### 6. 格局分析
@@ -495,11 +496,14 @@ StandardBirthChartOutput
 - 半壁江山格
 - 普通格局
 
-说明：
+格局按既有优先级返回第一个命中的候选，适合对照、标注和检索。下表列出部分容易混淆的候选条件，取法参见[《三命通会》卷六（四库本）](https://zh.wikisource.org/zh-hant/三命通會_(四庫全書本)/卷06)。身旺沿用本库旺衰估计中的强或极强。
 
-- 该模块当前输出的是“候选格局”或程序化命中结果
-- 适合对照、标注、分类和搜索
-- 不应直接视为严格流派断格定论
+| 候选格局 | 本库判定条件 |
+| --- | --- |
+| 归禄 | 时支为日干的临官位，月令不属官杀，年月时干不透财星或官杀。保留身旺且扶助分不低于克泄耗分的筛选条件。 |
+| 井栏叉 | 取“全逢润下”的严格条件。庚申、庚子或庚辰日，四支集齐申子辰，天干至少三庚，干不见丙丁、支不见巳午。 |
+| 六壬趋艮 | 壬日生于寅时。按[香港天文台表五](https://www.hko.gov.hk/tc/gts/time/stemsandbranches.htm)，壬日从庚子起时，寅时为壬寅，与[卷九“六壬日壬寅时断”](https://zh.wikisource.org/zh-hant/三命通會/卷九)相符。卷六的“甲寅时”与日干起时表不符，故取其“壬日寅时”。 |
+| 勾陈得位 | 戊寅、戊辰、戊子、戊申、己卯、己亥或己未日，身旺，月令为财星或官杀。 |
 
 ## 已实现的命令行展示能力
 
@@ -565,7 +569,7 @@ StandardBirthChartOutput
 
 - [权威历表用例](../tests/test_birth_calendar.py)用香港天文台年历核对 2024 年立春、农历正月初一、闰日与次日的四柱，并检查闰日每个时辰及零点交接前一秒和当秒。另取日本国立天文台公布的全部 24 个节气，换算为 UTC+08:00 后在前后各两分钟检查两种规则的年、月柱。十二节应换月，中气应保持原月。[香港天文台 2024 年 2 月历](https://www.hko.gov.hk/tc/gts/astron2024/files/HKO_almanac_2024.pdf#page=7) · [日本国立天文台 2024 年暦要項](https://eco.mtk.nao.ac.jp/koyomi/yoko/2024/rekiyou242.html)
 - [2026 年逐秒回归](../tests/test_four_pillars.py)检查 Tyme 锁定版本的交节前一秒和当秒。[DE421 星历记录](../tests/fixtures/sixline_reference.md#de421-solar-terms)列出了这些切换秒与独立星历的差值。
-- [72 个外部命盘](../tests/test_birth_chart_bazi_mcp_regression.py)用于检查标准输出与 bazi-mcp 的一致性。两端使用同系列 Tyme 算法。
+- [72 个外部命盘](../tests/test_birth_chart_bazi_mcp_regression.py)对照 bazi-mcp 的盘面与大运字段。两端使用同系列 Tyme 算法。清明前后两盘的外部快照只在日柱标注三奇贵人，测试保留原始快照，单独核对其余参与柱。
 
 [四柱组合穷举](../tests/bazi_calendar_audit.py)可单独运行：
 
@@ -584,7 +588,7 @@ uv run --locked python -m tests.bazi_calendar_audit
 
 ### 其他命盘回归
 
-`tests/test_birth_chart.py`、`tests/test_birth_chart_analysis.py`、`tests/test_birth_chart_relations.py` 和 `tests/test_geju.py` 分别覆盖标准输出、旺衰与喜忌、干支关系和格局。基础干支另有实体测试。
+[附加信息回归](../tests/test_birth_chart_accuracy.py)核对 1900 至 2099 年男女命卦、农历年交界、十日干与十二月支的十神分类，以及三奇的参与柱。月令分类用月支本气相对日主的十神交叉检查，确保克日主的五行归入官杀。`tests/test_birth_chart.py`、`tests/test_birth_chart_analysis.py`、`tests/test_birth_chart_relations.py` 和 `tests/test_geju.py` 分别覆盖标准输出、旺衰与喜忌、干支关系和格局。
 
 ## 当前适合的使用场景
 

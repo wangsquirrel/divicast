@@ -59,12 +59,14 @@ class RelationQualifier(MetaphysicalSymbol):
 class RelationOutcomeKind(MetaphysicalSymbol):
     """关系结果的表达方式。
 
-    - `化`: 例如天干五合、地支六合中的“化土”
+    - `候选化神`: 天干五合、地支六合对应的五行，尚未判定是否成化
+    - `化`: 已判定成化的结果
     - `局`: 例如地支三合、地支三会中的“火局”
     """
 
     HUA = (0, "化")
     JU = (1, "局")
+    HUA_CANDIDATE = (2, "候选化神")
 
 
 _RELATION_TYPES: dict[RelationPattern, RelationType] = {
@@ -97,10 +99,7 @@ _RELATION_POSITIONS: dict[RelationPattern, GanZhi] = {
 
 
 class RelationOutcome:
-    """关系结果。
-
-    目前只承载“化某五行”或“成某五行之局”两类结果，避免内部继续拼接字符串。
-    """
+    """关系对应的五行及其判定含义。"""
 
     kind: RelationOutcomeKind
     wuxing: Wuxing
@@ -110,6 +109,8 @@ class RelationOutcome:
         self.wuxing = wuxing
 
     def __str__(self) -> str:
+        if self.kind == RelationOutcomeKind.HUA_CANDIDATE:
+            return f"{self.wuxing}（成化未判定）"
         if self.kind == RelationOutcomeKind.HUA:
             return f"{self.kind}{self.wuxing}"
         return f"{self.wuxing}{self.kind}"
