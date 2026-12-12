@@ -438,7 +438,7 @@ def _element_that_generates(target: Wuxing) -> Wuxing:
 
 
 def _element_that_restrains(target: Wuxing) -> Wuxing:
-    return Wuxing((target.num + 2) % 5)
+    return Wuxing((target.num - 2) % 5)
 
 
 def _append_tiangan_relations(result: RelationAnalysis, stems: dict[Zhu, Tiangan]) -> None:
@@ -465,7 +465,7 @@ def _append_tiangan_relations(result: RelationAnalysis, stems: dict[Zhu, Tiangan
                             (left, GanZhi.TIANGAN, stems[left]),
                             (right, GanZhi.TIANGAN, stems[right]),
                         ],
-                        outcome=RelationOutcome(RelationOutcomeKind.HUA, he_result),
+                        outcome=RelationOutcome(RelationOutcomeKind.HUA_CANDIDATE, he_result),
                     )
                 )
 
@@ -497,7 +497,7 @@ def _append_dizhi_pair_relations(result: RelationAnalysis, branches: dict[Zhu, D
                     _build_relation_event(
                         pattern=RelationPattern.DIZHI_LIU_HE,
                         participants=participants,
-                        outcome=RelationOutcome(RelationOutcomeKind.HUA, he_result),
+                        outcome=RelationOutcome(RelationOutcomeKind.HUA_CANDIDATE, he_result),
                     )
                 )
 
@@ -607,7 +607,6 @@ _TIANGAN_CHONG = {
     frozenset((Tiangan.Yi, Tiangan.Xin)),
     frozenset((Tiangan.Bing, Tiangan.Ren)),
     frozenset((Tiangan.Ding, Tiangan.Gui)),
-    frozenset((Tiangan.Wu, Tiangan.Ji)),
 }
 
 _TIANGAN_HE = {

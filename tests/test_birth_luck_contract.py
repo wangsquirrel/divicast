@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from tyme4py.eightchar.provider.impl import DefaultChildLimitProvider
 from tyme4py.solar import SolarTerm
@@ -12,6 +12,25 @@ from divicast.time_utils import to_solar_time
 
 
 class TestBirthLuckContract(unittest.TestCase):
+    def test_no_minor_fortune_before_birth_even_in_the_same_flow_year(self):
+        birth = datetime(1990, 8, 15, 14, 30)
+        chart = BirthChart.from_normalized_time(birth, Gender.Male)
+        before = to_standard_format(chart, birth - timedelta(microseconds=1)).target_flow
+        at_birth = to_standard_format(chart, birth).target_flow
+        self.assertEqual(before.year_pillar, at_birth.year_pillar)
+        self.assertIsNone(before.minor_pillar)
+        self.assertEqual(at_birth.minor_pillar, "戊申")
+
+    def test_minor_fortune_compares_instants_across_dst_fold(self):
+        # 纽约两次 01:30 分别为 UTC 05:30 和 06:30，出生在第二次。
+        chart = BirthChart.from_local_time(
+            datetime(2024, 11, 3, 1, 30), Gender.Male, timezone="America/New_York", fold=1,
+        )
+        before = to_standard_format(chart, datetime(2024, 11, 3, 5, 30, tzinfo=UTC))
+        at_birth = to_standard_format(chart, datetime(2024, 11, 3, 6, 30, tzinfo=UTC))
+        self.assertIsNone(before.target_flow.minor_pillar)
+        self.assertIsNotNone(at_birth.target_flow.minor_pillar)
+
     def check_1898_bailu(self, gender, direction, selected_jie, start_date):
         birth = datetime(1898, 9, 7, 23, 39, 25)
         # Lock the named jie and its endpoint without changing any Tyme provider.
