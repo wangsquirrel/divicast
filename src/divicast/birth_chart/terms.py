@@ -1,8 +1,9 @@
 """节令、节月和分日用事。交节归属始终由本盘使用的 Tyme 决定。"""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from enum import StrEnum
+from typing import ClassVar
 
 from tyme4py.solar import SolarTerm, SolarTime
 
@@ -11,10 +12,43 @@ from ..entities.wuxing import Wuxing
 from .rules import MonthCommanderMethod, SeasonMethod
 
 
+def _julian_only_leap_year(year: int) -> bool:
+    return 0 < year < 1582 and year % 100 == 0 and year % 400 != 0
+
+
+@dataclass(frozen=True, slots=True)
+class JulianLeapTime:
+    """儒略历有、Python datetime 无法表示的世纪闰日。保留原日期和钟面，不移到相邻日期。"""
+
+    year: int
+    clock: time
+    month: ClassVar[int] = 2
+    day: ClassVar[int] = 29
+
+    def __post_init__(self) -> None:
+        if not _julian_only_leap_year(self.year):
+            raise ValueError("expected a Julian-only leap day")
+
+    def timetz(self) -> time:
+        return self.clock
+
+    def __str__(self) -> str:
+        return f"{self.year:04d}-02-29 {self.clock} (Julian)"
+
+
+CalendarTime = datetime | JulianLeapTime
+
+
+def calendar_clock(year: int, month: int, day: int, clock: time) -> CalendarTime:
+    if month == 2 and day == 29 and _julian_only_leap_year(year):
+        return JulianLeapTime(year, clock)
+    return datetime(year, month, day, clock.hour, clock.minute, clock.second, clock.microsecond, tzinfo=clock.tzinfo)
+
+
 @dataclass(frozen=True, slots=True)
 class TermInstant:
     name: str
-    at: datetime
+    at: CalendarTime
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,8 +59,8 @@ class MonthCommander:
     name: str
     element: Wuxing
     stems: tuple[Tiangan, ...]
-    start_at: datetime
-    end_at: datetime
+    start_at: CalendarTime
+    end_at: CalendarTime
 
 
 class SeasonalState(StrEnum):
@@ -102,15 +136,12 @@ _COMMANDERS = {
 }
 
 
-def calendar_datetime(time: SolarTime, zone: timezone | None) -> datetime:
-    return datetime(
-        time.get_year(),
-        time.get_month(),
-        time.get_day(),
-        time.get_hour(),
-        time.get_minute(),
-        time.get_second(),
-        tzinfo=zone,
+def calendar_datetime(value: SolarTime, zone: timezone | None) -> CalendarTime:
+    return calendar_clock(
+        value.get_year(),
+        value.get_month(),
+        value.get_day(),
+        time(value.get_hour(), value.get_minute(), value.get_second(), tzinfo=zone),
     )
 
 

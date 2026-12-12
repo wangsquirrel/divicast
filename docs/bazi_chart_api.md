@@ -39,7 +39,7 @@ if flow.major_cycle:
 
 ### 原局与单柱
 
-`chart.natal` 返回 `NatalDetails`，初次访问时计算。只查原局不会创建大运列表。新旧工厂仍按原有契约完成基础装配及启发式分析。
+`chart.natal` 和 `chart.luck` 是只读属性，各自首次访问时计算并缓存。`chart.natal` 返回 `NatalDetails`。只查原局不会创建大运列表。新旧工厂仍按原有契约完成基础装配及启发式分析。
 
 | 属性 | 含义 |
 | --- | --- |
@@ -53,7 +53,9 @@ if flow.major_cycle:
 | `shensha`、`void_hits` | 每条 `ShenshaHit` 记录星名 `star`、命中柱 `target`、参照柱 `sources`、所查依据 `basis` 与命中内容 `matched`。同星可以有多条来源。`void_hits` 只筛选空亡命中。 |
 | `relations` | 原局的干支组合，详见下文 |
 
-单柱的 `pillar` 是合法干支值，`gan`、`zhi` 是天干、地支，`ten_god` 为天干相对原局日主的十神。日干对自身仍为比肩。`hidden_stems` 中每个藏干都有天干、角色和十神，`main_stem` 为本气。另提供 `nayin`、`xun`、`xun_void`、`day_master_stage`（星运）、`self_stage`（自坐）。本柱旬空与按年柱、日柱查出的空亡命中分开读取。
+单柱的 `ganzhi` 是 `SixtyJiazi`。例如原局月柱用 `chart.natal.month.ganzhi`，第一步大运用 `chart.luck.major_cycle(1).pillar.ganzhi`。旧报告的 `pillar` 仍为字符串。
+
+`gan`、`zhi` 是天干、地支，`ten_god` 为天干相对原局日主的十神。日干对自身仍为比肩。`hidden_stems` 中每个藏干都有天干、角色和十神，`main_stem` 为本气。另提供 `nayin`、`xun`、`xun_void`、`day_master_stage`（星运）、`self_stage`（自坐）。本柱旬空与按年柱、日柱查出的空亡命中分开读取。
 
 ### 排运与流时
 
@@ -80,7 +82,7 @@ if flow.major_cycle:
 
 计算规则按项目独立选择。每个取值代表一种算法，同一盘只应用一次。新工厂接受不可变的 `BirthChartRules`，兼容原有字符串。未显式选择的规则沿用原有行为。旧构造函数和 `create` 的参数、警告和旧记录兼容性见[时间与起运方案](bazi_time_and_luck_design.md)。出生地时间和归一化钟面保持各自的验证方式。
 
-除出生地工厂的 `day_hour_basis` 外，以下规则都通过 `BirthChartRules(...)` 传入。各项为 `StrEnum`，可用 `.value` 保存配置。无效值报 `ValueError`，拼错参数名报 `TypeError`。所有规则从 `chart.rules` 读取，时间基准从 `chart.time_context` 读取。已弃用入口的 `rules` 保持为 `None`。
+出生地工厂通过 `day_hour_basis` 选择时间基准，其余选项通过 `BirthChartRules(...)` 传入。构造时可用枚举或对应字符串，读回时启用的选项均为 `StrEnum`，可以用 `.value` 保存。例如 `chart.rules.day_rollover.value` 和出生地盘的 `chart.time_context.day_hour_basis.value`。显式关闭的选项为 `None`。无效值报 `ValueError`，拼错参数名报 `TypeError`。已弃用入口的 `rules` 保持为 `None`。旧报告序列化仍使用字符串。
 
 | 参数及枚举 | 默认 | 可选取法和影响 |
 | --- | --- | --- |
@@ -88,9 +90,9 @@ if flow.major_cycle:
 | `day_rollover` · `DayRollover` | `MIDNIGHT` | `ZI_HOUR` 在 23 点换日。两种规则晚子时均按次日日干起时。 |
 | `luck_start_method` · `LuckStartMethod` | `TYME_SECONDS` | `LUNAR_MINUTES` 和 `TRADITIONAL_DOUBLE_HOURS`，影响起运间隔、交接时间、童限和当前大运。 |
 | `minor_fortune` · `MinorFortuneMethod` | `CHILD_LIMIT` | `HOUR_PILLAR`、`FIXED_START`，详见下文。 |
-| `minggong` · `MinggongMethod` | `EIGHTCHAR_OWN_SIGN` | `MONTH_HOUR_SIMPLE` 取农历月和最终时支，返回地支。也可关闭。 |
+| `minggong` · `MinggongMethod` | `EIGHTCHAR_OWN_SIGN` | `MONTH_HOUR_SIMPLE` 用农历月序和最终时支取地支。闰月沿用同名月的月序，例如二月和闰二月均取 2。这是简化算法的约定。也可关闭。 |
 | `minggua` · `MingguaMethod` | `BAZHAI` | `BAZHAI_LICHUN` 用立春年替代农历年，沿用同一九宫算法。也可关闭。[立春年查法](https://knowyourbazi.com/zh-hans/bazhai/) |
-| `taiyuan` · `TaiyuanMethod` | `MONTH_PILLAR` | 默认月干进一、月支进三。`BEFORE_300_DAYS` 取历法时刻前 300 日同一钟面的节月柱，是本库对三百日取法的具体约定。[《三命通会》卷二论胎元](https://zh.wikisource.org/wiki/三命通會/卷二) |
+| `taiyuan` · `TaiyuanMethod` | `MONTH_PILLAR` | 默认月干进一、月支进三。`BEFORE_300_DAYS` 从历法日期回退 300 个历日，保留原时分秒，取该时刻的节月柱。出生地盘以固定东八区计算。[《三命通会》卷二论胎元](https://zh.wikisource.org/wiki/三命通會/卷二) |
 | `life_stage` · `LifeStageMethod` | `TEN_STEMS` | 默认十干阳顺阴逆，戊己随丙丁。`FIVE_ELEMENTS` 五行顺行，水土同生申。影响星运、自坐和读取星运的原有评分。禄神和日禄归时仍按十干临官。[水土同生申的记载](https://zh.wikisource.org/zh-hans/三命通會_(四庫全書本)/卷02) |
 | `month_commander` · `MonthCommanderMethod` | `None` | `SAN_MING_TONG_HUI` 和 `ZI_PING_ZHEN_QUAN_PING_ZHU`。分日取法见下文。 |
 | `season` · `SeasonMethod` | `FOUR_SEASONS` | 默认春木、夏火、秋金、冬水旺。`EARTH_LAST_18_DAYS` 在各季末 18 天改为土旺。旺行所生为相、生旺行为休、克旺行为囚、旺行所克为死。[《五行精纪》](https://zh.wikisource.org/zh-hans/五行精紀) |
@@ -105,9 +107,15 @@ if flow.major_cycle:
 
 - 归一化工厂的输入和历法时刻均无时区。出生地工厂按固定东八区判断交节、排运，日时柱按所选钟面。生日和目标时刻保留当地时间。跨时区比较用实际瞬间，避免夏令时回拨把两个同名钟面合并。
 - 节月按十二节划分，区间含起点、不含终点。当前二十四节气另列。分日规则从交节时刻起以 24 小时为一天，最后一段延至下次交节，遇短月截断。此处是库的边界约定。月支本气、分日司令和季节状态分别计算，司令不替换月支，也不自动参与启发式打分。
-- 大运第一步起点取现行折算结果。后续第 n 步从首运时刻直接加 10 × (n − 1) 个公历年，闰日落在平年时取 2 月末，后续遇闰年恢复 29 日。此为本库对十年一运的具体实现约定。按实际时刻判断交接，原表公历年编号和表龄保留。
+- 首次交运使用折算终点。折算间隔为零时，首运从保留微秒的出生瞬间开始。旧报告的 `start_date` 仍只显示整秒。后续第 n 步从首运时刻直接加 10 × (n − 1) 个公历年，闰日落在平年时取 2 月末，后续遇闰年恢复 29 日。此为本库对十年一运的具体实现约定。按实际时刻判断交接，原表公历年编号和表龄保留。
 - 童限为出生至首次交运，按立春分段，两端裁剪。原局、运柱和各级流时的十神统一以原局日主为参照。原局各干和各支藏干之间保留同字及同五行异字的匹配，不推断根气强弱。
 - 所有神煞先记录命中依据，再生成旧接口的去重名称。原局关系和岁运关系共用规则表。只标记组合，成化、吉凶、旺衰和格局等解盘取舍留在分析层。
+
+### 历史日期
+
+节气、司令和运程的时间边界使用 `CalendarTime`。通常返回 `datetime`。Tyme 按历史历法计算时，少数儒略历世纪闰日无法构造 Python `datetime`，例如 1000 年 2 月 29 日。此时返回 `JulianLeapTime`，用 `year`、`month`、`day` 和 `clock` 读取原历日和钟面。判断历法边界时不要自行替换成 2 月 28 日或 3 月 1 日。
+
+归一化盘的 `chart.at()` 也接受无时区的 `JulianLeapTime`，可以直接用上述首运时刻回查。出生地盘的目标仍须为带偏移的 `datetime`。建盘工厂与 `to_standard_format()` 只接受原有的 `datetime` 输入，旧报告中交节和交运时间按原历法保留中文字符串。[历法与交运边界测试](../tests/test_birth_boundaries.py)
 
 ### 分日与月令本气
 

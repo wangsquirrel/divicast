@@ -48,7 +48,7 @@ def main() -> None:
 
     flow = chart.at(datetime(2025, 3, 4, 12))
     if flow.major_cycle:
-        print("当前大运", flow.major_cycle.pillar, flow.major_cycle.pillar.ten_god)
+        print("当前大运", flow.major_cycle.pillar.ganzhi, flow.major_cycle.pillar.ten_god)
     print("流年、流月、流日、流时", flow.pillars, "小运", flow.minor)
     for event in flow.relations(through=PillarPosition.FLOW_YEAR):
         print(event.name, "、".join(f"{p.value}({v})" for p, v in zip(event.positions, event.values, strict=True)))

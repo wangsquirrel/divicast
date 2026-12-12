@@ -2,7 +2,6 @@ import datetime
 import warnings
 from collections.abc import Sequence
 from contextvars import ContextVar
-from functools import cached_property
 from typing import Literal, Self
 
 from tyme4py import eightchar, lunar, solar
@@ -24,7 +23,7 @@ from .flow import TargetFlowDetails, calculate_flow
 from .local_time import UTC8, TimeContext, resolve_local_time
 from .luck import LuckSchedule, LuckTimeline
 from .rules import BirthChartRules, DayHourBasis, LifeStageMethod, MingguaMethod, TaiyuanMethod
-from .terms import flow_year_number
+from .terms import CalendarTime, flow_year_number
 
 _DEPRECATED = "Use BirthChart.from_normalized_time() or BirthChart.from_local_time()."
 _legacy_factory = ContextVar("birth_chart_legacy_factory", default=False)
@@ -94,6 +93,8 @@ class BirthChart:
     _bazi: eightchar.EightChar
     _solar_time: solar.SolarTime
     _luck: LuckSchedule
+    _natal_cache: NatalDetails | None
+    _luck_cache: LuckTimeline | None
     _calc_rules: dict[str, str]
 
     # 命盘里除了四柱之外的其他属性
@@ -130,18 +131,22 @@ class BirthChart:
     def gender(self) -> Gender:
         return self._gender
 
-    @cached_property
+    @property
     def natal(self) -> NatalDetails:
         """只查原局，无需指定目标时刻。"""
-        return build_natal(self)
+        if self._natal_cache is None:
+            self._natal_cache = build_natal(self)
+        return self._natal_cache
 
-    @cached_property
+    @property
     def luck(self) -> LuckTimeline:
         """起运依据与按需查询的大运、童限和流年。"""
-        return LuckTimeline._from_chart(self)
+        if self._luck_cache is None:
+            self._luck_cache = LuckTimeline._from_chart(self)
+        return self._luck_cache
 
-    def at(self, target_dt: datetime.datetime) -> TargetFlowDetails:
-        """归一化盘传同一钟面的 naive 时间，出生地盘传带偏移的瞬间。"""
+    def at(self, target_dt: CalendarTime) -> TargetFlowDetails:
+        """归一化盘传同一钟面的无时区时间（包括儒略历闰日），出生地盘传带偏移的 datetime。"""
         return calculate_flow(self, target_dt)
 
     @classmethod
@@ -228,7 +233,7 @@ class BirthChart:
         fold: Literal[0, 1] | None = None, rules: BirthChartRules | None = None,
     ) -> Self:
         """按出生瞬间判交节，按出生地民用时间或真太阳时定日、时柱。"""
-        context = resolve_local_time(local_dt, timezone, DayHourBasis(day_hour_basis).value, longitude, fold)
+        context = resolve_local_time(local_dt, timezone, day_hour_basis, longitude, fold)
         return cls._from_time(context.civil_datetime, gender, rules, context)
 
     @classmethod
@@ -261,7 +266,8 @@ class BirthChart:
 
     def assemble(self) -> None:
         """装配盘面和各柱信息；构造过程会自动调用。"""
-        self.__dict__.pop("natal", None)
+        self._natal_cache = None
+        self._luck_cache = None
         rules = self.rules or BirthChartRules()
         shensha_by_pillar, self._shensha_hits = collect_shensha(self.pillars, self._gender, rules.tianyi, rules.sanqi)
         pillar_infos = [
@@ -283,7 +289,12 @@ class BirthChart:
         self.term = solar.SolarTermDay(term, days_since_term)
 
         if rules.taiyuan == TaiyuanMethod.BEFORE_300_DAYS:
-            earlier = self._solar_time.next(-300 * 86400)
+            # 按历日回退，保留取节钟面。Tyme 1.5.1 的负秒位移在跨日时会截断。
+            day = solar_day.next(-300)
+            earlier = solar.SolarTime.from_ymd_hms(
+                day.get_year(), day.get_month(), day.get_day(),
+                self._solar_time.get_hour(), self._solar_time.get_minute(), self._solar_time.get_second(),
+            )
             self.taiyuan = self.calc_eightchar(earlier.get_lunar_hour(), self._calc_rules).get_month().get_name()
         else:
             self.taiyuan = self._bazi.get_fetal_origin().get_name()
@@ -335,17 +346,6 @@ class BirthChart:
             return str(self._bazi.get_own_sign().get_name())
         if method != "month_hour_simple":
             return ""
-        lunar_month = self._solar_time.get_solar_day().get_lunar_day().get_month()
-        if lunar_month is None:
-            return ""
-
-        hour_zhi = self.bihourzhu.zhi
-        month_zhi = Dizhi.Yin.next(lunar_month - 1)
-
-        month_index = (month_zhi.num - Dizhi.Yin.num + 12) % 12 + 1
-        hour_index = hour_zhi.num + 1
-        ming_index = (month_index + hour_index - 1) % 12
-        if ming_index == 0:
-            ming_index = 12
-        ming_zhi = Dizhi.Yin.next(ming_index - 1)
-        return str(ming_zhi)
+        # LunarDay.get_month() 的负号表示闰月。简法按同名月取 1..12 的正月序。
+        month = self._solar_time.get_solar_day().get_lunar_day().get_lunar_month().get_month()
+        return str(Dizhi.Yin.next(month - 1 + self.bihourzhu.zhi.num))

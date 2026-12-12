@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from tyme4py.solar import SolarTime
+
 from ..entities.pillars import FourPillars
 from ..time_utils import four_pillars_from_tyme
 from .details import FourPillarDetails, PillarDetails
@@ -13,7 +15,7 @@ from .local_time import UTC8, resolve_local_time
 from .luck import LuckPhase, MajorCycle
 from .relations import NATAL_POSITIONS, PillarPosition, Relation, find_relations
 from .rules import BirthChartRules
-from .terms import flow_year_number, solar_month
+from .terms import CalendarTime, JulianLeapTime, flow_year_number, solar_month
 
 if TYPE_CHECKING:
     from .birth import BirthChart
@@ -21,7 +23,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TargetFlowDetails(FourPillarDetails):
-    target_datetime: datetime
+    target_datetime: CalendarTime
     flow_year: int
     phase: LuckPhase
     major_cycle: MajorCycle | None
@@ -45,7 +47,7 @@ class TargetFlowDetails(FourPillarDetails):
             (PillarPosition.FLOW_HOUR, self.hour),
         ):
             if column is not None:
-                columns[pos] = column.pillar
+                columns[pos] = column.ganzhi
             if pos == through:
                 break
         events = find_relations(
@@ -55,7 +57,7 @@ class TargetFlowDetails(FourPillarDetails):
         return tuple(e for e in events if any(pos not in NATAL_POSITIONS for pos in e.positions))
 
 
-def calculate_flow(chart: BirthChart, target_dt: datetime) -> TargetFlowDetails:
+def calculate_flow(chart: BirthChart, target_dt: CalendarTime) -> TargetFlowDetails:
     birth_context = chart.time_context
     context = None
     if birth_context is not None:
@@ -68,7 +70,20 @@ def calculate_flow(chart: BirthChart, target_dt: datetime) -> TargetFlowDetails:
             birth_context.longitude,
         )
         target_dt = context.civil_datetime
-    solar = chart._calendar_time(target_dt, context)
+    if isinstance(target_dt, JulianLeapTime):
+        clock = target_dt.clock
+        if clock.tzinfo is not None:
+            raise ValueError("a normalized chart requires a naive JulianLeapTime")
+        solar = SolarTime.from_ymd_hms(
+            target_dt.year,
+            target_dt.month,
+            target_dt.day,
+            clock.hour,
+            clock.minute,
+            clock.second,
+        )
+    else:
+        solar = chart._calendar_time(target_dt, context)
     pillars = four_pillars_from_tyme(chart._eight_char_at(solar, context))
     year_number = flow_year_number(solar)
     luck = chart.luck

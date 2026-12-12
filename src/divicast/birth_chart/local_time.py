@@ -6,9 +6,10 @@ from math import isfinite
 from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo
 
-from pydantic import SerializerFunctionWrapHandler, WrapSerializer, model_validator
+from pydantic import PlainSerializer, SerializerFunctionWrapHandler, WithJsonSchema, WrapSerializer, model_validator
 
-DayHourBasis = Literal["civil", "apparent_solar"]
+from .rules import DayHourBasis
+
 UTC8 = timezone(timedelta(hours=8))
 
 
@@ -48,7 +49,12 @@ class TimeContext:
     timezone: str
     civil_datetime: CivilDateTime
     instant_utc: datetime
-    day_hour_basis: DayHourBasis
+    # 读取为枚举，旧报告和 JSON Schema 仍使用内联字符串枚举。
+    day_hour_basis: Annotated[
+        DayHourBasis,
+        PlainSerializer(lambda value: str(value), return_type=str),
+        WithJsonSchema({"type": "string", "title": "Day Hour Basis", "enum": [basis.value for basis in DayHourBasis]}),
+    ]
     pillar_clock: datetime
     longitude: float | None
     equation_of_time_seconds: float | None
@@ -114,10 +120,10 @@ def _equation_of_time_seconds(instant: datetime) -> float:
 
 
 def resolve_local_time(
-    dt: datetime, timezone_name: str, basis: DayHourBasis, longitude: float | None, fold: int | None = None,
+    dt: datetime, timezone_name: str, basis: DayHourBasis | Literal["civil", "apparent_solar"],
+    longitude: float | None, fold: int | None = None,
 ) -> TimeContext:
-    if basis not in ("civil", "apparent_solar"):
-        raise ValueError("day_hour_basis must be civil or apparent_solar")
+    basis = DayHourBasis(basis)
     if longitude is not None and (
         isinstance(longitude, bool) or not isinstance(longitude, (int, float))
         or not -180 <= longitude <= 180 or not isfinite(longitude)

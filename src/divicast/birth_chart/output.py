@@ -398,6 +398,7 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
         ))
 
     offset = timeline.start_offset
+    start = timeline.start_at
     start_offset = None
     if birth_chart.rules is not None:
         start_offset = StartOffset(
@@ -405,7 +406,7 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
         )
     luck = LuckCycles(
         start_age=timeline.start_age,
-        start_date=str(birth_chart._luck.timing.get_end_time()),
+        start_date=f"{start.year}年{start.month}月{start.day}日 {start.timetz():%H:%M:%S}",
         direction="顺行" if timeline.forward else "逆行",
         start_offset=start_offset,
         major_cycles=major_cycles_list,
@@ -707,6 +708,8 @@ def _collect_chart_shensha(birth_chart: BirthChart) -> List[str]:
 
 
 def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFlow:
+    if not isinstance(target_dt, datetime):
+        raise ValueError("the standard report requires a datetime target")
     flow = birth_chart.at(target_dt)
     timeline = birth_chart.luck
     months = [
@@ -721,7 +724,8 @@ def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFl
     # 仅旧报告保留距首运表年份不足 180 年的查询限制。
     minor = flow.minor if abs(flow.flow_year - timeline.start_at.year) < 180 else None
     return TargetFlow(
-        target_datetime=flow.target_datetime, time_context=flow.time_context, lunar_date=flow.lunar_date,
+        target_datetime=flow.time_context.civil_datetime if flow.time_context else target_dt,
+        time_context=flow.time_context, lunar_date=flow.lunar_date,
         year_pillar=str(flow.year), month_pillar=str(flow.month), day_pillar=str(flow.day), hour_pillar=str(flow.hour),
         year_tengod=str(flow.year.ten_god), month_tengod=str(flow.month.ten_god),
         day_tengod=str(flow.day.ten_god), hour_tengod=str(flow.hour.ten_god),

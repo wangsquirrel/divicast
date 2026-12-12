@@ -3,7 +3,7 @@
 import json
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import FrozenInstanceError, asdict, replace
 from datetime import UTC, datetime, timedelta, timezone
 from itertools import combinations, pairwise, product
 
@@ -346,6 +346,74 @@ class TestCrossRelations(unittest.TestCase):
 
 
 class TestRulesAPI(unittest.TestCase):
+    def test_read_only_chart_views_cannot_mix_two_charts(self):
+        chart = chart_for()
+        other = chart_for(datetime(2024, 3, 6, 4, 30))
+        for name in ("luck", "natal"):
+            with self.subTest(name=name):
+                view = getattr(chart, name)
+                with self.assertRaises(AttributeError):
+                    setattr(chart, name, getattr(other, name))
+                with self.assertRaises(AttributeError):
+                    delattr(chart, name)
+                self.assertIs(view, getattr(chart, name))
+        flow = chart.at(TARGET)
+        self.assertEqual(flow.day.ten_god, Shishen.BiJian)
+        self.assertIs(flow.phase, LuckPhase.MAJOR)
+        self.assertEqual(chart.natal.month.ganzhi, chart.pillars.month)
+        self.assertEqual(flow.year.ganzhi, flow.pillars.year)
+        self.assertEqual(str(flow.major_cycle.pillar.ganzhi), "丁亥")
+        self.assertEqual(str(chart.luck.annual(2025).pillar.ganzhi), "乙巳")
+        self.assertEqual(str(chart.luck.flow_months(2025)[0].pillar.ganzhi), "戊寅")
+        report = to_standard_format(chart, TARGET)
+        self.assertEqual(report.luck_cycles.major_cycles[0].year_range, (1998, 2007))
+        self.assertEqual(report.natal_chart.four_pillars.month.pillar, "甲申")
+
+    def test_enum_reads_and_legacy_json_round_trip(self):
+        for basis in DayHourBasis:
+            for argument in (basis, basis.value):
+                chart = BirthChart.from_local_time(
+                    BIRTH,
+                    Gender.Male,
+                    timezone="Asia/Shanghai",
+                    day_hour_basis=argument,
+                    longitude=121.47,
+                )
+                target = TARGET.replace(tzinfo=UTC)
+                report = to_standard_format(chart, target)
+                restored = StandardBirthChartOutput.model_validate_json(report.model_dump_json())
+                for context in (
+                    chart.time_context,
+                    chart.at(target).time_context,
+                    restored.personal_info.time_context,
+                    restored.target_flow.time_context,
+                ):
+                    self.assertIs(context.day_hour_basis, basis)
+                    self.assertEqual(context.day_hour_basis.value, basis.value)
+                for section in ("personal_info", "target_flow"):
+                    raw = report.model_dump()[section]["time_context"]["day_hour_basis"]
+                    self.assertIs(type(raw), str)
+                    self.assertEqual(raw, basis.value)
+        for mode in ("validation", "serialization"):
+            schema = StandardBirthChartOutput.model_json_schema(mode=mode)
+            self.assertEqual(
+                schema["$defs"]["TimeContext"]["properties"]["day_hour_basis"],
+                {"type": "string", "title": "Day Hour Basis", "enum": ["civil", "apparent_solar"]},
+            )
+
+    def test_rules_restore_strings_to_enums_and_allow_replace(self):
+        rules = BirthChartRules(day_rollover="23:00", minor_fortune="fixed_start", month_commander="san_ming_tong_hui")
+        saved = json.loads(json.dumps(asdict(rules)))
+        restored = BirthChartRules(**saved)
+        for field, value in saved.items():
+            self.assertEqual(getattr(restored, field).value, value)
+        changed = replace(restored, day_rollover=DayRollover.MIDNIGHT, minggua=None)
+        self.assertIsNone(changed.minggua)
+        self.assertIs(changed.day_rollover, DayRollover.MIDNIGHT)
+        self.assertIs(restored.day_rollover, DayRollover.ZI_HOUR)
+        with self.assertRaises(FrozenInstanceError):
+            restored.taiyuan = TaiyuanMethod.BEFORE_300_DAYS
+
     def test_validation_and_compatibility(self):
         rules = BirthChartRules(day_rollover="23:00", luck_start_method="traditional_double_hours")
         self.assertIs(rules.day_rollover, DayRollover.ZI_HOUR)

@@ -32,7 +32,7 @@ class HiddenStem:
 
 @dataclass(frozen=True, slots=True)
 class PillarDetails:
-    pillar: SixtyJiazi
+    ganzhi: SixtyJiazi
     ten_god: Shishen
     hidden_stems: tuple[HiddenStem, ...]
     day_master_stage: TwelveZhangsheng
@@ -40,11 +40,11 @@ class PillarDetails:
 
     @property
     def gan(self) -> Tiangan:
-        return self.pillar.gan
+        return self.ganzhi.gan
 
     @property
     def zhi(self) -> Dizhi:
-        return self.pillar.zhi
+        return self.ganzhi.zhi
 
     @property
     def main_stem(self) -> HiddenStem:
@@ -52,7 +52,7 @@ class PillarDetails:
 
     @property
     def nayin(self) -> Nayin:
-        return self.pillar.get_nayin()
+        return self.ganzhi.get_nayin()
 
     @property
     def xun(self) -> SixtyJiazi:
@@ -60,10 +60,10 @@ class PillarDetails:
 
     @property
     def xun_void(self) -> tuple[Dizhi, Dizhi]:
-        return self.pillar.get_kongwang()
+        return self.ganzhi.get_kongwang()
 
     def __str__(self) -> str:
-        return str(self.pillar)
+        return str(self.ganzhi)
 
 
 def life_stage(stem: Tiangan, branch: Dizhi, method: LifeStageMethod) -> TwelveZhangsheng:

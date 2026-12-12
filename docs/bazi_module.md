@@ -53,7 +53,7 @@
 - `from_local_time(local_dt, gender, *, timezone, day_hour_basis="civil", longitude=None, fold=None, rules=None)` 接受出生地民用记录或已知瞬间。年、月柱和起运按固定东八区历法时刻计算，日、时柱按出生地所选钟面计算。目标流时传带偏移的瞬间。
 - 八字默认零点换日，23:00 至 23:59:59 保留当天日柱，时干按次日推算。选择 `BirthChartRules(day_rollover="23:00")` 可让日柱同时进到次日。起运默认按秒折算，可选 `lunar_minutes` 按分钟折算，或 `traditional_double_hours` 按天数和时辰数折算。
 - 旧构造函数和 `create` 会发出弃用警告，保留原参数和结果。[时间验证、输出和迁移说明](bazi_time_and_luck_design.md)
-- 古代日期沿用 Tyme 的儒略历／格里历切换。1582-10-04 的下一天是 1582-10-15，中间十个日期传入会报错。改革前直接传 Python 延伸格里历日期，两者对同一日期数字的解释不同。[美国海军天文台历法说明](https://aa.usno.navy.mil/data/JulianDate)
+- 古代日期沿用 Tyme 的儒略历／格里历切换。1582-10-04 的下一天是 1582-10-15，中间十个日期传入会报错。儒略历独有的闰日见[历史日期](bazi_chart_api.md#历史日期)。改革前直接传 Python 延伸格里历日期，两者对同一日期数字的解释不同。[美国海军天文台历法说明](https://aa.usno.navy.mil/data/JulianDate)
 
 ### 2. 四柱基础盘面
 

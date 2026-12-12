@@ -6,6 +6,7 @@ from typing import assert_type
 from divicast.birth_chart import (
     BirthChart,
     BirthChartRules,
+    CalendarTime,
     DayHourBasis,
     DayRollover,
     FlowMonth,
@@ -14,6 +15,8 @@ from divicast.birth_chart import (
     LuckStartMethod,
     LuckTimeline,
     MajorCycle,
+    MinggongMethod,
+    MingguaMethod,
     MinorFortuneMethod,
     MonthCommanderMethod,
     NatalDetails,
@@ -36,9 +39,12 @@ rules = BirthChartRules(
 chart = BirthChart.from_normalized_time(birth, Gender.Male, rules=rules)
 assert_type(chart, BirthChart)
 assert_type(chart.natal, NatalDetails)
-assert_type(chart.natal.month.pillar, SixtyJiazi)
+assert_type(chart.natal.month.ganzhi, SixtyJiazi)
+assert_type(chart.luck.major_cycle(1).pillar.ganzhi, SixtyJiazi)
 assert_type(chart.natal.month.main_stem.stem, Tiangan)
 assert_type(chart.luck, LuckTimeline)
+assert_type(chart.luck.start_at, CalendarTime)
+assert_type(chart.at(chart.luck.start_at), TargetFlowDetails)
 assert_type(chart.luck.major_cycles(), tuple[MajorCycle, ...])
 assert_type(chart.luck.flow_months(2025), tuple[FlowMonth, ...])
 flow = chart.at(when)
@@ -57,3 +63,17 @@ local = BirthChart.from_local_time(
     rules=legacy_strings,
 )
 assert_type(local, BirthChart)
+assert_type(legacy_strings.day_rollover, DayRollover)
+assert_type(legacy_strings.luck_start_method, LuckStartMethod)
+assert_type(legacy_strings.minggong, MinggongMethod | None)
+assert_type(legacy_strings.minggua, MingguaMethod | None)
+assert_type(BirthChartRules(minor_fortune="fixed_start").minor_fortune, MinorFortuneMethod)
+assert_type(rules.minor_fortune, MinorFortuneMethod)
+saved_settings: dict[str, str] = {
+    "day_rollover": legacy_strings.day_rollover.value,
+    "luck_start_method": rules.luck_start_method.value,
+    "minor_fortune": rules.minor_fortune.value,
+}
+if local.time_context is not None:
+    assert_type(local.time_context.day_hour_basis, DayHourBasis)
+    saved_settings["day_hour_basis"] = local.time_context.day_hour_basis.value

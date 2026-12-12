@@ -23,11 +23,12 @@ from .rules import (
     TaiyuanMethod,
     TianyiMethod,
 )
-from .terms import MonthCommander, SeasonalState, SolarMonth, TermInstant
+from .terms import CalendarTime, JulianLeapTime, MonthCommander, SeasonalState, SolarMonth, TermInstant
 
 __all__ = [
     "BirthChart",
     "BirthChartRules",
+    "CalendarTime",
     "ChildhoodYear",
     "DayHourBasis",
     "DayRollover",
@@ -36,6 +37,7 @@ __all__ = [
     "FlowYear",
     "Gender",
     "HiddenStem",
+    "JulianLeapTime",
     "LifeStageMethod",
     "LuckOffset",
     "LuckPhase",
