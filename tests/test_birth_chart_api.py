@@ -7,6 +7,8 @@ from dataclasses import FrozenInstanceError, asdict, replace
 from datetime import UTC, datetime, timedelta, timezone
 from itertools import combinations, pairwise, product
 
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
 from divicast.birth_chart import (
     BirthChart,
     BirthChartRules,
@@ -329,6 +331,29 @@ class TestCrossRelations(unittest.TestCase):
 
 
 class TestRulesAPI(unittest.TestCase):
+    def test_pydantic_consumers_can_load_partial_and_legacy_rules(self):
+        class Config(BaseModel):
+            rules: BirthChartRules
+
+        adapter = TypeAdapter(BirthChartRules)
+        schema = adapter.json_schema()
+        self.assertFalse(schema.get("required"))
+        defaults = json.loads(json.dumps(asdict(BirthChartRules())))
+        self.assertEqual({k: v["default"] for k, v in schema["properties"].items()}, defaults)
+        legacy = {"day_rollover": "23:00", "luck_start_method": "tyme_seconds", "minggong": None, "minggua": "bazhai"}
+        for saved in ({}, {"day_rollover": "23:00"}, legacy):
+            with self.subTest(saved=saved):
+                expected = BirthChartRules(**saved)
+                config = Config.model_validate({"rules": saved})
+                for rules in (config.rules, adapter.validate_json(json.dumps(saved))):
+                    self.assertEqual(rules, expected)
+                    for name in defaults:
+                        self.assertIs(getattr(rules, name), getattr(expected, name))
+                self.assertEqual(Config.model_validate_json(config.model_dump_json()), config)
+        for invalid in ({"season": None}, {"day_rollover": "noon"}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                Config.model_validate({"rules": invalid})
+
     def test_read_only_chart_views_cannot_mix_two_charts(self):
         chart = chart_for()
         other = chart_for(datetime(2024, 3, 6, 4, 30))

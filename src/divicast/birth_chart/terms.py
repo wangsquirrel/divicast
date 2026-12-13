@@ -136,12 +136,12 @@ _COMMANDERS = {
 }
 
 
-def calendar_datetime(value: SolarTime, zone: timezone | None) -> CalendarTime:
+def calendar_datetime(value: SolarTime, zone: timezone | None, *, microsecond: int = 0) -> CalendarTime:
     return calendar_clock(
         value.get_year(),
         value.get_month(),
         value.get_day(),
-        time(value.get_hour(), value.get_minute(), value.get_second(), tzinfo=zone),
+        time(value.get_hour(), value.get_minute(), value.get_second(), microsecond, tzinfo=zone),
     )
 
 
@@ -191,6 +191,8 @@ def solar_month(
     zone: timezone | None,
     commander: MonthCommanderMethod | None,
     season: SeasonMethod,
+    *,
+    microsecond: int,
 ) -> SolarMonth:
     term = time.get_term()
     jie = preceding_jie(term)
@@ -198,8 +200,8 @@ def solar_month(
     start = jie.get_julian_day().get_solar_time()
     end = next_jie.get_julian_day().get_solar_time()
     # Tyme 时间差遵守 1582 年的历法切换，直接用 datetime 相减会多算十天。
-    elapsed = timedelta(seconds=time.subtract(start))
-    remaining = timedelta(seconds=end.subtract(time))
+    elapsed = timedelta(seconds=time.subtract(start), microseconds=microsecond)
+    remaining = timedelta(seconds=end.subtract(time), microseconds=-microsecond)
     index = (branch.num - Dizhi.Yin.num) % 12
     dominant = (Wuxing.Wood, Wuxing.Fire, Wuxing.Metal, Wuxing.Water)[index // 3]
     if season == SeasonMethod.EARTH_LAST_18_DAYS and index % 3 == 2 and remaining <= timedelta(days=18):

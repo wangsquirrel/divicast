@@ -100,7 +100,8 @@ def calculate_flow(chart: BirthChart, target_dt: CalendarTime) -> TargetFlowDeta
         day=luck._describe(pillars.day),
         hour=luck._describe(pillars.hour),
         solar_month=solar_month(
-            solar, pillars.month.zhi, UTC8 if context else None, rules.month_commander, rules.season
+            solar, pillars.month.zhi, UTC8 if context else None, rules.month_commander, rules.season,
+            microsecond=target_dt.timetz().microsecond,
         ),
         flow_year=year_number,
         phase=phase,

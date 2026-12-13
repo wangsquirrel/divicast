@@ -80,7 +80,7 @@ if flow.major_cycle:
 
 ## 二、规则与兼容
 
-计算规则按项目独立选择。每个取值代表一种算法，同一盘只应用一次。新工厂接受不可变的 `BirthChartRules`，兼容原有字符串。未显式选择的规则沿用原有行为。旧构造函数和 `create` 的参数、警告和旧记录兼容性见[时间与起运方案](bazi_time_and_luck_design.md)。出生地时间和归一化钟面保持各自的验证方式。
+新工厂接受不可变的 `BirthChartRules`。调用者可独立选择各项算法，只需传入想改变的选项。用 `BirthChartRules(**config)`、Pydantic 模型字段或 `TypeAdapter(BirthChartRules)` 读取部分配置和旧版四项配置时，缺省字段均取下表默认值。旧构造函数和 `create` 的参数、警告和迁移方式见[时间与起运方案](bazi_time_and_luck_design.md#旧调用及迁移)。
 
 出生地工厂通过 `day_hour_basis` 选择时间基准，其余选项通过 `BirthChartRules(...)` 传入。构造时可用枚举或对应字符串，读回时启用的选项均为 `StrEnum`，可以用 `.value` 保存。例如 `chart.rules.day_rollover.value` 和出生地盘的 `chart.time_context.day_hour_basis.value`。显式关闭的选项为 `None`。无效值报 `ValueError`，拼错参数名报 `TypeError`。已弃用入口的 `rules` 保持为 `None`。旧报告序列化仍使用字符串。
 
@@ -90,7 +90,7 @@ if flow.major_cycle:
 | `day_rollover` · `DayRollover` | `MIDNIGHT` | `ZI_HOUR` 在 23 点换日。两种规则晚子时均按次日日干起时。 |
 | `luck_start_method` · `LuckStartMethod` | `TYME_SECONDS` | `LUNAR_MINUTES` 和 `TRADITIONAL_DOUBLE_HOURS`，影响起运间隔、交接时间、童限和当前大运。 |
 | `minor_fortune` · `MinorFortuneMethod` | `CHILD_LIMIT` | `HOUR_PILLAR`、`FIXED_START`，详见下文。 |
-| `minggong` · `MinggongMethod` | `EIGHTCHAR_OWN_SIGN` | `MONTH_HOUR_SIMPLE` 用农历月序和最终时支取地支。闰月沿用同名月的月序，例如二月和闰二月均取 2。这是简化算法的约定。也可关闭。 |
+| `minggong` · `MinggongMethod` | `EIGHTCHAR_OWN_SIGN` | `MONTH_HOUR_SIMPLE` 用农历月序和最终时支取地支。闰月沿用同名月的月序，例如二月和闰二月均取 2。也可关闭。 |
 | `minggua` · `MingguaMethod` | `BAZHAI` | `BAZHAI_LICHUN` 用立春年替代农历年，沿用同一九宫算法。也可关闭。[立春年查法](https://knowyourbazi.com/zh-hans/bazhai/) |
 | `taiyuan` · `TaiyuanMethod` | `MONTH_PILLAR` | 默认月干进一、月支进三。`BEFORE_300_DAYS` 从历法日期回退 300 个历日，保留原时分秒，取该时刻的节月柱。出生地盘以固定东八区计算。[《三命通会》卷二论胎元](https://zh.wikisource.org/wiki/三命通會/卷二) |
 | `life_stage` · `LifeStageMethod` | `TEN_STEMS` | 默认十干阳顺阴逆，戊己随丙丁。`FIVE_ELEMENTS` 五行顺行，水土同生申。影响星运、自坐和读取星运的原有评分。禄神和日禄归时仍按十干临官。[水土同生申的记载](https://zh.wikisource.org/zh-hans/三命通會_(四庫全書本)/卷02) |
@@ -106,8 +106,9 @@ if flow.major_cycle:
 ## 三、计算边界
 
 - 归一化工厂的输入和历法时刻均无时区。出生地工厂按固定东八区判断交节、排运，日时柱按所选钟面。生日和目标时刻保留当地时间。跨时区比较用实际瞬间，避免夏令时回拨把两个同名钟面合并。
-- 节月按十二节划分，区间含起点、不含终点。当前二十四节气另列。分日规则从交节时刻起以 24 小时为一天，最后一段延至下次交节，遇短月截断。此处是库的边界约定。月支本气、分日司令和季节状态分别计算，司令不替换月支，也不自动参与启发式打分。
-- 首次交运使用折算终点。折算间隔为零时，首运从保留微秒的出生瞬间开始。旧报告的 `start_date` 仍只显示整秒。后续第 n 步从首运时刻直接加 10 × (n − 1) 个公历年，闰日落在平年时取 2 月末，后续遇闰年恢复 29 日。此为本库对十年一运的具体实现约定。按实际时刻判断交接，原表公历年编号和表龄保留。
+- 节月按十二节划分，区间含起点、不含终点。`elapsed` 和 `remaining` 保留出生或查询时刻的微秒。交节时刻按 Tyme 的整秒值确定。分日规则从交节时刻起以 24 小时为一天，最后一段延至下次交节，遇短月截断。月支本气、分日司令和季节状态分别计算，司令不替换月支，也不自动参与启发式打分。
+- 首次交运使用[起运折算](bazi_time_and_luck_design.md#3-起运折算及-tyme-的复用边界)的终点。零间隔从实际出生瞬间开始。旧报告的 `start_date` 仍只显示整秒。按实际时刻判断交接，原表公历年编号和表龄保留。
+- 后续第 n 步从首运时刻直接加 10 × (n − 1) 个公历年。2 月 29 日落在平年时取 2 月末。周年落在 Tyme 历法缺失的 1582 年 10 月 5 至 14 日时，统一顺延至 10 月 15 日同一钟点。这两种调整只影响当次交接。直接向建盘或查询接口传入缺失历日仍会报错。
 - 童限为出生至首次交运，按立春分段，两端裁剪。原局、运柱和各级流时的十神统一以原局日主为参照。原局各干和各支藏干之间保留同字及同五行异字的匹配，不推断根气强弱。
 - 所有神煞先记录命中依据，再生成旧接口的去重名称。原局关系和岁运关系共用规则表。只标记组合，成化、吉凶、旺衰和格局等解盘取舍留在分析层。
 

@@ -52,7 +52,9 @@ def from_local_time(
 | `calc_rules={"minggong": "month_hour_simple"}` | `rules=BirthChartRules(minggong="month_hour_simple")`。旧程序若用其他字符串使某项返回空，迁移时显式设该项为 `None` |
 | 自定义 `analysis_framework`、`favorability` 等历史输出标签 | 旧入口继续按原方式输出。新规则对象只列能选择的算法。依赖自定义标签的调用方可继续走旧接口，业务自定义标签在迁移时由调用方保存 |
 
-新工厂可用的同一版本，将 `BirthChart.__init__(birth_solar, gender, calc_rules=None)` 和 `BirthChart.create(dt, gender, calc_rules=None)` 标为 deprecated。保留原导入路径、参数名、位置传参、naive 时间校验、规则字典的既有处理、默认算法及序列化结果。旧字典里原本被忽略的键仍按原语义处理，包括同名的 `luck_start_method`。旧入口继续使用当前 Tyme 起运 provider；新规则对象指定的是明确定义的算法，依赖进程级自定义 provider 的应用可留在兼容入口。
+`BirthChart.__init__(birth_solar, gender, calc_rules=None)` 和 `BirthChart.create(dt, gender, calc_rules=None)` 已标为 deprecated。保留原导入路径、参数名、位置传参、naive 时间校验、规则字典的既有处理及默认排盘的序列化结果。旧字典里原本被忽略的键仍按原语义处理，包括同名的 `luck_start_method`。旧入口继续使用当前 Tyme 起运 provider。新规则对象指定的是明确定义的算法，依赖进程级自定义 provider 的应用可留在兼容入口。
+
+**闰月简化命宫的复算差异。** 选择 `minggong="month_hour_simple"` 时，新旧入口均已修正把闰月标记当作负月序的问题。以 2023-03-22 00:00 男命为例，闰二月按 2 计算，命宫由亥改为卯。已保存的报告仍可原样读取，复算旧盘时需留意这项变化。默认命宫算法不受影响。
 
 沿用项目已有的弃用标记机制，标记作用于两个调用入口，类本身仍是工厂返回的正式类型。每次直接使用旧入口只产生一次指向调用方的 `DeprecationWarning`，提示迁移到 `from_normalized_time`；新工厂调用共用的内部装配过程，不触发弃用告警。此次提案不设移除版本。
 
@@ -119,8 +121,10 @@ report = to_standard_format(solar, datetime(2026, 2, 3, 20, 5, tzinfo=timezone.u
 | 对外取值 | 直接调用的 Tyme 1.5.1 实例 | 输出区别 |
 | --- | --- | --- |
 | `tyme_seconds` | `DefaultChildLimitProvider().get_info(birth_time, jie)` | 按相差秒数折算，三天一岁，一天四个月，余量折到起运的时、分。 |
-| `lunar_minutes` | `LunarSect2ChildLimitProvider().get_info(birth_time, jie)` | 先舍去不满一分钟的实际时间差，再按三日一岁折到小时。 |
+| `lunar_minutes` | `LunarSect2ChildLimitProvider` 的 `get_info` 和 `next` | 取出生瞬间与所选节令之间的完整分钟数，每分钟折两小时。交运时刻保留出生微秒。 |
 | `traditional_double_hours` | `LunarSect1ChildLimitProvider().get_info(birth_time, jie)` | 按两端日期和时辰的差折算，三天一岁、一个时辰十天。Tyme 处理两端的时辰及借日，非简单的总秒数除以两小时。 |
+
+分钟法对实际间隔向下取整。距所选节令 59.5 秒时出生即交运，恰满 60 秒时起运间隔为两小时，顺行和逆行相同。Tyme 的钟面只精确到秒。若舍去出生微秒会把距未来节令的间隔凑满一分钟，先把出生钟面向上取整到秒交给 `get_info` 求折算量，再用 `next` 将折算量加到原出生钟面。选节和四柱仍用原始输入。
 
 三种折算器都返回 Tyme 的 `ChildLimitInfo`。以第 2 节的男命为例，阳年顺行，取下一节惊蛰。按秒法和按时辰法的起运时刻分别是 **2036-01-02 16:05** 和 **2036-01-04 04:05**（固定 UTC+08:00）。
 

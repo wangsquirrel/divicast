@@ -193,6 +193,7 @@ class BirthChart:
         self._pillars = four_pillars_from_tyme(self._bazi)
         self._luck = LuckSchedule.calculate(
             self._solar_time, self.pillars, gender, rules.luck_start_method if rules else None,
+            microsecond=birth_solar.microsecond,
         )
 
         self.assemble()

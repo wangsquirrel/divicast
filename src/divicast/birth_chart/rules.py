@@ -77,38 +77,36 @@ class SanqiMethod(StrEnum):
 class BirthChartRules:
     """构造时接受枚举或相应的配置字符串。读取属性始终得到枚举或显式关闭的 None。"""
 
-    day_rollover: DayRollover
-    luck_start_method: LuckStartMethod
-    minggong: MinggongMethod | None
-    minggua: MingguaMethod | None
-    minor_fortune: MinorFortuneMethod
-    taiyuan: TaiyuanMethod
-    life_stage: LifeStageMethod
-    month_commander: MonthCommanderMethod | None
-    season: SeasonMethod
-    tianyi: TianyiMethod
-    sanqi: SanqiMethod
+    # Pydantic 从 dataclass 字段读取默认值，构造函数复用同一组定义。
+    day_rollover: DayRollover = DayRollover.MIDNIGHT
+    luck_start_method: LuckStartMethod = LuckStartMethod.TYME_SECONDS
+    minggong: MinggongMethod | None = MinggongMethod.EIGHTCHAR_OWN_SIGN
+    minggua: MingguaMethod | None = MingguaMethod.BAZHAI
+    minor_fortune: MinorFortuneMethod = MinorFortuneMethod.CHILD_LIMIT
+    taiyuan: TaiyuanMethod = TaiyuanMethod.MONTH_PILLAR
+    life_stage: LifeStageMethod = LifeStageMethod.TEN_STEMS
+    month_commander: MonthCommanderMethod | None = None
+    season: SeasonMethod = SeasonMethod.FOUR_SEASONS
+    tianyi: TianyiMethod = TianyiMethod.GENG_CHOU_WEI
+    sanqi: SanqiMethod = SanqiMethod.ORDERED_OR_REVERSED
 
     def __init__(
         self,
         *,
-        day_rollover: DayRollover | Literal["00:00", "23:00"] = DayRollover.MIDNIGHT,
+        day_rollover: DayRollover | Literal["00:00", "23:00"] = day_rollover,
         luck_start_method: LuckStartMethod
-        | Literal["tyme_seconds", "traditional_double_hours", "lunar_minutes"] = LuckStartMethod.TYME_SECONDS,
-        minggong: MinggongMethod
-        | Literal["eightchar_own_sign", "month_hour_simple"]
-        | None = MinggongMethod.EIGHTCHAR_OWN_SIGN,
-        minggua: MingguaMethod | Literal["bazhai", "bazhai_lichun"] | None = MingguaMethod.BAZHAI,
-        minor_fortune: MinorFortuneMethod
-        | Literal["child_limit", "hour_pillar", "fixed_start"] = MinorFortuneMethod.CHILD_LIMIT,
-        taiyuan: TaiyuanMethod | Literal["month_pillar", "before_300_days"] = TaiyuanMethod.MONTH_PILLAR,
-        life_stage: LifeStageMethod | Literal["ten_stems", "five_elements"] = LifeStageMethod.TEN_STEMS,
+        | Literal["tyme_seconds", "traditional_double_hours", "lunar_minutes"] = luck_start_method,
+        minggong: MinggongMethod | Literal["eightchar_own_sign", "month_hour_simple"] | None = minggong,
+        minggua: MingguaMethod | Literal["bazhai", "bazhai_lichun"] | None = minggua,
+        minor_fortune: MinorFortuneMethod | Literal["child_limit", "hour_pillar", "fixed_start"] = minor_fortune,
+        taiyuan: TaiyuanMethod | Literal["month_pillar", "before_300_days"] = taiyuan,
+        life_stage: LifeStageMethod | Literal["ten_stems", "five_elements"] = life_stage,
         month_commander: MonthCommanderMethod
         | Literal["san_ming_tong_hui", "zi_ping_zhen_quan_ping_zhu"]
-        | None = None,
-        season: SeasonMethod | Literal["four_seasons", "earth_last_18_days"] = SeasonMethod.FOUR_SEASONS,
-        tianyi: TianyiMethod | Literal["geng_chou_wei", "geng_yin_wu"] = TianyiMethod.GENG_CHOU_WEI,
-        sanqi: SanqiMethod | Literal["ordered_or_reversed", "consecutive_forward"] = SanqiMethod.ORDERED_OR_REVERSED,
+        | None = month_commander,
+        season: SeasonMethod | Literal["four_seasons", "earth_last_18_days"] = season,
+        tianyi: TianyiMethod | Literal["geng_chou_wei", "geng_yin_wu"] = tianyi,
+        sanqi: SanqiMethod | Literal["ordered_or_reversed", "consecutive_forward"] = sanqi,
     ) -> None:
         def set_rule(field: str, method: type[StrEnum], value: str | None) -> None:
             if value is None:

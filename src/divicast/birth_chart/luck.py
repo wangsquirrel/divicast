@@ -36,6 +36,27 @@ if TYPE_CHECKING:
     from .birth import BirthChart
 
 
+def _minute_timing(birth: SolarTime, jie: SolarTerm, microsecond: int) -> ChildLimitInfo:
+    """按实际间隔取整分钟，折算和历法加法均由 Tyme 完成。"""
+    provider = LunarSect2ChildLimitProvider()
+    if microsecond:
+        seconds = jie.get_julian_day().get_solar_time().subtract(birth)
+        # 只有未来节距整秒钟面恰为整分钟时，舍掉出生微秒才会多算一分钟。
+        # 向节令方向取整只用于求间隔，交运终点仍从原出生钟面起算。
+        if seconds > 0 and seconds % 60 == 0:
+            offset = provider.get_info(birth.next(1), jie)
+            return provider.next(
+                birth,
+                offset.get_year_count(),
+                offset.get_month_count(),
+                offset.get_day_count(),
+                offset.get_hour_count(),
+                offset.get_minute_count(),
+                0,
+            )
+    return provider.get_info(birth, jie)
+
+
 @dataclass(frozen=True, slots=True)
 class LuckSchedule:
     """Internal Tyme boundary. The provider belongs to this calculation only."""
@@ -50,12 +71,16 @@ class LuckSchedule:
         birth: SolarTime,
         pillars: FourPillars,
         gender: Gender,
-        method: str | None,
+        method: LuckStartMethod | None,
+        *,
+        microsecond: int,
     ) -> LuckSchedule:
         forward = gender.yinyang == pillars.year.gan.yinyang
         jie = preceding_jie(birth.get_term())
         if forward:
             jie = jie.next(2)
+        if method == LuckStartMethod.LUNAR_MINUTES:
+            return cls(forward, _minute_timing(birth, jie, microsecond), jie)
         if method is None:
             # 旧构造入口仍允许外部定制起运器，无需为 ChildLimit 重新排盘或写入全局日界。
             provider = ChildLimit.provider
@@ -63,8 +88,7 @@ class LuckSchedule:
             provider = {
                 LuckStartMethod.TYME_SECONDS: DefaultChildLimitProvider,
                 LuckStartMethod.TRADITIONAL_DOUBLE_HOURS: LunarSect1ChildLimitProvider,
-                LuckStartMethod.LUNAR_MINUTES: LunarSect2ChildLimitProvider,
-            }[LuckStartMethod(method)]()
+            }[method]()
         return cls(forward, provider.get_info(birth, jie), jie)
 
 
@@ -134,6 +158,9 @@ def _anniversary(first: CalendarTime, years: int) -> CalendarTime:
     _, month, day, clock = _clock_key(first)
     if month == 2 and day == 29 and not SolarYear.from_year(year).is_leap():
         day = 28
+    # 改历缺失的周年顺延到首个有效历日，保留钟点，不移动后续周年。
+    if year == 1582 and month == 10 and 5 <= day <= 14:
+        day = 15
     return calendar_clock(year, month, day, clock)
 
 
@@ -157,8 +184,10 @@ class LuckTimeline:
         timing = schedule.timing
         zone = UTC8 if chart.time_context else None
         birth = chart.time_context.instant_utc.astimezone(UTC8) if chart.time_context else chart.birth_datetime
-        start = calendar_datetime(timing.get_end_time(), zone)
-        # Tyme 只保留整秒。起运间隔为零时，保留实际出生瞬间的微秒。
+        # 分钟法折算的是整小时偏移，叠加后出生时刻的微秒保持不变。
+        by_minutes = chart.rules is not None and chart.rules.luck_start_method == LuckStartMethod.LUNAR_MINUTES
+        start = calendar_datetime(timing.get_end_time(), zone, microsecond=birth.microsecond if by_minutes else 0)
+        # 其他折算法的零间隔也从实际出生瞬间起算。
         if start == birth.replace(microsecond=0):
             start = birth
         return cls(
@@ -253,8 +282,10 @@ class LuckTimeline:
         start: CalendarTime = self.birth_at
         year = self.birth_flow_year
         while _clock_key(start) < _clock_key(self.start_at):
-            boundary = term_instant(SolarTerm.from_name(year + 1, "立春"), self._zone).at
-            end = min(boundary, self.start_at, key=_clock_key)
+            end = self.start_at
+            if year < self.start_at.year:
+                boundary = term_instant(SolarTerm.from_name(year + 1, "立春"), self._zone).at
+                end = min(boundary, self.start_at, key=_clock_key)
             if _clock_key(end) > _clock_key(start):
                 result.append(ChildhoodYear(self.annual(year), start, end))
                 start = end

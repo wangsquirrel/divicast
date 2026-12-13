@@ -170,6 +170,7 @@ def build_natal(chart: BirthChart) -> NatalDetails:
         UTC8 if chart.time_context else None,
         rules.month_commander,
         rules.season,
+        microsecond=chart.birth_datetime.microsecond,
     )
     by_position = dict(zip(NATAL_POSITIONS, columns, strict=True))
     roots = tuple(

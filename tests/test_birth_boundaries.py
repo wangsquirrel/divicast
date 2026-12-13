@@ -2,6 +2,7 @@
 
 import unittest
 from datetime import UTC, datetime, time, timedelta, timezone
+from itertools import pairwise
 
 from divicast.birth_chart import (
     BirthChart,
@@ -69,6 +70,52 @@ class TestCalendarDayArithmetic(unittest.TestCase):
 
 
 class TestTransferPrecision(unittest.TestCase):
+    def test_lunar_minutes_uses_the_elapsed_duration_on_both_sides_of_a_jie(self):
+        jie = datetime(2026, 2, 4, 4, 2, 8)
+        rules = BirthChartRules(luck_start_method=LuckStartMethod.LUNAR_MINUTES)
+        # 立春前乙年女命顺行，立春后丙年女命逆行，选节相同。
+        for sign in (-1, 1):
+            for seconds, hours in ((59.5, 0), (59.999999, 0), (60, 2), (60.5, 2), (119.5, 2), (120, 4)):
+                distance = timedelta(seconds=seconds)
+                birth = jie + sign * distance
+                instant = birth.replace(tzinfo=UTC8).astimezone(UTC)
+                for chart in (
+                    BirthChart.from_normalized_time(birth, Gender.Female, rules=rules),
+                    BirthChart.from_local_time(instant, Gender.Female, timezone="America/New_York", rules=rules),
+                ):
+                    luck = chart.luck
+                    with self.subTest(birth=birth, local=chart.time_context is not None):
+                        self.assertEqual(luck.forward, sign < 0)
+                        self.assertEqual(luck.selected_jie.at.replace(tzinfo=None), jie)
+                        self.assertEqual(luck.start_offset.hours, hours)
+                        self.assertEqual(luck.start_at, luck.birth_at + timedelta(hours=hours))
+                        flow = chart.at(luck.birth_at)
+                        self.assertIs(flow.phase, LuckPhase.CHILDHOOD if hours else LuckPhase.MAJOR)
+                        for month in (chart.natal.solar_month, flow.solar_month):
+                            self.assertEqual(month.remaining if sign < 0 else month.elapsed, distance)
+                            self.assertEqual(month.elapsed + month.remaining, month.end.at - month.start.at)
+                        before = chart.at(luck.start_at - timedelta(microseconds=1))
+                        self.assertIs(before.phase, LuckPhase.CHILDHOOD if hours else LuckPhase.BEFORE_BIRTH)
+                        self.assertIs(chart.at(luck.start_at).phase, LuckPhase.MAJOR)
+                        report = to_standard_format(chart, luck.birth_at)
+                        self.assertEqual(report.luck_cycles.start_offset.hours, hours)
+
+    def test_solar_month_elapsed_uses_the_fraction_of_each_query(self):
+        chart = BirthChart.from_normalized_time(datetime(1990, 8, 15, 14, 0, 0, 123456), Gender.Male)
+        jie = datetime(2026, 2, 4, 4, 2, 8)
+        tick = timedelta(microseconds=1)
+        self.assertEqual(chart.at(jie - tick).solar_month.remaining, tick)
+        self.assertEqual(chart.at(jie).solar_month.elapsed, timedelta())
+        self.assertEqual(chart.at(jie + tick).solar_month.elapsed, tick)
+
+    def test_lunar_minutes_rounds_before_splitting_the_offset(self):
+        jie = datetime(2026, 2, 4, 4, 2, 8)
+        rules = BirthChartRules(luck_start_method="lunar_minutes")
+        for minutes, expected in ((12, (0, 0, 0, 22)), (360, (0, 0, 29, 22)), (4320, (0, 11, 29, 22))):
+            birth = jie - timedelta(minutes=minutes) + timedelta(microseconds=1)
+            offset = BirthChart.from_normalized_time(birth, Gender.Female, rules=rules).luck.start_offset
+            self.assertEqual((offset.years, offset.months, offset.days, offset.hours), expected)
+
     def test_zero_offset_never_starts_before_birth(self):
         jie = datetime(2026, 2, 4, 4, 2, 8, 500000)
         for method, birth in (
@@ -93,6 +140,39 @@ class TestTransferPrecision(unittest.TestCase):
                         self.assertEqual(flow.major_cycle, cycle)
                     report = to_standard_format(chart, luck.birth_at)
                     self.assertEqual(report.luck_cycles.start_date, f"2026年2月4日 {birth:%H:%M:%S}")
+
+
+class TestLuckCalendarBounds(unittest.TestCase):
+    def test_anniversary_in_calendar_gap_uses_next_valid_date_without_drift(self):
+        birth = datetime(1564, 3, 21, 12)
+        for chart in (
+            BirthChart.from_normalized_time(birth, Gender.Female),
+            BirthChart.from_local_time(birth, Gender.Female, timezone="Etc/GMT-8"),
+        ):
+            zone = UTC8 if chart.time_context else None
+            with self.subTest(zone=zone):
+                first, second, third = chart.luck.major_cycles(3)
+                self.assertEqual(first.start_at, datetime(1572, 10, 6, 8, 58, tzinfo=zone))
+                self.assertEqual(second.start_at, datetime(1582, 10, 15, 8, 58, tzinfo=zone))
+                self.assertEqual(first.end_at, second.start_at)
+                self.assertEqual(third.start_at, datetime(1592, 10, 6, 8, 58, tzinfo=zone))
+                self.assertEqual(chart.at(second.start_at - timedelta(microseconds=1)).major_cycle, first)
+                self.assertEqual(chart.at(second.start_at).major_cycle, second)
+                self.assertEqual(chart.at(third.start_at).major_cycle, third)
+                with self.assertRaises(ValueError):
+                    chart.at(datetime(1582, 10, 6, tzinfo=zone))
+
+    def test_childhood_stops_at_transfer_in_the_last_representable_year(self):
+        chart = BirthChart.from_normalized_time(datetime(9994, 8, 15, 14), Gender.Male)
+        luck = chart.luck
+        self.assertEqual(luck.start_at, datetime(9999, 4, 5, 2, 48))
+        segments = luck.childhood_years()
+        self.assertEqual([s.annual.year for s in segments], list(range(9994, 10000)))
+        self.assertEqual(segments[0].start_at, luck.birth_at)
+        for left, right in pairwise(segments):
+            self.assertEqual(left.end_at, right.start_at)
+        self.assertEqual(segments[-1].end_at, luck.start_at)
+        self.assertIs(chart.at(luck.start_at).phase, LuckPhase.MAJOR)
 
 
 class TestJulianLeapTime(unittest.TestCase):
