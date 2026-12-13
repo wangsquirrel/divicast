@@ -13,6 +13,46 @@ COLUMNS = (PillarPosition.YEAR, PillarPosition.MONTH, PillarPosition.DAY, Pillar
 LU = "寅卯巳午巳午申酉亥子"
 TRIADS = ("申子辰", "亥卯未", "寅午戌", "巳酉丑")
 
+# 规则覆盖的单位是 (名称, 参照柱组合, 落柱)。同名的年、日来源需要各自出现。
+# 词馆按日干查整柱时，没有日干与被查干支同干的情况。
+SOURCE_TARGETS = (
+    ("年 日", "年月日时", "天乙贵人 太极贵人 国印 文昌贵人 金舆 福星贵人 天厨贵人 天官贵人"),
+    ("月", "年月日时", "天德贵人 月德贵人 天德合 月德合 血刃 德秀贵人"),
+    ("日", "年月日时", "禄神 羊刃 飞刃 流霞 红艳"),
+    ("年", "月日时", "学堂 词馆 灾煞 孤辰 寡宿 红鸾 天喜 勾绞煞 元辰 丧门 吊客 披麻 披头 六厄"),
+    ("日", "月日时", "学堂"),
+    ("日", "月时", "词馆"),
+    ("月", "年日时", "天医星"),
+    ("年", "月日时", "将星 驿马 华盖 亡神 劫煞 空亡 桃花 天罗地网"),
+    ("日", "年月时", "将星 驿马 华盖 亡神 劫煞 空亡 桃花 天罗地网"),
+    ("月", "日", "天赦星 四废 天转 地转"),
+    ("日", "日", "阴差阳错 魁罡 孤鸾 十恶大败 金神 十灵 六秀 八专 九丑 进神"),
+    ("时", "时", "金神"),
+    ("年 月", "日时", "童子煞"),
+    ("日时", "日", "拱禄"),
+    ("日", "时", "隔角煞"),
+    *((group, group, "三奇贵人") for group in ("年月日", "年月时", "年日时", "月日时")),
+)
+
+
+def _source_targets():
+    positions = dict(zip("年月日时", COLUMNS, strict=True))
+    return {
+        (name, tuple(positions[ref] for ref in source), positions[target])
+        for sources, targets, names in SOURCE_TARGETS
+        for name in names.split()
+        for source in sources.split()
+        for target in targets
+    }
+
+
+def birth_samples():
+    for i in range(720):
+        yield datetime(1984 + i // 12, 1 + i % 12, 1 + (i * 11) % 28, (i // 5) % 24), Gender(i % 2)
+    # 补上庚年干查时支的天官、国印、金舆、文昌、天厨，原样本只命中过其他来源。
+    for hour in (2, 8, 20, 22):
+        yield datetime(1990, 8, 15, hour), Gender.Male
+
 
 def _step(branch, count):
     return BRANCHES[(BRANCHES.index(branch) + count) % 12]
@@ -144,9 +184,8 @@ def _sound_element(pillar):
 class TestShenshaAudit(unittest.TestCase):
     def test_all_names_and_positions_on_real_birth_times(self):
         seen = set()
-        for i in range(720):
-            instant = datetime(1984 + i // 12, 1 + i % 12, 1 + (i * 11) % 28, (i // 5) % 24)
-            gender = Gender(i % 2)
+        sources = set()
+        for instant, gender in birth_samples():
             chart = BirthChart.from_normalized_time(instant, gender)
             with self.subTest(instant=instant):
                 pillars = tuple(map(str, chart.pillars))
@@ -159,7 +198,9 @@ class TestShenshaAudit(unittest.TestCase):
                     self.assertIn(hit.matched, pillars[COLUMNS.index(hit.target)])
                     from_hits[COLUMNS.index(hit.target)].add(str(hit.star))
                     seen.add(hit.star)
+                    sources.add((str(hit.star), hit.sources, hit.target))
                 self.assertEqual(from_hits, expected)
+        self.assertSetEqual(sources, _source_targets())
         self.assertEqual(
             seen, set(Daemon) - {Daemon.Wenchang, Daemon.Tianyi, Daemon.Yangren, Daemon.Mouxing, Daemon.GuchenGuasu}
         )

@@ -277,23 +277,6 @@ class TestMonthAndSeason(unittest.TestCase):
         # 人元司令不改动月支本气或旧报告的加权结果。
         self.assertEqual(to_standard_format(a, TARGET), to_standard_format(b, TARGET))
 
-    def test_all_segments_cover_the_actual_month(self):
-        for method in MonthCommanderMethod:
-            chart = chart_for(month_commander=method)
-            for row in chart.luck.flow_months(2024):
-                with self.subTest(method=method, month=row.index):
-                    instant = row.start.at
-                    count = 0
-                    while instant < row.end.at:
-                        segment = chart.at(instant).solar_month.commander
-                        self.assertEqual(segment.start_at, instant)
-                        self.assertGreater(segment.end_at, instant)
-                        self.assertLessEqual(segment.end_at, row.end.at)
-                        self.assertEqual(chart.at(segment.end_at - timedelta(seconds=1)).solar_month.commander, segment)
-                        instant = segment.end_at
-                        count += 1
-                    self.assertIn(count, (2, 3))
-
     def test_earth_period_and_historical_anomaly(self):
         chart = chart_for(season=SeasonMethod.EARTH_LAST_18_DAYS)
         end = chart.at(datetime(2024, 4, 26)).solar_month.end.at

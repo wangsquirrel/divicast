@@ -592,6 +592,8 @@ uv run --locked python -m tests.bazi_calendar_audit
 
 ### 其他命盘回归
 
+按输出检查的字段取值、关系组合、神煞来源、格局和喜忌及离线审计命令见[八字排盘的输出集合与回归范围](bazi_output_coverage.md)。
+
 [附加信息回归](../tests/test_birth_chart_accuracy.py)核对 1900 至 2099 年男女命卦、农历年交界、十日干与十二月支的十神分类，以及三奇的参与柱。月令分类用月支本气相对日主的十神交叉检查，确保克日主的五行归入官杀。`tests/test_birth_chart.py`、`tests/test_birth_chart_analysis.py`、`tests/test_birth_chart_relations.py` 和 `tests/test_geju.py` 分别覆盖标准输出、旺衰与喜忌、干支关系和格局。
 
 ## 当前适合的使用场景

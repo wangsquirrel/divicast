@@ -28,6 +28,9 @@ uv sync --group test && uv run python -m unittest
 # Run a specific test file
 uv run python -m unittest tests.test_geju
 
+# Optional: check reachable BaZi patterns and ordered preferences against the reviewed examples
+uv run python -m tests.bazi_output_audit
+
 # Run examples
 uv run python examples/sixline_example.py
 uv run python examples/bazi_example.py
@@ -109,6 +112,7 @@ src/divicast/
 - `birth_chart/birth.py`: birth chart（八字） assembly and analysis logic,
 - `docs/bazi_module.md`: birth chart（八字） module design, capabilities, output structure, test coverage and edge cases.
 - `docs/bazi_chart_api.md`: public Python chart API, supported methods, time boundaries, references and compatibility.
+- `docs/bazi_output_coverage.md`: output sets and regression scope. Review differences before updating the analysis fixtures.
 - `sixline/divinatory_symbol.py`: six-line（六爻） divination symbol generation and logic
 - `docs/sixline_module.md`: six-line divination module design, capabilities, output structure, test coverage and edge cases.
 - `docs/domain_values.md`: shared domain values, capability protocols and Python API migration.
