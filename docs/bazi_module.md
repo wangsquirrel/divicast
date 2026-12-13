@@ -17,11 +17,15 @@
 - 旺衰、喜忌、格局、关系等属于程序化分析结果
 - 分析结果可用于辅助展示和检索，但不应直接等同于人工断盘结论
 
+独立读取原局、查询任意运步或指定时点，参见[八字排盘数据与 Python 接口](bazi_chart_api.md)。下文的“标准输出”特指原有 Pydantic 报告。
+
 ## 代码结构
 
 八字相关代码位于：
 
 - `src/divicast/birth_chart/birth.py`
+- `src/divicast/birth_chart/rules.py`、`terms.py`、`details.py`
+- `src/divicast/birth_chart/luck.py`、`flow.py`、`relations.py`
 - `src/divicast/birth_chart/output.py`
 - `src/divicast/birth_chart/analysis.py`
 - `src/divicast/birth_chart/analysis_models.py`
@@ -47,9 +51,9 @@
 
 - `from_normalized_time(dt, gender, *, rules=None)` 接受已归一化的无时区钟面，目标流时沿用相同时间口径。
 - `from_local_time(local_dt, gender, *, timezone, day_hour_basis="civil", longitude=None, fold=None, rules=None)` 接受出生地民用记录或已知瞬间。年、月柱和起运按固定东八区历法时刻计算，日、时柱按出生地所选钟面计算。目标流时传带偏移的瞬间。
-- 八字默认零点换日，23:00 至 23:59:59 保留当天日柱，时干按次日推算。选择 `BirthChartRules(day_rollover="23:00")` 可让日柱同时进到次日。起运默认按秒折算，可用 `luck_start_method="traditional_double_hours"` 切换为按天数和时辰数折算。
-- 旧构造函数和 `create` 会发出弃用警告，保留原参数和结果。[时间验证、输出和迁移说明](bazi_time_and_luck_design.md)
-- 古代日期沿用 Tyme 的儒略历／格里历切换。1582-10-04 的下一天是 1582-10-15，中间十个日期传入会报错。改革前直接传 Python 延伸格里历日期，两者对同一日期数字的解释不同。[美国海军天文台历法说明](https://aa.usno.navy.mil/data/JulianDate)
+- 八字默认零点换日，23:00 至 23:59:59 保留当天日柱，时干按次日推算。选择 `BirthChartRules(day_rollover="23:00")` 可让日柱同时进到次日。起运默认按秒折算，可选 `lunar_minutes` 按分钟折算，或 `traditional_double_hours` 按天数和时辰数折算。
+- 旧构造函数和 `create` 会发出弃用警告，保留原参数和默认排盘结果。使用简化命宫复算闰月出生的旧盘时，见[旧调用及迁移](bazi_time_and_luck_design.md#旧调用及迁移)。
+- 古代日期沿用 Tyme 的儒略历／格里历切换。1582-10-04 的下一天是 1582-10-15，中间十个日期传入会报错。儒略历独有的闰日见[历史日期](bazi_chart_api.md#历史日期)。改革前直接传 Python 延伸格里历日期，两者对同一日期数字的解释不同。[美国海军天文台历法说明](https://aa.usno.navy.mil/data/JulianDate)
 
 ### 2. 四柱基础盘面
 
@@ -93,7 +97,7 @@
 其中：
 
 - `minggong` 默认使用 `tyme4py` 的 `get_own_sign()`
-- `minggua` 用农历年计算八宅命卦。以下元甲子（1984）为起点，男从七兑逆行、女从八艮顺行，每年移一宫，遇五黄男寄坤、女寄艮。生肖仍按立春换年，两者在春节与立春之间可能采用不同年份。[《八宅明镜详解》三元命卦表](https://www.originofself.com/library/XMXTFS/BaZhaiMingJingXiangJie1.pdf#page=55)
+- `minggua` 默认用农历年计算八宅命卦。以下元甲子（1984）为起点，男从七兑逆行、女从八艮顺行，每年移一宫，遇五黄男寄坤、女寄艮。生肖仍按立春换年，两者在春节与立春之间可能采用不同年份。[《八宅明镜详解》三元命卦表](https://www.originofself.com/library/XMXTFS/BaZhaiMingJingXiangJie1.pdf#page=55)
 - 这些口径会写入 `calc_rules`
 
 ### 4. 神煞体系
@@ -111,7 +115,7 @@
 - 神煞规则集中在 `birth_chart/daemon.py`
 - 输出结果按四柱分别附着到 `ZhuInfo.shensha`
 - 标准输出中提供柱级神煞和全盘汇总神煞
-- 三奇贵人按年、月、日、时的天干次序查甲戊庚、乙丙丁、壬癸辛，沿用顺排、逆排和隔柱取法。标记所有参与组合的柱，全盘汇总只计一次。
+- 三奇贵人默认按年、月、日、时的天干次序查甲戊庚、乙丙丁、壬癸辛，沿用顺排、逆排和隔柱取法。标记所有参与组合的柱，全盘汇总只计一次。
 
 当前八字排盘已接入输出的神煞清单：
 
@@ -176,7 +180,7 @@
 - 进神
 - 隔角煞
 
-当前神煞体系已经覆盖较多常见神煞，适合用于盘面展示与结构化输出。神煞取法采用 `birth_chart/daemon.py` 中的固定规则；不同流派对天德、月德、天德合、月德合、天医/天医星等可能存在条件变体，当前暂未提供流派配置或变体切换。
+当前神煞体系已经覆盖较多常见神煞，适合用于盘面展示与结构化输出。天乙贵人和三奇贵人的取法可通过枚举选择。其余神煞保留当前查法，具体参照见 `chart.natal.shensha`。
 
 ### 5. 大运、小运、流年
 
@@ -542,7 +546,7 @@ StandardBirthChartOutput
 - `minor_fortune`
 - `flow_year`
 
-其中流年、流月和小运分别记录 Tyme 实际采用的 `lichun_boundary`、`solar_term_month_start` 和 `child_limit`。
+其中默认流年、流月和小运分别记录 `lichun_boundary`、`solar_term_month_start` 和 `child_limit`。
 
 这使调用方可以明确知道当前输出采用了什么规则，而不是把结果当作无口径前提的绝对结论。
 
@@ -588,6 +592,8 @@ uv run --locked python -m tests.bazi_calendar_audit
 
 ### 其他命盘回归
 
+按输出检查的字段取值、关系组合、神煞来源、格局和喜忌及离线审计命令见[八字排盘的输出集合与回归范围](bazi_output_coverage.md)。
+
 [附加信息回归](../tests/test_birth_chart_accuracy.py)核对 1900 至 2099 年男女命卦、农历年交界、十日干与十二月支的十神分类，以及三奇的参与柱。月令分类用月支本气相对日主的十神交叉检查，确保克日主的五行归入官杀。`tests/test_birth_chart.py`、`tests/test_birth_chart_analysis.py`、`tests/test_birth_chart_relations.py` 和 `tests/test_geju.py` 分别覆盖标准输出、旺衰与喜忌、干支关系和格局。
 
 ## 当前适合的使用场景
@@ -605,7 +611,7 @@ uv run --locked python -m tests.bazi_calendar_audit
 以下能力当前没有在库内解决，调用方需要自行处理或接受当前限制：
 
 - 由地名推断经度或原始出生记录使用的时区
-- 多流派自由切换的完整公开接口
+- 整套流派预设。当前按计算项目分别选用规则
 - 严格意义上的人工断盘级格局 / 用神 / 调候结论
 - 高阶合化成立条件的完整术数判定
 

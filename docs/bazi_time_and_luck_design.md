@@ -8,14 +8,9 @@
 
 推荐从 `divicast.birth_chart` 导入 `BirthChart`、`BirthChartRules` 和 `Gender`。工厂名称说明调用方提供的是什么时间。两个工厂都返回完全装配好的命盘，均可直接传给现有的 `to_standard_format`。
 
-```python
-@dataclass(frozen=True, slots=True, kw_only=True)
-class BirthChartRules:
-    day_rollover: Literal["00:00", "23:00"] = "00:00"
-    luck_start_method: Literal["tyme_seconds", "traditional_double_hours"] = "tyme_seconds"
-    minggong: Literal["eightchar_own_sign", "month_hour_simple"] | None = "eightchar_own_sign"
-    minggua: Literal["bazhai"] | None = "bazhai"
+[排盘数据与 Python 接口](bazi_chart_api.md)列出全部规则、默认值和查询方法。时间工厂保留以下调用方式。
 
+```python
 @classmethod
 def from_normalized_time(
     cls, dt: datetime, gender: Gender, *, rules: BirthChartRules | None = None,
@@ -24,7 +19,7 @@ def from_normalized_time(
 @classmethod
 def from_local_time(
     cls, local_dt: datetime, gender: Gender, *, timezone: str,
-    day_hour_basis: Literal["civil", "apparent_solar"] = "civil",
+    day_hour_basis: DayHourBasis | Literal["civil", "apparent_solar"] = "civil",
     longitude: float | None = None, fold: Literal[0, 1] | None = None,
     rules: BirthChartRules | None = None,
 ) -> Self: ...
@@ -32,7 +27,7 @@ def from_local_time(
 
 - `from_normalized_time` 接受已归一化的无时区时间。年、月、日、时和起运都按传入钟面取值，与旧入口的时间含义一致。适合只存有归一化时间、需要复现旧盘，或只想更换起运算法的调用方。无法由这个输入还原出生的 UTC 瞬间。
 - `from_local_time` 接受有时区依据的原始出生记录。它能分别按实际瞬间判交节、按当地民用时间或真太阳时定日时柱。已经自行换算真太阳时且仍持有原始记录的调用方，应传原始记录和经度，避免重复修正。
-- `rules` 仅限关键字传入，省略或传 `None` 使用上列默认值。两个工厂共享这个不可变对象。构造规则时验证可选值，非法值报 `ValueError`；向工厂直接传字典或其他类型报 `TypeError`。配置文件可显式用 `BirthChartRules(**config)` 构造，拼错字段或误传输出标签会在建盘前被发现。
+- `rules` 仅限关键字传入，省略或传 `None` 使用 `BirthChartRules()` 的默认值。两个工厂共享这个不可变对象。构造规则时验证可选值，非法值报 `ValueError`；向工厂直接传字典或其他类型报 `TypeError`。配置文件可显式用 `BirthChartRules(**config)` 构造，拼错字段或误传输出标签会在建盘前被发现。
 - `day_rollover` 以本盘日时柱钟面为准。两种取值在 23 点均按次日日干起子时，区别在于日柱是否同时进到次日。`minggong=None` 或 `minggua=None` 明确关闭对应计算，沿用既有盘面和标准输出的空值表示。起运算法取值见第 3 节。
 
 ### 如何增加排盘口径
@@ -42,7 +37,7 @@ def from_local_time(
 | 新需求 | 改动位置与验证重点 |
 | --- | --- |
 | 组合已有规则，例如 23 点换日配按时辰起运 | 复用一个具名的 `BirthChartRules` 实例即可。若还指定真太阳时，出生地工厂另需 `day_hour_basis` 和出生地经度。只持有已归一化钟面的工厂无法验证用户此前采用的时间基准。 |
-| 增加已有步骤的一种算法，例如按分钟折算起运 | 扩展 `luck_start_method` 的取值和运行时校验，在折算处映射到 Tyme 的 `LunarSect2ChildLimitProvider`。用能区分分钟法与秒数法的样例验证折算余量、交运时刻和输出的方法名。两种工厂都自动取得这一能力。 |
+| 增加已有步骤的一种算法，以已接入的按分钟折算起运为例 | 扩展 `luck_start_method` 的取值和运行时校验，在折算处映射到 Tyme 的 `LunarSect2ChildLimitProvider`。用能区分分钟法与秒数法的样例验证折算余量、交运时刻和输出的方法名。两种工厂都自动取得这一能力。 |
 | 增加独立的取法，例如相同日界下，晚子时取不同日干起时 | 保留 `day_rollover` 的含义，在确有第二种取法时增加有默认值的关键字规则。默认复现现行次日日干取时；按实际支持的日界与时干组合派发计算。出生盘和目标流时同时覆盖 23:00 与午夜，并在新盘输出中写明实际口径，旧标识仅用于能完整表达的组合。 |
 | 改变年界、月界，或改变行运顺逆的依据 | 先确定新规则分别适用于哪些计算。例如改年界时，须分别指定出生年柱、判行运顺逆所用年干、目标流年和流月列表归属年的口径。再接入对应消费者，用同一组边界样例检查它们的关系。 |
 
@@ -57,7 +52,9 @@ def from_local_time(
 | `calc_rules={"minggong": "month_hour_simple"}` | `rules=BirthChartRules(minggong="month_hour_simple")`。旧程序若用其他字符串使某项返回空，迁移时显式设该项为 `None` |
 | 自定义 `analysis_framework`、`favorability` 等历史输出标签 | 旧入口继续按原方式输出。新规则对象只列能选择的算法。依赖自定义标签的调用方可继续走旧接口，业务自定义标签在迁移时由调用方保存 |
 
-新工厂可用的同一版本，将 `BirthChart.__init__(birth_solar, gender, calc_rules=None)` 和 `BirthChart.create(dt, gender, calc_rules=None)` 标为 deprecated。保留原导入路径、参数名、位置传参、naive 时间校验、规则字典的既有处理、默认算法及序列化结果。旧字典里原本被忽略的键仍按原语义处理，包括同名的 `luck_start_method`。旧入口继续使用当前 Tyme 起运 provider；新规则对象指定的是明确定义的算法，依赖进程级自定义 provider 的应用可留在兼容入口。
+`BirthChart.__init__(birth_solar, gender, calc_rules=None)` 和 `BirthChart.create(dt, gender, calc_rules=None)` 已标为 deprecated。保留原导入路径、参数名、位置传参、naive 时间校验、规则字典的既有处理及默认排盘的序列化结果。旧字典里原本被忽略的键仍按原语义处理，包括同名的 `luck_start_method`。旧入口继续使用当前 Tyme 起运 provider。新规则对象指定的是明确定义的算法，依赖进程级自定义 provider 的应用可留在兼容入口。
+
+**闰月简化命宫的复算差异。** 选择 `minggong="month_hour_simple"` 时，新旧入口均已修正把闰月标记当作负月序的问题。以 2023-03-22 00:00 男命为例，闰二月按 2 计算，命宫由亥改为卯。已保存的报告仍可原样读取，复算旧盘时需留意这项变化。默认命宫算法不受影响。
 
 沿用项目已有的弃用标记机制，标记作用于两个调用入口，类本身仍是工厂返回的正式类型。每次直接使用旧入口只产生一次指向调用方的 `DeprecationWarning`，提示迁移到 `from_normalized_time`；新工厂调用共用的内部装配过程，不触发弃用告警。此次提案不设移除版本。
 
@@ -97,8 +94,8 @@ report = to_standard_format(solar, datetime(2026, 2, 3, 20, 5, tzinfo=timezone.u
 | --- | --- |
 | 年、月柱；出生节气及其交节时刻 | 将 UTC 瞬间转换为**固定 UTC+08:00**，去掉时区后传给 Tyme。在这个基准上判立春与十二节。出生节气第几天沿用当前 Tyme 日历口径。 |
 | 日、时柱 | 按所选钟面取年月日时分秒，显式调用现有子时 provider，取结果的日柱、时柱。太阳时跨公历日时连日期一起移动。 |
-| 日主、十神、神煞、生肖、胎元、胎息、命宫、身宫 | 以最终合成的四柱为准。用 Tyme 的公开构造函数 `EightChar(year, month, day, hour)` 和现有 `four_pillars_from_tyme` 装盘，然后走原有装配。简化命宫算法所需的农历月按下行口径取，时支取最终时柱。 |
-| 农历出生日期和农历时辰、八宅命卦所需的农历年 | 统一取 UTC+08:00 瞬间对应的中国农历。现有 `lunar_birth` 字符串含农历时辰，与当地日时柱可能不同；字段说明应标明基准。西历星座按出生地**民用日期**取。 |
+| 日主、十神、神煞、生肖、默认胎元、胎息、命宫、身宫 | 以最终合成的四柱为准。用 Tyme 的公开构造函数 `EightChar(year, month, day, hour)` 和现有 `four_pillars_from_tyme` 装盘，然后走原有装配。简化命宫算法所需的农历月按下行口径取，时支取最终时柱。 |
+| 农历出生日期和农历时辰、默认八宅命卦所需的农历年 | 立春年命卦另取历法瞬间的立春年。其余统一取 UTC+08:00 瞬间对应的中国农历。现有 `lunar_birth` 字符串含农历时辰，与当地日时柱可能不同；字段说明应标明基准。西历星座按出生地**民用日期**取。 |
 | 大运、流年、小运 | 顺逆和大运起点月柱取最终年、月柱；小运起点时柱取最终时柱；交节与起运时间按第 3 节计算。 |
 
 **真太阳时及日期归属。** 通过可选安装项 `divicast[solar-time]` 引入 Astronomy Engine，只用于太阳位置。UTC 钟面加经度乘以 4 分钟/度，再加均时差，得到当地视太阳钟面。太阳时的公历日期采用**与出生地民用记录最近的日期**。具体计算如下，东经为正，均时差取视太阳时减平太阳时：
@@ -119,26 +116,27 @@ report = to_standard_format(solar, datetime(2026, 2, 3, 20, 5, tzinfo=timezone.u
 
 ## 3. 起运折算及 Tyme 的复用边界
 
-首版提供两种可按盘选择的方法。它们使用同一个出生瞬间、同一个节令和同一顺逆规则。对出生地工厂，两端均取固定 UTC+08:00 的 Tyme 时刻；传统时辰折算法也以这个基准划分两端的时辰，以便和 Tyme 的结果直接对照。出生地钟面模式只影响日时柱及其派生字段。
+提供三种可按盘选择的方法。它们使用同一个出生瞬间、同一个节令和同一顺逆规则。对出生地工厂，两端均取固定 UTC+08:00 的 Tyme 时刻；传统时辰折算法也以这个基准划分两端的时辰，以便和 Tyme 的结果直接对照。出生地钟面模式只影响日时柱及其派生字段。
 
 | 对外取值 | 直接调用的 Tyme 1.5.1 实例 | 输出区别 |
 | --- | --- | --- |
 | `tyme_seconds` | `DefaultChildLimitProvider().get_info(birth_time, jie)` | 按相差秒数折算，三天一岁，一天四个月，余量折到起运的时、分。 |
+| `lunar_minutes` | `LunarSect2ChildLimitProvider` 的 `get_info` 和 `next` | 取出生瞬间与所选节令之间的完整分钟数，每分钟折两小时。交运时刻保留出生微秒。 |
 | `traditional_double_hours` | `LunarSect1ChildLimitProvider().get_info(birth_time, jie)` | 按两端日期和时辰的差折算，三天一岁、一个时辰十天。Tyme 处理两端的时辰及借日，非简单的总秒数除以两小时。 |
 
-Tyme 另有 Lunar 按分钟、元亨利贞兼容两种折算器。以后需对齐相应软件时，可沿用同一参数扩充值。当前两个取值都返回 Tyme 的 `ChildLimitInfo`，直接读取其起运终点及折算出的年、月、日、时、分。以第 2 节的男命为例，阳年顺行，取下一节惊蛰。直接调用两个 provider 得到的起运时刻分别是 **2036-01-02 16:05** 和 **2036-01-04 04:05**（固定 UTC+08:00）。
+分钟法对实际间隔向下取整。距所选节令 59.5 秒时出生即交运，恰满 60 秒时起运间隔为两小时，顺行和逆行相同。Tyme 的钟面只精确到秒。若舍去出生微秒会把距未来节令的间隔凑满一分钟，先把出生钟面向上取整到秒交给 `get_info` 求折算量，再用 `next` 将折算量加到原出生钟面。选节和四柱仍用原始输入。
 
-**divicast 负责选节与装配。** 年月柱与起运共用 Tyme 对出生瞬间的节气归属。以 `birth_time.get_term()` 为起点，返回中气就先退一项至节，再按年干阴阳与性别决定方向：阳男阴女取该节之后的下一节，阴男阳女取该节本身。两种折算器使用同一个选节结果。通常交节当秒 Tyme 已认定新节，此时逆行间隔为零。历史窗口若仍返回旧节气，继续按该返回值取节，即使得到的“下一节”与出生时刻重合或早于出生时刻，也将两端原值交给 provider 折算。项目接受由此造成的起运偏差。1898 年白露的男女两项兼容基线及与精确交节取法的差距见[历史交节与起运](known_issues.md#历史交节延迟影响月柱和起运选节)。
+三种折算器都返回 Tyme 的 `ChildLimitInfo`。以第 2 节的男命为例，阳年顺行，取下一节惊蛰。按秒法和按时辰法的起运时刻分别是 **2036-01-02 16:05** 和 **2036-01-04 04:05**（固定 UTC+08:00）。
 
-**逐盘选择的限制在 `ChildLimit` 构造。** 它仅接收一个公历时刻和性别，会重算四柱，并读取类属性 `ChildLimit.provider`。给某个请求换这个类属性会影响同进程的其他命盘。新路径持有“最终四柱、顺逆、选中的节、ChildLimitInfo”四项结果，直接调用上表实例。后续排运按公开的 `SixtyCycle.next()`、`SixtyCycleYear.from_year()` 与现有输出模型装配，不修改 Tyme 全局 provider 或私有字段。
+**divicast 负责选节与装配。** 年月柱与起运共用 Tyme 对出生瞬间的节气归属。以 `birth_time.get_term()` 为起点，返回中气就先退一项至节，再按年干阴阳与性别决定方向：阳男阴女取该节之后的下一节，阴男阳女取该节本身。三种折算器使用同一个选节结果。通常交节当秒 Tyme 已认定新节，此时逆行间隔为零。历史窗口若仍返回旧节气，继续按该返回值取节，即使得到的“下一节”与出生时刻重合或早于出生时刻，也将两端原值交给 provider 折算。项目接受由此造成的起运偏差。1898 年白露的男女两项兼容基线及与精确交节取法的差距见[历史交节与起运](known_issues.md#历史交节延迟影响月柱和起运选节)。
 
-为与现有输出对齐，以出生和起运终点在 Tyme 钟面上的公历年份差加一作为首运年龄；首步大运从出生月柱按顺逆走一位，每步十年；每一流年对应的小运从出生**最终时柱**按该流年的年龄顺推或逆推。输出中的 `start_age` 是上述大运年龄，折算出的“几岁几月几天起运”另取 `ChildLimitInfo`。十步大运明细和按目标年找小运共用同一组计算结果，覆盖当前 `get_start_decade_fortune()` 的两处消费者。
+**选择起运器。** 两个新工厂逐盘实例化折算器，旧入口读取 `ChildLimit.provider` 以兼容调用方的自定义起运算法。三者均使用已有四柱和挑选的节，直接调用折算器，不重算四柱，不改写全局 provider。
 
-**交运时刻、大运表年份和目标流年的用法。** 判断是否已经交首运，在同一时间基准上比较目标时刻与 `ChildLimitInfo.get_end_time()`（含当秒，对外展示为 `luck_cycles.start_date`）。`major_cycles[].year_range` 与 `annual_details[].gregorian_year` 是大运表的公历年编号，表内年柱和小运按该行编号取。`target_flow.year_pillar` 按目标时刻是否已过立春定年，`target_flow.minor_pillar` 用这个流年查小运。
+首步大运从出生月柱按顺逆走一位。表龄、实际交运区间、童限和小运起点见[排盘数据与 Python 接口](bazi_chart_api.md)。标准输出从同一组领域值读取十步大运、每年小运和目标时刻的流运。
+
+**交运时刻、大运表年份和目标流年的用法。** 判断是否已经交首运，在同一时间基准上比较目标时刻与 `chart.luck.start_at`，包含交运瞬间。零间隔和历史历日的表示见[计算边界](bazi_chart_api.md#三计算边界)。`major_cycles[].year_range` 与 `annual_details[].gregorian_year` 是大运表的公历年编号，表内年柱和小运按该行编号取。`target_flow.year_pillar` 按目标时刻是否已过立春定年，`target_flow.minor_pillar` 在目标时刻达到出生瞬间后用这个流年查小运。
 
 以本节 2026 年男命的按秒法为例，首运表标为 2036–2045，首行是 2036 丙辰、小运丁丑。2036-01-02 16:04:59 尚未交首运，16:05:00 已交，两刻的目标流年均为乙卯、小运丙子。目标流年与小运到 2036-02-04 14:19:57 立春才转为丙辰、丁丑。用 `year_range` 做年份筛选会同时选中交运前一秒和交运当秒。[一月交运边界回归](../tests/test_birth_luck_contract.py)
-
-两个新工厂均按本盘规则实例化折算器。归一化工厂将传入钟面直接交给 Tyme，与出生地工厂共用选节、折算和排运逻辑。旧入口保留既有 `ChildLimit` 路径，其临时设置 `LunarHour.provider` 的并发限制见[已知问题](known_issues.md)。
 
 ## 4. 标准输出与目标时间
 

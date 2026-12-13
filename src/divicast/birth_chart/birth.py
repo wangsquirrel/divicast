@@ -4,12 +4,12 @@ from collections.abc import Sequence
 from contextvars import ContextVar
 from typing import Literal, Self
 
-from tyme4py import eightchar, enums, lunar, solar
+from tyme4py import eightchar, lunar, solar
 from tyme4py.eightchar.provider import EightCharProvider
 from typing_extensions import deprecated
 
 from divicast.entities.pillars import FourPillars
-from divicast.entities.trigram import Trigram  # type: ignore
+from divicast.entities.trigram import Trigram
 from divicast.time_utils import eight_char_provider, four_pillars_from_tyme, to_solar_time
 
 from ..entities.daemon import Daemon
@@ -17,10 +17,13 @@ from ..entities.ganzhi import Canggan, Dizhi, Nayin, Shishen, SixtyJiazi, Tianga
 from ..entities.misc import Gender
 from .analysis import analyze_chart
 from .analysis_models import ChartAnalysis
-from .daemon import build_pillar_shensha
-from .local_time import UTC8, DayHourBasis, TimeContext, resolve_local_time
-from .luck import LuckSchedule
-from .rules import BirthChartRules
+from .daemon import collect_shensha
+from .details import NatalDetails, build_natal, life_stage
+from .flow import TargetFlowDetails, calculate_flow
+from .local_time import UTC8, TimeContext, resolve_local_time
+from .luck import LuckSchedule, LuckTimeline
+from .rules import BirthChartRules, DayHourBasis, LifeStageMethod, MingguaMethod, TaiyuanMethod
+from .terms import CalendarTime, flow_year_number
 
 _DEPRECATED = "Use BirthChart.from_normalized_time() or BirthChart.from_local_time()."
 _legacy_factory = ContextVar("birth_chart_legacy_factory", default=False)
@@ -37,7 +40,10 @@ class ZhuInfo:
     zizuo: TwelveZhangsheng  # 自坐
     shensha: list[Daemon]  # 神煞
 
-    def __init__(self, sixty_jiazi: SixtyJiazi, *, day_master: Tiangan, shensha: Sequence[Daemon]) -> None:
+    def __init__(
+        self, sixty_jiazi: SixtyJiazi, *, day_master: Tiangan, shensha: Sequence[Daemon],
+        stage_method: LifeStageMethod = LifeStageMethod.TEN_STEMS,
+    ) -> None:
         if not isinstance(sixty_jiazi, SixtyJiazi):
             raise TypeError("sixty_jiazi must be a SixtyJiazi")
         if not isinstance(day_master, Tiangan):
@@ -52,8 +58,9 @@ class ZhuInfo:
         self.canggan = self.zhi.canggan()
         self.zhuxing = day_master.get_shishen(self.gan)
         self.fuxing = [day_master.get_shishen(canggan.gan) for canggan in self.canggan]
-        self.xingyun = day_master.get_twelve_zhangsheng(self.zhi)
-        self.zizuo = self.gan.get_twelve_zhangsheng(self.zhi)
+        stage_method = LifeStageMethod(stage_method)
+        self.xingyun = life_stage(day_master, self.zhi, stage_method)
+        self.zizuo = life_stage(self.gan, self.zhi, stage_method)
         self.shensha = shensha_values
 
     @property
@@ -86,6 +93,8 @@ class BirthChart:
     _bazi: eightchar.EightChar
     _solar_time: solar.SolarTime
     _luck: LuckSchedule
+    _natal_cache: NatalDetails | None
+    _luck_cache: LuckTimeline | None
     _calc_rules: dict[str, str]
 
     # 命盘里除了四柱之外的其他属性
@@ -113,6 +122,32 @@ class BirthChart:
     def pillars(self) -> FourPillars:
         """命盘的基础四柱；各柱的命盘信息引用其中对应的干支值。"""
         return self._pillars
+
+    @property
+    def birth_datetime(self) -> datetime.datetime:
+        return self._birth_solar
+
+    @property
+    def gender(self) -> Gender:
+        return self._gender
+
+    @property
+    def natal(self) -> NatalDetails:
+        """只查原局，无需指定目标时刻。"""
+        if self._natal_cache is None:
+            self._natal_cache = build_natal(self)
+        return self._natal_cache
+
+    @property
+    def luck(self) -> LuckTimeline:
+        """起运依据与按需查询的大运、童限和流年。"""
+        if self._luck_cache is None:
+            self._luck_cache = LuckTimeline._from_chart(self)
+        return self._luck_cache
+
+    def at(self, target_dt: CalendarTime) -> TargetFlowDetails:
+        """归一化盘传同一钟面的无时区时间（包括儒略历闰日），出生地盘传带偏移的 datetime。"""
+        return calculate_flow(self, target_dt)
 
     @classmethod
     def get_eightchar_provider(cls, calc_rules: dict[str, str] | None = None) -> EightCharProvider:
@@ -156,18 +191,10 @@ class BirthChart:
         self._calc_rules = calc_rules
         self._bazi = self._eight_char_at(self._solar_time, context)
         self._pillars = four_pillars_from_tyme(self._bazi)
-        if rules is None:
-            previous_provider = lunar.LunarHour.provider
-            lunar.LunarHour.provider = self.get_eightchar_provider(calc_rules)
-            try:
-                child = eightchar.ChildLimit(self._solar_time, enums.Gender(gender.num))
-            finally:
-                lunar.LunarHour.provider = previous_provider
-            self._luck = LuckSchedule(child.get_eight_char(), child.is_forward(), child, None)
-        else:
-            self._luck = LuckSchedule.calculate(
-                self._solar_time, self._bazi, self.pillars, gender, rules.luck_start_method,
-            )
+        self._luck = LuckSchedule.calculate(
+            self._solar_time, self.pillars, gender, rules.luck_start_method if rules else None,
+            microsecond=birth_solar.microsecond,
+        )
 
         self.assemble()
         self.analyze()
@@ -203,7 +230,7 @@ class BirthChart:
     @classmethod
     def from_local_time(
         cls, local_dt: datetime.datetime, gender: Gender, *, timezone: str,
-        day_hour_basis: DayHourBasis = "civil", longitude: float | None = None,
+        day_hour_basis: DayHourBasis | Literal["civil", "apparent_solar"] = "civil", longitude: float | None = None,
         fold: Literal[0, 1] | None = None, rules: BirthChartRules | None = None,
     ) -> Self:
         """按出生瞬间判交节，按出生地民用时间或真太阳时定日、时柱。"""
@@ -240,9 +267,12 @@ class BirthChart:
 
     def assemble(self) -> None:
         """装配盘面和各柱信息；构造过程会自动调用。"""
-        shensha_by_pillar = build_pillar_shensha(self.pillars, self._gender)
+        self._natal_cache = None
+        self._luck_cache = None
+        rules = self.rules or BirthChartRules()
+        shensha_by_pillar, self._shensha_hits = collect_shensha(self.pillars, self._gender, rules.tianyi, rules.sanqi)
         pillar_infos = [
-            ZhuInfo(pillar, day_master=self.pillars.day.gan, shensha=shensha)
+            ZhuInfo(pillar, day_master=self.pillars.day.gan, shensha=shensha, stage_method=rules.life_stage)
             for pillar, shensha in zip(self.pillars, shensha_by_pillar, strict=True)
         ]
         self.yearzhu, self.monthzhu, self.dayzhu, self.bihourzhu = pillar_infos
@@ -259,7 +289,16 @@ class BirthChart:
         days_since_term = solar_day.subtract(term.get_solar_day())
         self.term = solar.SolarTermDay(term, days_since_term)
 
-        self.taiyuan = self._bazi.get_fetal_origin().get_name()
+        if rules.taiyuan == TaiyuanMethod.BEFORE_300_DAYS:
+            # 按历日回退，保留取节钟面。Tyme 1.5.1 的负秒位移在跨日时会截断。
+            day = solar_day.next(-300)
+            earlier = solar.SolarTime.from_ymd_hms(
+                day.get_year(), day.get_month(), day.get_day(),
+                self._solar_time.get_hour(), self._solar_time.get_minute(), self._solar_time.get_second(),
+            )
+            self.taiyuan = self.calc_eightchar(earlier.get_lunar_hour(), self._calc_rules).get_month().get_name()
+        else:
+            self.taiyuan = self._bazi.get_fetal_origin().get_name()
         self.taixi = self._bazi.get_fetal_breath().get_name()
         self.shengong = self._bazi.get_body_sign().get_name()
         self.minggua = self._calc_minggua()
@@ -270,13 +309,16 @@ class BirthChart:
         self.chart_analysis = analyze_chart(self)
 
     def _calc_minggua(self) -> str:
-        """按农历年推八宅命卦。下元甲子（1984）男起兑七、女起艮八，男逆女顺。"""
+        """默认按农历年，另可选立春年。下元甲子（1984）男起兑七、女起艮八。"""
         method = self._calc_rules.get("minggua", "bazhai")
-        if method != "bazhai":
+        if self.rules is not None and method == MingguaMethod.BAZHAI_LICHUN:
+            year = flow_year_number(self._solar_time)
+        elif method == MingguaMethod.BAZHAI:
+            year = self._solar_time.get_solar_day().get_lunar_day().get_year()
+        else:
             return ""
-        lunar_year = self._solar_time.get_solar_day().get_lunar_day().get_year()
 
-        elapsed = lunar_year - 1984
+        elapsed = year - 1984
         num = (7 - elapsed if self._gender == Gender.Male else 8 + elapsed) % 9 or 9
         if num == 5:
             num = 2 if self._gender == Gender.Male else 8
@@ -302,23 +344,9 @@ class BirthChart:
         """
         method = self._calc_rules.get("minggong", "eightchar_own_sign")
         if method == "eightchar_own_sign":
-            try:
-                return self._bazi.get_own_sign().get_name()
-            except Exception:
-                return ""
+            return str(self._bazi.get_own_sign().get_name())
         if method != "month_hour_simple":
             return ""
-        lunar_month = self._solar_time.get_solar_day().get_lunar_day().get_month()
-        if lunar_month is None:
-            return ""
-
-        hour_zhi = self.bihourzhu.zhi
-        month_zhi = Dizhi.Yin.next(lunar_month - 1)
-
-        month_index = (month_zhi.num - Dizhi.Yin.num + 12) % 12 + 1
-        hour_index = hour_zhi.num + 1
-        ming_index = (month_index + hour_index - 1) % 12
-        if ming_index == 0:
-            ming_index = 12
-        ming_zhi = Dizhi.Yin.next(ming_index - 1)
-        return str(ming_zhi)
+        # LunarDay.get_month() 的负号表示闰月。简法按同名月取 1..12 的正月序。
+        month = self._solar_time.get_solar_day().get_lunar_day().get_lunar_month().get_month()
+        return str(Dizhi.Yin.next(month - 1 + self.bihourzhu.zhi.num))

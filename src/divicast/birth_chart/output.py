@@ -9,11 +9,9 @@ from pydantic import (
 from tyme4py import sixtycycle
 
 from divicast.birth_chart.analysis_models import ChartAnalysis as InternalChartAnalysis
-from divicast.time_utils import four_pillars_from_tyme
 
-from ..entities.ganzhi import Tiangan
 from .birth import BirthChart, ZhuInfo
-from .local_time import CivilDateTime, TimeContext, resolve_local_time, restore_historical_clock
+from .local_time import CivilDateTime, TimeContext, restore_historical_clock
 
 
 def _restore_chart_datetime(value: datetime, info: ValidationInfo) -> datetime:
@@ -382,57 +380,34 @@ def to_standard_format(birth_chart: BirthChart, target_dt: datetime) -> Standard
         calc_rules=_resolved_calc_rules(birth_chart),
     )
 
-    # luck cycles
-    major_cycles_list: list[MajorCycle] = []
-    schedule = birth_chart._luck
-    for decade_index in range(10):
-        pillar_name = schedule.major_pillar(decade_index)
-        first_year = schedule.start_year + 10 * decade_index
-        year_range = first_year, first_year + 9
-        age_range = schedule.age_in(first_year), schedule.age_in(first_year + 9)
-        tengod, element, yinyang = _pillar_tengod_element_yinyang(birth_chart, pillar_name)
+    timeline = birth_chart.luck
+    major_cycles_list = []
+    for cycle in timeline.major_cycles():
+        annual_details = []
+        for year in range(cycle.year_range[0], cycle.year_range[1] + 1):
+            row = timeline.annual(year)
+            annual_details.append(AnnualDetail(
+                age=row.table_age, gregorian_year=row.year, annual_pillar=str(row.pillar),
+                annual_tengod=str(row.pillar.ten_god), annual_element=str(row.pillar.gan.wuxing),
+                annual_yinyang=str(row.pillar.gan.yinyang), minor_pillar=str(row.minor),
+            ))
+        major_cycles_list.append(MajorCycle(
+            age_range=cycle.age_range, pillar=str(cycle.pillar), year_range=cycle.year_range,
+            tengod=str(cycle.pillar.ten_god), element=str(cycle.pillar.gan.wuxing),
+            yinyang=str(cycle.pillar.gan.yinyang), annual_details=annual_details,
+        ))
 
-        annual_details: list[AnnualDetail] = []
-
-        for annual_year in range(first_year, first_year + 10):
-            minor = schedule.minor_pillar(annual_year)
-            annual = sixtycycle.SixtyCycleYear.from_year(annual_year).get_sixty_cycle().get_name()
-            annual_tg, annual_element, annual_yinyang = _pillar_tengod_element_yinyang(birth_chart, annual)
-            annual_details.append(
-                AnnualDetail(
-                    age=schedule.age_in(annual_year),
-                    gregorian_year=annual_year,
-                    annual_pillar=annual,
-                    annual_tengod=annual_tg,
-                    annual_element=annual_element,
-                    annual_yinyang=annual_yinyang,
-                    minor_pillar=minor,
-                )
-            )
-
-        major_cycles_list.append(
-            MajorCycle(
-                age_range=age_range,
-                pillar=pillar_name,
-                year_range=year_range,
-                tengod=tengod,
-                element=element,
-                yinyang=yinyang,
-                annual_details=annual_details,
-            )
-        )
-
-    timing = schedule.timing
+    offset = timeline.start_offset
+    start = timeline.start_at
     start_offset = None
     if birth_chart.rules is not None:
         start_offset = StartOffset(
-            years=timing.get_year_count(), months=timing.get_month_count(), days=timing.get_day_count(),
-            hours=timing.get_hour_count(), minutes=timing.get_minute_count(),
+            years=offset.years, months=offset.months, days=offset.days, hours=offset.hours, minutes=offset.minutes,
         )
     luck = LuckCycles(
-        start_age=schedule.age_in(schedule.start_year),
-        start_date=str(timing.get_end_time()),
-        direction="顺行" if schedule.forward else "逆行",
+        start_age=timeline.start_age,
+        start_date=f"{start.year}年{start.month}月{start.day}日 {start.timetz():%H:%M:%S}",
+        direction="顺行" if timeline.forward else "逆行",
         start_offset=start_offset,
         major_cycles=major_cycles_list,
     )
@@ -732,107 +707,35 @@ def _collect_chart_shensha(birth_chart: BirthChart) -> List[str]:
     return result
 
 
-def _pillar_tengod_element_yinyang(
-    birth_chart: BirthChart, pillar: str
-) -> tuple[Optional[str], Optional[str], Optional[str]]:
-    if not pillar or len(pillar) < 2:
-        return None, None, None
-    gan = Tiangan[pillar[0]]
-    tengod = str(birth_chart.dayzhu.gan.get_shishen(gan))
-    element = str(gan.wuxing)
-    yinyang = str(gan.yinyang)
-    return tengod, element, yinyang
-
-
 def _build_target_flow(birth_chart: BirthChart, target_dt: datetime) -> TargetFlow:
-    birth_context = birth_chart.time_context
-    context = None
-    if birth_context is not None:
-        if not isinstance(target_dt, datetime) or target_dt.tzinfo is None:
-            raise ValueError("target_dt must be aware for a local-time chart")
-        context = resolve_local_time(
-            target_dt, birth_context.timezone, birth_context.day_hour_basis, birth_context.longitude,
+    if not isinstance(target_dt, datetime):
+        raise ValueError("the standard report requires a datetime target")
+    flow = birth_chart.at(target_dt)
+    timeline = birth_chart.luck
+    months = [
+        FlowMonth(
+            index=month.index, solar_term=month.start.name,
+            start_date=f"{month.calendar_start.year}-{month.calendar_start:%m-%d}",
+            month_pillar=str(month.pillar), month_tengod=str(month.pillar.ten_god),
+            month_element=str(month.pillar.gan.wuxing), month_yinyang=str(month.pillar.gan.yinyang),
         )
-        target_dt = context.civil_datetime
-    solar_time = birth_chart._calendar_time(target_dt, context)
-    lunar_hour = solar_time.get_lunar_hour()
-    eight_char = birth_chart._eight_char_at(solar_time, context)
-    pillars = four_pillars_from_tyme(eight_char)
-
-    year_pillar = str(pillars.year)
-    month_pillar = str(pillars.month)
-    day_pillar = str(pillars.day)
-    hour_pillar = str(pillars.hour)
-
-    year_tg, year_element, year_yinyang = _pillar_tengod_element_yinyang(birth_chart, year_pillar)
-    month_tg, month_element, month_yinyang = _pillar_tengod_element_yinyang(birth_chart, month_pillar)
-    day_tg, day_element, day_yinyang = _pillar_tengod_element_yinyang(birth_chart, day_pillar)
-    hour_tg, hour_element, hour_yinyang = _pillar_tengod_element_yinyang(birth_chart, hour_pillar)
-
-    lunar_date = str(lunar_hour)
-    # 从时辰取得干支月，交节当天才能区分交节前后。
-    cycle_day = solar_time.get_sixty_cycle_hour().get_sixty_cycle_day()
-    flow_year = cycle_day.get_sixty_cycle_month().get_sixty_cycle_year()
-    flow_months = _build_flow_months(birth_chart, flow_year)
-    # 出生前仍可查目标时刻的干支，但没有小运。夏令时回拨时按实际瞬间比较。
-    if context is not None and birth_context is not None:
-        before_birth = context.instant_utc < birth_context.instant_utc
-    else:
-        before_birth = target_dt < birth_chart._birth_solar
-    minor_pillar = None if before_birth else _find_minor_pillar_for_year(birth_chart, flow_year.get_year())
-
+        for month in timeline.flow_months(flow.flow_year)
+    ]
+    # 仅旧报告保留距首运表年份不足 180 年的查询限制。
+    minor = flow.minor if abs(flow.flow_year - timeline.start_at.year) < 180 else None
     return TargetFlow(
-        target_datetime=target_dt,
-        time_context=context,
-        lunar_date=lunar_date,
-        year_pillar=year_pillar,
-        month_pillar=month_pillar,
-        day_pillar=day_pillar,
-        hour_pillar=hour_pillar,
-        year_tengod=year_tg,
-        month_tengod=month_tg,
-        day_tengod=day_tg,
-        hour_tengod=hour_tg,
-        year_element=year_element,
-        month_element=month_element,
-        day_element=day_element,
-        hour_element=hour_element,
-        year_yinyang=year_yinyang,
-        month_yinyang=month_yinyang,
-        day_yinyang=day_yinyang,
-        hour_yinyang=hour_yinyang,
-        minor_pillar=minor_pillar,
-        flow_months=flow_months,
+        target_datetime=flow.time_context.civil_datetime if flow.time_context else target_dt,
+        time_context=flow.time_context, lunar_date=flow.lunar_date,
+        year_pillar=str(flow.year), month_pillar=str(flow.month), day_pillar=str(flow.day), hour_pillar=str(flow.hour),
+        year_tengod=str(flow.year.ten_god), month_tengod=str(flow.month.ten_god),
+        day_tengod=str(flow.day.ten_god), hour_tengod=str(flow.hour.ten_god),
+        year_element=str(flow.year.gan.wuxing), month_element=str(flow.month.gan.wuxing),
+        day_element=str(flow.day.gan.wuxing), hour_element=str(flow.hour.gan.wuxing),
+        year_yinyang=str(flow.year.gan.yinyang), month_yinyang=str(flow.month.gan.yinyang),
+        day_yinyang=str(flow.day.gan.yinyang), hour_yinyang=str(flow.hour.gan.yinyang),
+        minor_pillar=str(minor) if minor is not None else None,
+        flow_months=months,
     )
-
-
-def _build_flow_months(birth_chart: BirthChart, flow_year: sixtycycle.SixtyCycleYear) -> List[FlowMonth]:
-    flow_months: list[FlowMonth] = []
-    for idx, month in enumerate(flow_year.get_months(), start=1):
-        start = month.get_first_day().get_solar_day()
-        month_pillar = month.get_sixty_cycle().get_name()
-        month_tg, month_element, month_yinyang = _pillar_tengod_element_yinyang(birth_chart, month_pillar)
-        start_date = f"{start.get_year()}-{start.get_month():02d}-{start.get_day():02d}"
-        flow_months.append(
-            FlowMonth(
-                index=idx,
-                solar_term=start.get_term().get_name(),
-                start_date=start_date,
-                month_pillar=month_pillar,
-                month_tengod=month_tg,
-                month_element=month_element,
-                month_yinyang=month_yinyang,
-            )
-        )
-    return flow_months
-
-
-def _find_minor_pillar_for_year(birth_chart: BirthChart, target_year: int) -> Optional[str]:
-    schedule = birth_chart._luck
-    # Preserve the existing 180-year lookup window on either side of the initial row.
-    if abs(target_year - schedule.start_year) >= 180:
-        return None
-    return schedule.minor_pillar(target_year)
 
 
 def _resolved_calc_rules(birth_chart: BirthChart) -> dict[str, str]:
@@ -850,7 +753,7 @@ def _resolved_calc_rules(birth_chart: BirthChart) -> dict[str, str]:
         "flow_year": "lichun_boundary",
     }
     if birth_chart.rules is not None:
-        rules["luck_start_method"] = birth_chart.rules.luck_start_method
+        rules.update(birth_chart.rules.as_calc_rules())
     return rules
 
 

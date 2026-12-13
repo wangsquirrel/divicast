@@ -24,7 +24,7 @@ class TestBirthCalendar(unittest.TestCase):
 
     def test_all_clock_boundaries_on_hko_leap_day(self):
         # HKO's Feb 29 civil day is 癸亥. Table 5 gives the hour stems.
-        hours = "壬子 癸丑 甲寅 乙卯 丙辰 丁巳 戊午 己未 庚申 辛酉 壬戌 癸亥".split()
+        hours = ["壬子", "癸丑", "甲寅", "乙卯", "丙辰", "丁巳", "戊午", "己未", "庚申", "辛酉", "壬戌", "癸亥"]
         midnight = datetime(2024, 2, 29)
         for rules in (None, NEXT_DAY):
             late_day = "甲子" if rules else "癸亥"
@@ -48,7 +48,7 @@ class TestBirthCalendar(unittest.TestCase):
             rows = list(csv.DictReader(handle))
         self.assertEqual(len({row["term"] for row in rows}), 24)
         self.assertEqual(sum(row["month_before"] != row["month_after"] for row in rows), 12)
-        for row in rows:
+        for index, row in enumerate(rows):
             utc8 = datetime.fromisoformat(row["naoj_jst"]) - timedelta(hours=1)
             # The official almanac publishes minutes. Avoid assuming its rounding direction.
             for offset, column in ((-2, "month_before"), (2, "month_after")):
@@ -58,6 +58,9 @@ class TestBirthCalendar(unittest.TestCase):
                     with self.subTest(term=row["term"], moment=moment, rules=rules):
                         chart = BirthChart.create(moment, Gender.Male, calc_rules=rules)
                         self.assertEqual((str(chart.pillars.year), str(chart.pillars.month)), (year, row[column]))
+                        expected_term = rows[index - 1]["term"] if offset < 0 else row["term"]
+                        self.assertEqual(chart.natal.solar_month.current_term.name, expected_term)
+                        self.assertEqual(chart.at(moment).solar_month.current_term.name, expected_term)
 
     def test_exhaustive_audit_has_dates_for_all_year_month_day_combinations(self):
         for year in range(60):

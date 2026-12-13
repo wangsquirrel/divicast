@@ -32,7 +32,7 @@ class TestSymbolRelations(unittest.TestCase):
                     self.assertIsInstance(member.yinyang, YinYang)
 
     def test_relation_patterns_expose_type_and_position(self):
-        self.assertEqual("冲合刑冲合害破合会刑刑", "".join(str(pattern.relation_type) for pattern in RelationPattern))
+        self.assertEqual("冲合刑冲合害破合会刑刑合合", "".join(str(pattern.relation_type) for pattern in RelationPattern))
         for pattern in RelationPattern:
             with self.subTest(pattern=pattern.name):
                 self.assertIsInstance(pattern.relation_type, RelationType)

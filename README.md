@@ -75,6 +75,25 @@ d = DivinatorySymbol.from_coin_counts(
 
 ### 八字
 
+Python 调用方可以分别读取原局、运程和目标时间，不需要先序列化整张命盘。两个工厂都支持这三个入口。
+
+```python
+from datetime import datetime
+from divicast.birth_chart import BirthChart, BirthChartRules, Gender, LuckStartMethod
+
+chart = BirthChart.from_normalized_time(
+    datetime(1990, 8, 15, 14, 30), Gender.Male,
+    rules=BirthChartRules(luck_start_method=LuckStartMethod.TYME_SECONDS),
+)
+print(chart.natal.pillars, chart.natal.month.main_stem.ten_god)
+print(chart.luck.selected_jie.name, chart.luck.start_at)
+flow = chart.at(datetime(2025, 3, 4, 12))
+if flow.major_cycle:
+    print(flow.major_cycle.pillar, flow.year, flow.month)
+```
+
+详见[排盘数据与 Python 接口](docs/bazi_chart_api.md)和[完整示例](examples/bazi_chart_api.py)。原有 JSON 报告仍用 `to_standard_format`。
+
 出生记录使用当地民用时间时，传记录所在的 IANA 时区。出生地工厂按出生瞬间判交节，按民用钟面或当地真太阳时定日时柱。
 
 ```python

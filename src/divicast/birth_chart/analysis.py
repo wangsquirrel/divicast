@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..entities.ganzhi import CangganType, Dizhi, Shishen, Tiangan, TwelveZhangsheng
+from ..entities.ganzhi import CangganType, Shishen, TwelveZhangsheng
 from ..entities.wuxing import Wuxing
-from .analysis_enums import GanZhi, Strength, Zhu
+from .analysis_enums import Strength, Zhu
 from .analysis_models import (
     ChartAnalysis,
     FavorabilityAnalysis,
@@ -21,9 +21,8 @@ from .relation_models import (
     RelationOutcome,
     RelationOutcomeKind,
     RelationParticipant,
-    RelationPattern,
-    RelationQualifier,
 )
+from .relations import NATAL_POSITIONS, find_relations
 
 if TYPE_CHECKING:
     from .birth import BirthChart
@@ -227,21 +226,29 @@ class BirthChartAnalyzer:
     def analyze_relations(self, birth_chart: BirthChart) -> RelationAnalysis:
         """关系分析主题: 读取命盘并填充四柱之间的核心干支关系。"""
 
-        pillars = {
-            Zhu.YEAR: birth_chart.yearzhu,
-            Zhu.MONTH: birth_chart.monthzhu,
-            Zhu.DAY: birth_chart.dayzhu,
-            Zhu.HOUR: birth_chart.bihourzhu,
-        }
+        pillars = dict(zip(NATAL_POSITIONS, (
+            birth_chart.yearzhu, birth_chart.monthzhu, birth_chart.dayzhu, birth_chart.bihourzhu,
+        ), strict=True))
         result = RelationAnalysis()
-
-        stem_values = {pillar: zhu.gan for pillar, zhu in pillars.items()}
-        branch_values = {pillar: zhu.zhi for pillar, zhu in pillars.items()}
-
-        _append_tiangan_relations(result, stem_values)
-        _append_dizhi_pair_relations(result, branch_values)
-        _append_dizhi_group_relations(result, branch_values)
-
+        # 旧分析和标准输出只含原有关系类型。新查询另外提供半合和拱合。
+        for event in find_relations(
+            {pos: column.gan for pos, column in pillars.items()},
+            {pos: column.zhi for pos, column in pillars.items()},
+            include_partial=False,
+        ):
+            outcome = None
+            if event.element is not None:
+                kind = RelationOutcomeKind.HUA_CANDIDATE if len(event.positions) == 2 else RelationOutcomeKind.JU
+                outcome = RelationOutcome(kind, event.element)
+            result.add_event(RelationEvent(
+                pattern=event.pattern,
+                participants=[
+                    RelationParticipant(Zhu[pos.name], event.pattern.position_kind, value)
+                    for pos, value in zip(event.positions, event.values, strict=True)
+                ],
+                outcome=outcome,
+                qualifier=event.qualifier,
+            ))
         return result
 
     def analyze_geju(self, birth_chart: BirthChart, analysis: ChartAnalysis) -> GejuAnalysis:
@@ -377,7 +384,7 @@ def _recommend_elements(
         favorable_pool = [same, resource]
         unfavorable_pool = [output, wealth, officer]
     else:
-        strongest = max(wuxing_scores, key=wuxing_scores.get)
+        strongest = max(wuxing_scores, key=wuxing_scores.__getitem__)
         if strongest in (same.chinese_name, resource.chinese_name):
             favorable_pool = [output, wealth]
             unfavorable_pool = [same, resource]
@@ -434,242 +441,8 @@ def _is_supportive_element(day_master: Wuxing, branch_element: Wuxing) -> bool:
 
 
 def _element_that_generates(target: Wuxing) -> Wuxing:
-    return Wuxing((target.num - 1) % 5)
+    return target.next(-1)
 
 
 def _element_that_restrains(target: Wuxing) -> Wuxing:
-    return Wuxing((target.num - 2) % 5)
-
-
-def _append_tiangan_relations(result: RelationAnalysis, stems: dict[Zhu, Tiangan]) -> None:
-    names = list(stems.keys())
-    for i, left in enumerate(names):
-        for right in names[i + 1 :]:
-            pair = frozenset((stems[left], stems[right]))
-            if pair in _TIANGAN_CHONG:
-                result.add_event(
-                    _build_relation_event(
-                        pattern=RelationPattern.TIANGAN_CHONG,
-                        participants=[
-                            (left, GanZhi.TIANGAN, stems[left]),
-                            (right, GanZhi.TIANGAN, stems[right]),
-                        ],
-                    )
-                )
-            he_result = _TIANGAN_HE.get(pair)
-            if he_result:
-                result.add_event(
-                    _build_relation_event(
-                        pattern=RelationPattern.TIANGAN_WU_HE,
-                        participants=[
-                            (left, GanZhi.TIANGAN, stems[left]),
-                            (right, GanZhi.TIANGAN, stems[right]),
-                        ],
-                        outcome=RelationOutcome(RelationOutcomeKind.HUA_CANDIDATE, he_result),
-                    )
-                )
-
-
-def _append_dizhi_pair_relations(result: RelationAnalysis, branches: dict[Zhu, Dizhi]) -> None:
-    names = list(branches.keys())
-    for i, left in enumerate(names):
-        for right in names[i + 1 :]:
-            pair = frozenset((branches[left], branches[right]))
-            participants = [
-                (left, GanZhi.DIZHI, branches[left]),
-                (right, GanZhi.DIZHI, branches[right]),
-            ]
-
-            if pair in _DIZHI_PAIR_XING:
-                result.add_event(
-                    _build_relation_event(
-                        pattern=RelationPattern.DIZHI_XIANG_XING,
-                        participants=participants,
-                        qualifier=_DIZHI_PAIR_XING[pair],
-                    )
-                )
-            if branches[left].is_chong(branches[right]):
-                result.add_event(_build_relation_event(RelationPattern.DIZHI_LIU_CHONG, participants))
-
-            he_result = _DIZHI_LIUHE.get(pair)
-            if he_result:
-                result.add_event(
-                    _build_relation_event(
-                        pattern=RelationPattern.DIZHI_LIU_HE,
-                        participants=participants,
-                        outcome=RelationOutcome(RelationOutcomeKind.HUA_CANDIDATE, he_result),
-                    )
-                )
-
-            if pair in _DIZHI_HAI:
-                result.add_event(_build_relation_event(RelationPattern.DIZHI_LIU_HAI, participants))
-
-            if pair in _DIZHI_PO:
-                result.add_event(_build_relation_event(RelationPattern.DIZHI_LIU_PO, participants))
-
-
-def _append_dizhi_group_relations(result: RelationAnalysis, branches: dict[Zhu, Dizhi]) -> None:
-    pillar_names = list(branches.keys())
-    seen_group_keys: set[tuple[str, tuple[Zhu, ...]]] = set()
-
-    for combo in _combinations(pillar_names, 3):
-        branch_set = frozenset(branches[pillar] for pillar in combo)
-        participants = [(pillar, GanZhi.DIZHI, branches[pillar]) for pillar in combo]
-
-        sanhe_result = _DIZHI_SANHE.get(branch_set)
-        if sanhe_result:
-            key = ("地支三合", tuple(combo))
-            if key not in seen_group_keys:
-                seen_group_keys.add(key)
-                result.add_event(
-                    _build_relation_event(
-                        pattern=RelationPattern.DIZHI_SAN_HE,
-                        participants=participants,
-                        outcome=RelationOutcome(RelationOutcomeKind.JU, sanhe_result),
-                    )
-                )
-
-        sanhui_result = _DIZHI_SANHUI.get(branch_set)
-        if sanhui_result:
-            key = ("地支三会", tuple(combo))
-            if key not in seen_group_keys:
-                seen_group_keys.add(key)
-                result.add_event(
-                    _build_relation_event(
-                        pattern=RelationPattern.DIZHI_SAN_HUI,
-                        participants=participants,
-                        outcome=RelationOutcome(RelationOutcomeKind.JU, sanhui_result),
-                    )
-                )
-
-        sanxing_qualifier = _DIZHI_SANXING.get(branch_set)
-        if sanxing_qualifier:
-            key = ("地支三刑", tuple(combo))
-            if key not in seen_group_keys:
-                seen_group_keys.add(key)
-                result.add_event(
-                    _build_relation_event(
-                        pattern=RelationPattern.DIZHI_SAN_XING,
-                        participants=participants,
-                        qualifier=sanxing_qualifier,
-                    )
-                )
-
-    for target in _DIZHI_SELF_XING:
-        matched = [pillar for pillar, branch in branches.items() if branch == target]
-        if len(matched) >= 2:
-            result.add_event(
-                _build_relation_event(
-                    pattern=RelationPattern.DIZHI_ZI_XING,
-                    participants=[(pillar, GanZhi.DIZHI, branches[pillar]) for pillar in matched],
-                    qualifier=RelationQualifier.ZI_XING,
-                )
-            )
-
-
-def _build_relation_event(
-    pattern: RelationPattern,
-    participants: list[tuple[Zhu, GanZhi, Tiangan | Dizhi]],
-    outcome: RelationOutcome | None = None,
-    qualifier: RelationQualifier | None = None,
-) -> RelationEvent:
-    return RelationEvent(
-        pattern=pattern,
-        participants=[
-            RelationParticipant(
-                pillar=pillar,
-                position=position,
-                value=value,
-            )
-            for pillar, position, value in participants
-        ],
-        outcome=outcome,
-        qualifier=qualifier,
-    )
-
-
-def _combinations(items: list[Zhu], size: int) -> list[tuple[Zhu, ...]]:
-    if size == 0:
-        return [()]
-    if len(items) < size:
-        return []
-    if len(items) == size:
-        return [tuple(items)]
-
-    head = items[0]
-    include = [(head, *tail) for tail in _combinations(items[1:], size - 1)]
-    exclude = _combinations(items[1:], size)
-    return include + exclude
-
-
-_TIANGAN_CHONG = {
-    frozenset((Tiangan.Jia, Tiangan.Geng)),
-    frozenset((Tiangan.Yi, Tiangan.Xin)),
-    frozenset((Tiangan.Bing, Tiangan.Ren)),
-    frozenset((Tiangan.Ding, Tiangan.Gui)),
-}
-
-_TIANGAN_HE = {
-    frozenset((Tiangan.Jia, Tiangan.Ji)): Wuxing.Earth,
-    frozenset((Tiangan.Yi, Tiangan.Geng)): Wuxing.Metal,
-    frozenset((Tiangan.Bing, Tiangan.Xin)): Wuxing.Water,
-    frozenset((Tiangan.Ding, Tiangan.Ren)): Wuxing.Wood,
-    frozenset((Tiangan.Wu, Tiangan.Gui)): Wuxing.Fire,
-}
-
-_DIZHI_LIUHE = {
-    frozenset((Dizhi.Zi, Dizhi.Chou)): Wuxing.Earth,
-    frozenset((Dizhi.Yin, Dizhi.Hai)): Wuxing.Wood,
-    frozenset((Dizhi.Mou, Dizhi.Xu)): Wuxing.Fire,
-    frozenset((Dizhi.Chen, Dizhi.You)): Wuxing.Metal,
-    frozenset((Dizhi.Si, Dizhi.Shen)): Wuxing.Water,
-    frozenset((Dizhi.Wu, Dizhi.Wei)): Wuxing.Earth,
-}
-
-_DIZHI_HAI = {
-    frozenset((Dizhi.Zi, Dizhi.Wei)),
-    frozenset((Dizhi.Chou, Dizhi.Wu)),
-    frozenset((Dizhi.Yin, Dizhi.Si)),
-    frozenset((Dizhi.Mou, Dizhi.Chen)),
-    frozenset((Dizhi.Shen, Dizhi.Hai)),
-    frozenset((Dizhi.You, Dizhi.Xu)),
-}
-
-_DIZHI_PO = {
-    frozenset((Dizhi.Zi, Dizhi.You)),
-    frozenset((Dizhi.Mou, Dizhi.Wu)),
-    frozenset((Dizhi.Chen, Dizhi.Chou)),
-    frozenset((Dizhi.Wei, Dizhi.Xu)),
-    frozenset((Dizhi.Yin, Dizhi.Hai)),
-    frozenset((Dizhi.Si, Dizhi.Shen)),
-}
-
-_DIZHI_SANHE = {
-    frozenset((Dizhi.Shen, Dizhi.Zi, Dizhi.Chen)): Wuxing.Water,
-    frozenset((Dizhi.Hai, Dizhi.Mou, Dizhi.Wei)): Wuxing.Wood,
-    frozenset((Dizhi.Yin, Dizhi.Wu, Dizhi.Xu)): Wuxing.Fire,
-    frozenset((Dizhi.Si, Dizhi.You, Dizhi.Chou)): Wuxing.Metal,
-}
-
-_DIZHI_SANHUI = {
-    frozenset((Dizhi.Hai, Dizhi.Zi, Dizhi.Chou)): Wuxing.Water,
-    frozenset((Dizhi.Yin, Dizhi.Mou, Dizhi.Chen)): Wuxing.Wood,
-    frozenset((Dizhi.Si, Dizhi.Wu, Dizhi.Wei)): Wuxing.Fire,
-    frozenset((Dizhi.Shen, Dizhi.You, Dizhi.Xu)): Wuxing.Metal,
-}
-
-_DIZHI_SANXING = {
-    frozenset((Dizhi.Yin, Dizhi.Si, Dizhi.Shen)): RelationQualifier.WU_EN_ZHI_XING,
-    frozenset((Dizhi.Chou, Dizhi.Wei, Dizhi.Xu)): RelationQualifier.SHI_SHI_ZHI_XING,
-}
-
-_DIZHI_PAIR_XING = {
-    frozenset((Dizhi.Zi, Dizhi.Mou)): RelationQualifier.WU_LI_ZHI_XING,
-}
-
-_DIZHI_SELF_XING = {
-    Dizhi.Chen,
-    Dizhi.Wu,
-    Dizhi.You,
-    Dizhi.Hai,
-}
+    return target.next(-2)

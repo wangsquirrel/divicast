@@ -131,7 +131,7 @@ def _is_kuigang(birth_chart: BirthChart) -> bool:
 
 def _is_guilu(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
     # 日禄归时：时支为日干的临官位。月令为官杀或天干透财官时先按财官论。
-    if birth_chart.bihourzhu.xingyun != TwelveZhangsheng.LinGuan:
+    if birth_chart.dayzhu.gan.get_twelve_zhangsheng(birth_chart.bihourzhu.zhi) != TwelveZhangsheng.LinGuan:
         return False
     if analysis.strength.month_ling_shishen_family == "官杀":
         return False
@@ -253,7 +253,7 @@ def _check_zhuanwang_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -> G
     month_family = analysis.strength.month_ling_shishen_family
     strongest_ratio = scores.get(strongest, 0.0) / total if strongest else 0.0
 
-    if strongest != day_master_wuxing:
+    if strongest is None or strongest != day_master_wuxing:
         return None
     if strongest_ratio < 0.45:
         return None
@@ -401,4 +401,4 @@ def _element_scores(analysis: ChartAnalysis) -> dict[Wuxing, float]:
 
 
 def _generator_of(target: Wuxing) -> Wuxing:
-    return Wuxing((target.num - 1) % 5)
+    return target.next(-1)

@@ -35,6 +35,8 @@ class RelationPattern(MetaphysicalSymbol):
     DIZHI_SAN_HUI = (8, "地支三会")
     DIZHI_SAN_XING = (9, "地支三刑")
     DIZHI_ZI_XING = (10, "地支自刑")
+    DIZHI_BAN_HE = (11, "地支半合")
+    DIZHI_GONG_HE = (12, "地支拱合")
 
     @property
     def relation_type(self) -> RelationType:
@@ -81,6 +83,8 @@ _RELATION_TYPES: dict[RelationPattern, RelationType] = {
     RelationPattern.DIZHI_SAN_HUI: RelationType.HUI,
     RelationPattern.DIZHI_SAN_XING: RelationType.XING,
     RelationPattern.DIZHI_ZI_XING: RelationType.XING,
+    RelationPattern.DIZHI_BAN_HE: RelationType.HE,
+    RelationPattern.DIZHI_GONG_HE: RelationType.HE,
 }
 
 _RELATION_POSITIONS: dict[RelationPattern, GanZhi] = {
@@ -95,6 +99,8 @@ _RELATION_POSITIONS: dict[RelationPattern, GanZhi] = {
     RelationPattern.DIZHI_SAN_HUI: GanZhi.DIZHI,
     RelationPattern.DIZHI_SAN_XING: GanZhi.DIZHI,
     RelationPattern.DIZHI_ZI_XING: GanZhi.DIZHI,
+    RelationPattern.DIZHI_BAN_HE: GanZhi.DIZHI,
+    RelationPattern.DIZHI_GONG_HE: GanZhi.DIZHI,
 }
 
 
