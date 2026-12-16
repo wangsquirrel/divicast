@@ -9,8 +9,8 @@ from tyme4py.eightchar.provider.impl import DefaultEightCharProvider
 from tyme4py.lunar import LunarHour
 from tyme4py.solar import SolarTime
 
+from divicast.birth_chart import BirthChartRules
 from divicast.birth_chart.birth import BirthChart
-from divicast.birth_chart.output import to_standard_format
 from divicast.entities.ganzhi import SixtyJiazi, Tiangan
 from divicast.entities.misc import Gender
 from divicast.entities.pillars import FourPillars
@@ -77,12 +77,26 @@ class TestSharedPillars(unittest.TestCase):
         ):
             with self.subTest(dt=dt):
                 six = DivinatorySymbol.from_line_values([7] * 6, now=dt)
-                birth = BirthChart.create(dt, Gender.Male)
+                birth = BirthChart.from_normalized_time(dt, Gender.Male)
                 for pillars in (six.bazi, birth.pillars):
                     self.assertEqual((str(pillars.year), str(pillars.month)), expected)
 
     def test_tyme_jie_seconds_for_both_charts_and_target_flow(self) -> None:
-        months = "戊子 己丑 庚寅 辛卯 壬辰 癸巳 甲午 乙未 丙申 丁酉 戊戌 己亥 庚子".split()
+        months = [
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+        ]
         for index, (name, cutover) in enumerate(TYME_JIE_2026.items()):
             for dt, month in ((cutover - timedelta(seconds=1), months[index]), (cutover, months[index + 1])):
                 year = "乙巳" if dt < TYME_JIE_2026["立春"] else "丙午"
@@ -90,19 +104,24 @@ class TestSharedPillars(unittest.TestCase):
                     with self.subTest(dt=dt, rule=rule):
                         rules = {"zi_hour": rule}
                         six = DivinatorySymbol.from_line_values([7] * 6, now=dt, calc_rules=rules)
-                        birth = BirthChart.create(dt, Gender.Male, calc_rules=rules)
+                        birth = BirthChart.from_normalized_time(
+                            dt,
+                            Gender.Male,
+                            rules=BirthChartRules(day_rollover="23:00" if rule == "default_next_day" else "00:00"),
+                        )
                         self.assertEqual(six.bazi, birth.pillars)
                         self.assertEqual((str(six.bazi.year), str(six.bazi.month)), (year, month))
                         self.assertEqual(six.calendar.solar_terms, "tyme_UTC+08:00")
-                        output = to_standard_format(birth, dt)
-                        self.assertEqual((output.target_flow.year_pillar, output.target_flow.month_pillar), (year, month))
-                        self.assertEqual(output.luck_cycles.direction, "逆行" if year == "乙巳" else "顺行")
-                        self.assertEqual(birth.term.get_name() == name, dt == cutover)
+                        output = birth.report(dt, cycle_count=1)
+                        self.assertEqual((str(output.flow.year), str(output.flow.month)), (year, month))
+                        self.assertEqual(output.luck.start.forward, year != "乙巳")
+                        self.assertEqual(birth.natal.solar_month.current_term.name == name, dt == cutover)
                         if dt == cutover:
-                            instant = SolarTime.from_ymd_hms(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second)
-                            self.assertEqual(output.personal_info.birth_term_time, str(instant))
-                            start = next(m for m in output.target_flow.flow_months if m.month_pillar == month)
-                            self.assertEqual(start.start_date, dt.date().isoformat())
+                            self.assertEqual(output.natal.solar_month.current_term.at, dt)
+                            start = next(
+                                m for m in birth.luck.flow_months(output.flow.flow_year) if str(m.pillar) == month
+                            )
+                            self.assertEqual(start.calendar_start, dt.date())
 
     def test_tyme_adapter_converts_existing_values_without_calendar_recalculation(self) -> None:
         lunar_hour = SolarTime.from_ymd_hms(2026, 9, 16, 23, 0, 0).get_lunar_hour()
@@ -119,7 +138,7 @@ class TestSharedPillars(unittest.TestCase):
 
     def test_both_charts_share_domain_types_and_preserve_different_defaults(self) -> None:
         dt = datetime(2026, 9, 16, 23)
-        birth_chart = BirthChart.create(dt, Gender.Male)
+        birth_chart = BirthChart.from_normalized_time(dt, Gender.Male)
         sixline = DivinatorySymbol.from_line_values([7] * 6, now=dt)
         self.assertIs(type(birth_chart.pillars), FourPillars)
         self.assertIs(type(sixline.bazi), FourPillars)
@@ -128,10 +147,10 @@ class TestSharedPillars(unittest.TestCase):
         self.assertEqual(create_four_pillars(dt), sixline.bazi)
         for pillar, info in zip(
             birth_chart.pillars,
-            (birth_chart.yearzhu, birth_chart.monthzhu, birth_chart.dayzhu, birth_chart.bihourzhu),
+            birth_chart.natal.pillars,
             strict=True,
         ):
-            self.assertIs(info.sixty_jiazi, pillar)
+            self.assertEqual(info.ganzhi, pillar)
         with self.assertRaises(AttributeError):
             birth_chart.pillars = sample_pillars()
 
@@ -146,7 +165,11 @@ class TestSharedPillars(unittest.TestCase):
             for rule in ("default_next_day", "lunar_sect2_day_same"):
                 with self.subTest(time=dt, rule=rule):
                     rules = {"zi_hour": rule}
-                    birth_chart = BirthChart.create(dt, Gender.Male, calc_rules=rules)
+                    birth_chart = BirthChart.from_normalized_time(
+                        dt,
+                        Gender.Male,
+                        rules=BirthChartRules(day_rollover="23:00" if rule == "default_next_day" else "00:00"),
+                    )
                     sixline = DivinatorySymbol.from_line_values([7] * 6, now=dt, calc_rules=rules)
                     self.assertEqual(birth_chart.pillars, sixline.bazi)
 

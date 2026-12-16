@@ -6,7 +6,6 @@ from importlib.metadata import version
 from pathlib import Path
 
 from divicast.birth_chart.birth import BirthChart
-from divicast.birth_chart.output import to_standard_format
 from divicast.entities.misc import Gender
 
 FIXTURE_PATH = Path(__file__).with_name("fixtures") / "bazi_mcp_goldens.json"
@@ -20,56 +19,79 @@ EXPECTED_CATEGORIES = {
 
 # 外部样本把三奇统一放在日柱。保留原始快照，只为这两盘补上同样参与甲戊庚的柱位。
 ADDITIONAL_SANQI_PILLARS = {
-    "term_清明_pre": ("year", "hour"),           # 甲丁戊庚
+    "term_清明_pre": ("year", "hour"),  # 甲丁戊庚
     "term_清明_post": ("year", "month", "hour"),  # 甲戊戊庚，两个戊都能参与
 }
 
 
-def _parse_start_date(value: str) -> str:
-    if "年" not in value:
-        return value
-    year_part, rest = value.split("年", 1)
-    month_part, rest = rest.split("月", 1)
-    day_part = rest.split("日", 1)[0]
-    return f"{int(year_part)}-{int(month_part)}-{int(day_part)}"
-
-
-def _normalize_actual_output(dt: datetime, gender_value: int, factory) -> dict:
+def _normalize_actual_output(dt: datetime, gender_value: int) -> dict:
+    """保持外部样本原样，测试端将 1.0 字段映射回参考表各格。"""
     gender = Gender.Male if gender_value == 1 else Gender.Female
-    output = to_standard_format(factory(dt, gender), dt).model_dump(mode="json", exclude_none=True)
-    four = output["natal_chart"]["four_pillars"]
+    report = BirthChart.from_normalized_time(dt, gender).report(cycle_count=10).to_dict()
+    natal, birth, luck = report["natal"], report["birth"], report["luck"]
+    four = natal["pillars"]
+    start = datetime.fromisoformat(luck["start"]["start_at"])
     return {
         "personal_info": {
-            "gregorian_birth": output["personal_info"]["gregorian_birth"],
-            "lunar_birth": output["personal_info"]["lunar_birth"],
-            "gender": output["personal_info"]["gender"],
-            "zodiac": output["personal_info"]["zodiac"],
+            "gregorian_birth": birth["at"],
+            "lunar_birth": birth["lunar_date"],
+            "gender": birth["gender"],
+            "zodiac": birth["zodiac"],
         },
         "natal_chart": {
-            "day_master": output["natal_chart"]["day_master"],
-            "day_master_element": output["natal_chart"]["day_master_element"],
-            "day_master_yinyang": output["natal_chart"]["day_master_yinyang"],
-            "conception_pillar": output["natal_chart"]["conception_pillar"],
-            "fetal_breath": output["natal_chart"]["fetal_breath"],
-            "body_pillar": output["natal_chart"]["body_pillar"],
-            "life_pillar": output["natal_chart"]["life_pillar"],
+            "day_master": natal["day_master"],
+            "day_master_element": four["day"]["gan_element"],
+            "day_master_yinyang": four["day"]["gan_yinyang"],
+            "conception_pillar": natal["taiyuan"],
+            "fetal_breath": natal["taixi"],
+            "body_pillar": natal["shengong"],
+            "life_pillar": natal["minggong"],
             "four_pillars": {
-                key: four[key]
-                for key in ("year", "month", "day", "hour")
+                key: {
+                    "pillar": col["ganzhi"],
+                    "heavenlyStem": {
+                        "name": col["gan"],
+                        "element": col["gan_element"],
+                        "yinYang": col["gan_yinyang"],
+                        "tengod": col["ten_god"],
+                    },
+                    "earthlyBranch": {
+                        "name": col["zhi"],
+                        "element": col["zhi_element"],
+                        "yinYang": col["zhi_yinyang"],
+                        "hiddenStems": [
+                            {
+                                "name": h["stem"],
+                                "element": h["element"],
+                                "yinYang": h["yinyang"],
+                                "role": h["role"],
+                                "tengod": h["ten_god"],
+                            }
+                            for h in col["hidden_stems"]
+                        ],
+                    },
+                    "nayin": col["nayin"],
+                    "xun": col["xun"],
+                    "shensha": [h["star"] for h in natal["shensha"] if h["target"] == key],
+                    "forDayMastertwelveLifeStages": col["day_master_stage"],
+                    "forPillarStemtwelveLifeStages": col["self_stage"],
+                    "kongwang": ",".join(col["xun_void"]),
+                }
+                for key, col in four.items()
             },
         },
         "luck_cycles": {
-            "start_age": output["luck_cycles"]["start_age"],
-            "start_date": _parse_start_date(output["luck_cycles"]["start_date"]),
-            "direction": output["luck_cycles"]["direction"],
+            "start_age": luck["start"]["start_age"],
+            "start_date": f"{start.year}-{start.month}-{start.day}",
+            "direction": "顺行" if luck["start"]["forward"] else "逆行",
             "major_cycles": [
                 {
-                    "age_range": cycle["age_range"],
-                    "pillar": cycle["pillar"],
-                    "year_range": cycle["year_range"],
-                    "tengod": cycle["tengod"],
+                    "age_range": row["age_range"],
+                    "year_range": row["year_range"],
+                    "pillar": row["pillar"]["ganzhi"],
+                    "tengod": row["pillar"]["ten_god"],
                 }
-                for cycle in output["luck_cycles"]["major_cycles"]
+                for row in luck["major_cycles"]
             ],
         },
     }
@@ -122,12 +144,7 @@ class TestBirthChartBaziMcpRegression(unittest.TestCase):
                 shensha = expected["natal_chart"]["four_pillars"][key]["shensha"]
                 self.assertNotIn("三奇贵人", shensha)
                 shensha.append("三奇贵人")
-            for factory in (BirthChart.from_normalized_time, BirthChart.create):
-                with self.subTest(sample=sample["id"], category=sample["category"], factory=factory.__name__):
-                    dt = datetime.fromisoformat(sample["solar_datetime"])
-                    actual = _normalize_actual_output(dt, sample["gender"], factory)
-                    _assert_nested_equal(self, expected, actual, sample["id"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+            with self.subTest(sample=sample["id"], category=sample["category"]):
+                dt = datetime.fromisoformat(sample["solar_datetime"])
+                actual = _normalize_actual_output(dt, sample["gender"])
+                _assert_nested_equal(self, expected, actual, sample["id"])

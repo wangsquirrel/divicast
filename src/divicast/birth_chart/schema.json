@@ -1,0 +1,3592 @@
+{
+  "$defs": {
+    "BirthChartRules": {
+      "additionalProperties": false,
+      "description": "构造时接受枚举或相应的配置字符串。读取属性始终得到枚举或显式关闭的 None。",
+      "properties": {
+        "day_rollover": {
+          "$ref": "#/$defs/DayRollover",
+          "default": "00:00"
+        },
+        "luck_start_method": {
+          "$ref": "#/$defs/LuckStartMethod",
+          "default": "tyme_seconds"
+        },
+        "minggong": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MinggongMethod"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "eightchar_own_sign"
+        },
+        "minggua": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MingguaMethod"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "bazhai"
+        },
+        "minor_fortune": {
+          "$ref": "#/$defs/MinorFortuneMethod",
+          "default": "child_limit"
+        },
+        "taiyuan": {
+          "$ref": "#/$defs/TaiyuanMethod",
+          "default": "month_pillar"
+        },
+        "life_stage": {
+          "$ref": "#/$defs/LifeStageMethod",
+          "default": "ten_stems"
+        },
+        "month_commander": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MonthCommanderMethod"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "season": {
+          "$ref": "#/$defs/SeasonMethod",
+          "default": "four_seasons"
+        },
+        "tianyi": {
+          "$ref": "#/$defs/TianyiMethod",
+          "default": "geng_chou_wei"
+        },
+        "sanqi": {
+          "$ref": "#/$defs/SanqiMethod",
+          "default": "ordered_or_reversed"
+        }
+      },
+      "required": [
+        "day_rollover",
+        "luck_start_method",
+        "minggong",
+        "minggua",
+        "minor_fortune",
+        "taiyuan",
+        "life_stage",
+        "month_commander",
+        "season",
+        "tianyi",
+        "sanqi"
+      ],
+      "title": "BirthChartRules",
+      "type": "object"
+    },
+    "BirthInfo": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "time_mode": {
+                "const": "normalized"
+              }
+            },
+            "required": [
+              "time_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "time_context": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "time_mode": {
+                "const": "local"
+              }
+            },
+            "required": [
+              "time_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "time_context": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
+      "description": "出生记录及时间口径，term_day 是当前节气的第几历日，从 1 起。",
+      "properties": {
+        "at": {
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+          "title": "At",
+          "type": "string"
+        },
+        "gender": {
+          "enum": [
+            "女",
+            "男"
+          ],
+          "title": "Gender",
+          "type": "string"
+        },
+        "time_mode": {
+          "enum": [
+            "normalized",
+            "local"
+          ],
+          "title": "Time Mode",
+          "type": "string"
+        },
+        "time_context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeContext"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lunar_date": {
+          "title": "Lunar Date",
+          "type": "string"
+        },
+        "zodiac": {
+          "title": "Zodiac",
+          "type": "string"
+        },
+        "constellation": {
+          "title": "Constellation",
+          "type": "string"
+        },
+        "term_day": {
+          "minimum": 1,
+          "title": "Term Day",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "gender",
+        "time_mode",
+        "time_context",
+        "lunar_date",
+        "zodiac",
+        "constellation",
+        "term_day"
+      ],
+      "title": "BirthInfo",
+      "type": "object"
+    },
+    "ChildhoodYear": {
+      "additionalProperties": false,
+      "description": "出生至首运间按立春切分的一个区间。",
+      "properties": {
+        "annual": {
+          "$ref": "#/$defs/FlowYear"
+        },
+        "start_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "Start At"
+        },
+        "end_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "End At"
+        }
+      },
+      "required": [
+        "annual",
+        "start_at",
+        "end_at"
+      ],
+      "title": "ChildhoodYear",
+      "type": "object"
+    },
+    "DayHourBasis": {
+      "enum": [
+        "civil",
+        "apparent_solar"
+      ],
+      "title": "DayHourBasis",
+      "type": "string"
+    },
+    "DayRollover": {
+      "enum": [
+        "00:00",
+        "23:00"
+      ],
+      "title": "DayRollover",
+      "type": "string"
+    },
+    "ElementCount": {
+      "additionalProperties": false,
+      "description": "一个五行分别统计明干、地支和藏干。visible 只计明干和地支。",
+      "properties": {
+        "element": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "title": "Element",
+          "type": "string"
+        },
+        "stems": {
+          "title": "Stems",
+          "type": "integer"
+        },
+        "branches": {
+          "title": "Branches",
+          "type": "integer"
+        },
+        "hidden_stems": {
+          "title": "Hidden Stems",
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/SeasonalState"
+        },
+        "visible": {
+          "readOnly": true,
+          "title": "Visible",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "element",
+        "stems",
+        "branches",
+        "hidden_stems",
+        "state",
+        "visible"
+      ],
+      "title": "ElementCount",
+      "type": "object"
+    },
+    "ElementScore": {
+      "additionalProperties": false,
+      "properties": {
+        "stem_and_hidden_count": {
+          "title": "Stem And Hidden Count",
+          "type": "integer"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "percentage": {
+          "title": "Percentage",
+          "type": "number"
+        },
+        "balance_label": {
+          "title": "Balance Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stem_and_hidden_count",
+        "score",
+        "percentage",
+        "balance_label"
+      ],
+      "title": "ElementScore",
+      "type": "object"
+    },
+    "FavorabilityAnalysis": {
+      "additionalProperties": false,
+      "properties": {
+        "favorable_elements": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Favorable Elements",
+          "type": "array"
+        },
+        "unfavorable_elements": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unfavorable Elements",
+          "type": "array"
+        },
+        "useful_element": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Useful Element"
+        },
+        "taboo_element": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Taboo Element"
+        }
+      },
+      "required": [
+        "favorable_elements",
+        "unfavorable_elements",
+        "useful_element",
+        "taboo_element"
+      ],
+      "title": "FavorabilityAnalysis",
+      "type": "object"
+    },
+    "FlowMonth": {
+      "additionalProperties": false,
+      "description": "十二节月之一。按 start.at 至 end.at 判断归属，calendar_start 是历日。",
+      "properties": {
+        "index": {
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Index",
+          "type": "integer"
+        },
+        "pillar": {
+          "$ref": "#/$defs/PillarDetails"
+        },
+        "start": {
+          "$ref": "#/$defs/TermInstant"
+        },
+        "end": {
+          "$ref": "#/$defs/TermInstant"
+        },
+        "calendar_start": {
+          "format": "date",
+          "title": "Calendar Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "pillar",
+        "start",
+        "end",
+        "calendar_start"
+      ],
+      "title": "FlowMonth",
+      "type": "object"
+    },
+    "FlowRelations": {
+      "additionalProperties": false,
+      "description": "按 through 指定的末层重新计算，排除纯原局关系。",
+      "properties": {
+        "through": {
+          "$ref": "#/$defs/PillarPosition"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/Relation"
+          },
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "through",
+        "events"
+      ],
+      "title": "FlowRelations",
+      "type": "object"
+    },
+    "FlowReport": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "phase": {
+                "const": "before_birth"
+              }
+            },
+            "required": [
+              "phase"
+            ]
+          },
+          "then": {
+            "properties": {
+              "major_cycle": {
+                "type": "null"
+              },
+              "next_major_cycle": {
+                "type": "null"
+              },
+              "minor": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "phase": {
+                "const": "childhood"
+              }
+            },
+            "required": [
+              "phase"
+            ]
+          },
+          "then": {
+            "properties": {
+              "major_cycle": {
+                "type": "null"
+              },
+              "next_major_cycle": {
+                "type": "object"
+              },
+              "minor": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "phase": {
+                "const": "major"
+              }
+            },
+            "required": [
+              "phase"
+            ]
+          },
+          "then": {
+            "properties": {
+              "major_cycle": {
+                "type": "object"
+              },
+              "minor": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
+      "description": "目标时刻的流运和指定范围的动态关系。",
+      "properties": {
+        "pillars": {
+          "$ref": "#/$defs/PillarGroup"
+        },
+        "solar_month": {
+          "$ref": "#/$defs/SolarMonth"
+        },
+        "target_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "Target At"
+        },
+        "time_context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeContext"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lunar_date": {
+          "title": "Lunar Date",
+          "type": "string"
+        },
+        "flow_year": {
+          "title": "Flow Year",
+          "type": "integer"
+        },
+        "phase": {
+          "$ref": "#/$defs/LuckPhase"
+        },
+        "major_cycle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MajorCycle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_major_cycle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MajorCycle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "minor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PillarDetails"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "relations": {
+          "$ref": "#/$defs/FlowRelations"
+        }
+      },
+      "required": [
+        "pillars",
+        "solar_month",
+        "target_at",
+        "time_context",
+        "lunar_date",
+        "flow_year",
+        "phase",
+        "major_cycle",
+        "next_major_cycle",
+        "minor",
+        "relations"
+      ],
+      "title": "FlowReport",
+      "type": "object"
+    },
+    "FlowYear": {
+      "additionalProperties": false,
+      "description": "按立春年编号的流年柱、小运与表龄。出生当年的小运只在出生后生效。",
+      "properties": {
+        "year": {
+          "title": "Year",
+          "type": "integer"
+        },
+        "pillar": {
+          "$ref": "#/$defs/PillarDetails"
+        },
+        "minor": {
+          "$ref": "#/$defs/PillarDetails"
+        },
+        "table_age": {
+          "title": "Table Age",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "year",
+        "pillar",
+        "minor",
+        "table_age"
+      ],
+      "title": "FlowYear",
+      "type": "object"
+    },
+    "Geju": {
+      "description": "八字命盘格局枚举\n\n包含所有常见的八字格局分类：\n- 正格：官杀、财、印绶、食伤、劫比\n- 从格：从杀、从财、从儿、从印、从强\n- 化气格：十天干化气\n- 专旺格：曲直、炎上、稼穑、润下、从革\n- 特殊格局：各种名格局",
+      "enum": [
+        "正官格",
+        "七杀格",
+        "正财格",
+        "偏财格",
+        "正印格",
+        "偏印格",
+        "食神格",
+        "伤官格",
+        "比肩格",
+        "劫财格",
+        "从杀格",
+        "从财格",
+        "从儿格",
+        "从印格",
+        "从强格",
+        "曲直格",
+        "炎上格",
+        "稼穑格",
+        "润下格",
+        "从革格",
+        "化甲格",
+        "化乙格",
+        "化丙格",
+        "化丁格",
+        "化戊格",
+        "化己格",
+        "化庚格",
+        "化辛格",
+        "化壬格",
+        "化癸格",
+        "魁罡格",
+        "壬骑龙背格",
+        "井栏叉格",
+        "归禄格",
+        "鼠贵格",
+        "六甲趋干格",
+        "六乙鼠贵格",
+        "六阴朝阳格",
+        "六壬趋艮格",
+        "勾陈得位格",
+        "玄武当权格",
+        "两神成象格",
+        "半壁江山格",
+        "普通格局",
+        "无格局"
+      ],
+      "title": "Geju",
+      "type": "string"
+    },
+    "GejuAnalysis": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Geju"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "basis": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Basis",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate",
+        "basis"
+      ],
+      "title": "GejuAnalysis",
+      "type": "object"
+    },
+    "HeuristicAnalysis": {
+      "additionalProperties": false,
+      "description": "加权结果在计算完成后按报告精度取舍，原局数量和干支关系单独输出。",
+      "properties": {
+        "method": {
+          "const": "heuristic_scoring_v1",
+          "title": "Method",
+          "type": "string"
+        },
+        "wuxing": {
+          "$ref": "#/$defs/WuxingAnalysis"
+        },
+        "strength": {
+          "$ref": "#/$defs/StrengthAnalysis"
+        },
+        "ten_god": {
+          "$ref": "#/$defs/TenGodAnalysis"
+        },
+        "favorability": {
+          "$ref": "#/$defs/FavorabilityAnalysis"
+        },
+        "geju": {
+          "$ref": "#/$defs/GejuAnalysis"
+        }
+      },
+      "required": [
+        "method",
+        "wuxing",
+        "strength",
+        "ten_god",
+        "favorability",
+        "geju"
+      ],
+      "title": "HeuristicAnalysis",
+      "type": "object"
+    },
+    "HiddenStem": {
+      "additionalProperties": false,
+      "description": "按本气、中气、余气排列的单个藏干及其属性。",
+      "properties": {
+        "stem": {
+          "enum": [
+            "甲",
+            "乙",
+            "丙",
+            "丁",
+            "戊",
+            "己",
+            "庚",
+            "辛",
+            "壬",
+            "癸"
+          ],
+          "title": "Stem",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "本气",
+            "余气",
+            "中气"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "ten_god": {
+          "enum": [
+            "比肩",
+            "劫财",
+            "食神",
+            "伤官",
+            "偏财",
+            "正财",
+            "七杀",
+            "正官",
+            "偏印",
+            "正印"
+          ],
+          "title": "Ten God",
+          "type": "string"
+        },
+        "element": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "readOnly": true,
+          "title": "Element",
+          "type": "string"
+        },
+        "yinyang": {
+          "enum": [
+            "阴",
+            "阳"
+          ],
+          "readOnly": true,
+          "title": "Yinyang",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stem",
+        "role",
+        "ten_god",
+        "element",
+        "yinyang"
+      ],
+      "title": "HiddenStem",
+      "type": "object"
+    },
+    "JulianLeapTime": {
+      "additionalProperties": false,
+      "description": "儒略历有、Python datetime 无法表示的世纪闰日。保留原日期和钟面，不移到相邻日期。",
+      "properties": {
+        "year": {
+          "title": "Year",
+          "type": "integer"
+        },
+        "clock": {
+          "title": "Clock",
+          "type": "string"
+        },
+        "calendar": {
+          "const": "julian",
+          "default": "julian",
+          "title": "Calendar",
+          "type": "string"
+        },
+        "month": {
+          "const": 2,
+          "default": 2,
+          "title": "Month",
+          "type": "integer"
+        },
+        "day": {
+          "const": 29,
+          "default": 29,
+          "title": "Day",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "year",
+        "clock",
+        "calendar",
+        "month",
+        "day"
+      ],
+      "title": "JulianLeapTime",
+      "type": "object"
+    },
+    "LifeStageMethod": {
+      "enum": [
+        "ten_stems",
+        "five_elements"
+      ],
+      "title": "LifeStageMethod",
+      "type": "string"
+    },
+    "LuckOffset": {
+      "additionalProperties": false,
+      "properties": {
+        "years": {
+          "title": "Years",
+          "type": "integer"
+        },
+        "months": {
+          "title": "Months",
+          "type": "integer"
+        },
+        "days": {
+          "title": "Days",
+          "type": "integer"
+        },
+        "hours": {
+          "title": "Hours",
+          "type": "integer"
+        },
+        "minutes": {
+          "title": "Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "years",
+        "months",
+        "days",
+        "hours",
+        "minutes"
+      ],
+      "title": "LuckOffset",
+      "type": "object"
+    },
+    "LuckPhase": {
+      "enum": [
+        "before_birth",
+        "childhood",
+        "major"
+      ],
+      "title": "LuckPhase",
+      "type": "string"
+    },
+    "LuckReport": {
+      "additionalProperties": false,
+      "description": "首运、童限和指定步数的大运表。",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/LuckStart"
+        },
+        "childhood": {
+          "items": {
+            "$ref": "#/$defs/ChildhoodYear"
+          },
+          "title": "Childhood",
+          "type": "array"
+        },
+        "major_cycles": {
+          "items": {
+            "$ref": "#/$defs/MajorCycle"
+          },
+          "minItems": 1,
+          "title": "Major Cycles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "start",
+        "childhood",
+        "major_cycles"
+      ],
+      "title": "LuckReport",
+      "type": "object"
+    },
+    "LuckStart": {
+      "additionalProperties": false,
+      "description": "起运顺逆、所选节令、折算间隔、实际交首运时刻与表龄。",
+      "properties": {
+        "forward": {
+          "title": "Forward",
+          "type": "boolean"
+        },
+        "birth_flow_year": {
+          "title": "Birth Flow Year",
+          "type": "integer"
+        },
+        "selected_jie": {
+          "$ref": "#/$defs/TermInstant"
+        },
+        "start_offset": {
+          "$ref": "#/$defs/LuckOffset"
+        },
+        "start_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "Start At"
+        },
+        "start_age": {
+          "title": "Start Age",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "forward",
+        "birth_flow_year",
+        "selected_jie",
+        "start_offset",
+        "start_at",
+        "start_age"
+      ],
+      "title": "LuckStart",
+      "type": "object"
+    },
+    "LuckStartMethod": {
+      "enum": [
+        "tyme_seconds",
+        "traditional_double_hours",
+        "lunar_minutes"
+      ],
+      "title": "LuckStartMethod",
+      "type": "string"
+    },
+    "MajorCycle": {
+      "additionalProperties": false,
+      "description": "第 number 步为 [start_at, end_at)。表内年份和年龄为首末编号，均含端点。",
+      "properties": {
+        "number": {
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "pillar": {
+          "$ref": "#/$defs/PillarDetails"
+        },
+        "start_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "Start At"
+        },
+        "end_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End At"
+        },
+        "year_range": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Year Range",
+          "type": "array"
+        },
+        "age_range": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Age Range",
+          "type": "array"
+        }
+      },
+      "required": [
+        "number",
+        "pillar",
+        "start_at",
+        "end_at",
+        "year_range",
+        "age_range"
+      ],
+      "title": "MajorCycle",
+      "type": "object"
+    },
+    "MinggongMethod": {
+      "enum": [
+        "eightchar_own_sign",
+        "month_hour_simple"
+      ],
+      "title": "MinggongMethod",
+      "type": "string"
+    },
+    "MingguaMethod": {
+      "enum": [
+        "bazhai",
+        "bazhai_lichun"
+      ],
+      "title": "MingguaMethod",
+      "type": "string"
+    },
+    "MinorFortuneMethod": {
+      "description": "按表龄推时柱、立春年一岁推时柱、男丙寅女壬申起一岁。",
+      "enum": [
+        "child_limit",
+        "hour_pillar",
+        "fixed_start"
+      ],
+      "title": "MinorFortuneMethod",
+      "type": "string"
+    },
+    "MonthCommander": {
+      "additionalProperties": false,
+      "description": "原表的用事段。艮土、坤土只定五行，戊己土同时保留两干。",
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/MonthCommanderMethod"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "element": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "title": "Element",
+          "type": "string"
+        },
+        "stems": {
+          "items": {
+            "enum": [
+              "甲",
+              "乙",
+              "丙",
+              "丁",
+              "戊",
+              "己",
+              "庚",
+              "辛",
+              "壬",
+              "癸"
+            ],
+            "type": "string"
+          },
+          "title": "Stems",
+          "type": "array"
+        },
+        "start_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "Start At"
+        },
+        "end_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "End At"
+        }
+      },
+      "required": [
+        "method",
+        "name",
+        "element",
+        "stems",
+        "start_at",
+        "end_at"
+      ],
+      "title": "MonthCommander",
+      "type": "object"
+    },
+    "MonthCommanderMethod": {
+      "enum": [
+        "san_ming_tong_hui",
+        "zi_ping_zhen_quan_ping_zhu"
+      ],
+      "title": "MonthCommanderMethod",
+      "type": "string"
+    },
+    "NatalDetails": {
+      "additionalProperties": false,
+      "description": "原局数据。神煞按查法保留全部命中，关系只在原局四柱内求取。",
+      "properties": {
+        "pillars": {
+          "$ref": "#/$defs/PillarGroup"
+        },
+        "solar_month": {
+          "$ref": "#/$defs/SolarMonth"
+        },
+        "taiyuan": {
+          "enum": [
+            "甲子",
+            "乙丑",
+            "丙寅",
+            "丁卯",
+            "戊辰",
+            "己巳",
+            "庚午",
+            "辛未",
+            "壬申",
+            "癸酉",
+            "甲戌",
+            "乙亥",
+            "丙子",
+            "丁丑",
+            "戊寅",
+            "己卯",
+            "庚辰",
+            "辛巳",
+            "壬午",
+            "癸未",
+            "甲申",
+            "乙酉",
+            "丙戌",
+            "丁亥",
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+            "辛丑",
+            "壬寅",
+            "癸卯",
+            "甲辰",
+            "乙巳",
+            "丙午",
+            "丁未",
+            "戊申",
+            "己酉",
+            "庚戌",
+            "辛亥",
+            "壬子",
+            "癸丑",
+            "甲寅",
+            "乙卯",
+            "丙辰",
+            "丁巳",
+            "戊午",
+            "己未",
+            "庚申",
+            "辛酉",
+            "壬戌",
+            "癸亥"
+          ],
+          "title": "Taiyuan",
+          "type": "string"
+        },
+        "taixi": {
+          "enum": [
+            "甲子",
+            "乙丑",
+            "丙寅",
+            "丁卯",
+            "戊辰",
+            "己巳",
+            "庚午",
+            "辛未",
+            "壬申",
+            "癸酉",
+            "甲戌",
+            "乙亥",
+            "丙子",
+            "丁丑",
+            "戊寅",
+            "己卯",
+            "庚辰",
+            "辛巳",
+            "壬午",
+            "癸未",
+            "甲申",
+            "乙酉",
+            "丙戌",
+            "丁亥",
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+            "辛丑",
+            "壬寅",
+            "癸卯",
+            "甲辰",
+            "乙巳",
+            "丙午",
+            "丁未",
+            "戊申",
+            "己酉",
+            "庚戌",
+            "辛亥",
+            "壬子",
+            "癸丑",
+            "甲寅",
+            "乙卯",
+            "丙辰",
+            "丁巳",
+            "戊午",
+            "己未",
+            "庚申",
+            "辛酉",
+            "壬戌",
+            "癸亥"
+          ],
+          "title": "Taixi",
+          "type": "string"
+        },
+        "shengong": {
+          "enum": [
+            "甲子",
+            "乙丑",
+            "丙寅",
+            "丁卯",
+            "戊辰",
+            "己巳",
+            "庚午",
+            "辛未",
+            "壬申",
+            "癸酉",
+            "甲戌",
+            "乙亥",
+            "丙子",
+            "丁丑",
+            "戊寅",
+            "己卯",
+            "庚辰",
+            "辛巳",
+            "壬午",
+            "癸未",
+            "甲申",
+            "乙酉",
+            "丙戌",
+            "丁亥",
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+            "辛丑",
+            "壬寅",
+            "癸卯",
+            "甲辰",
+            "乙巳",
+            "丙午",
+            "丁未",
+            "戊申",
+            "己酉",
+            "庚戌",
+            "辛亥",
+            "壬子",
+            "癸丑",
+            "甲寅",
+            "乙卯",
+            "丙辰",
+            "丁巳",
+            "戊午",
+            "己未",
+            "庚申",
+            "辛酉",
+            "壬戌",
+            "癸亥"
+          ],
+          "title": "Shengong",
+          "type": "string"
+        },
+        "minggong": {
+          "anyOf": [
+            {
+              "enum": [
+                "甲子",
+                "乙丑",
+                "丙寅",
+                "丁卯",
+                "戊辰",
+                "己巳",
+                "庚午",
+                "辛未",
+                "壬申",
+                "癸酉",
+                "甲戌",
+                "乙亥",
+                "丙子",
+                "丁丑",
+                "戊寅",
+                "己卯",
+                "庚辰",
+                "辛巳",
+                "壬午",
+                "癸未",
+                "甲申",
+                "乙酉",
+                "丙戌",
+                "丁亥",
+                "戊子",
+                "己丑",
+                "庚寅",
+                "辛卯",
+                "壬辰",
+                "癸巳",
+                "甲午",
+                "乙未",
+                "丙申",
+                "丁酉",
+                "戊戌",
+                "己亥",
+                "庚子",
+                "辛丑",
+                "壬寅",
+                "癸卯",
+                "甲辰",
+                "乙巳",
+                "丙午",
+                "丁未",
+                "戊申",
+                "己酉",
+                "庚戌",
+                "辛亥",
+                "壬子",
+                "癸丑",
+                "甲寅",
+                "乙卯",
+                "丙辰",
+                "丁巳",
+                "戊午",
+                "己未",
+                "庚申",
+                "辛酉",
+                "壬戌",
+                "癸亥"
+              ],
+              "type": "string"
+            },
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minggong"
+        },
+        "minggua": {
+          "anyOf": [
+            {
+              "enum": [
+                "坤",
+                "震",
+                "坎",
+                "兑",
+                "艮",
+                "离",
+                "巽",
+                "乾"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minggua"
+        },
+        "roots": {
+          "items": {
+            "$ref": "#/$defs/StemMatch"
+          },
+          "title": "Roots",
+          "type": "array"
+        },
+        "elements": {
+          "items": {
+            "$ref": "#/$defs/ElementCount"
+          },
+          "maxItems": 5,
+          "minItems": 5,
+          "title": "Elements",
+          "type": "array"
+        },
+        "shensha": {
+          "items": {
+            "$ref": "#/$defs/ShenshaHit"
+          },
+          "title": "Shensha",
+          "type": "array"
+        },
+        "relations": {
+          "items": {
+            "$ref": "#/$defs/Relation"
+          },
+          "title": "Relations",
+          "type": "array"
+        },
+        "day_master": {
+          "enum": [
+            "甲",
+            "乙",
+            "丙",
+            "丁",
+            "戊",
+            "己",
+            "庚",
+            "辛",
+            "壬",
+            "癸"
+          ],
+          "readOnly": true,
+          "title": "Day Master",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pillars",
+        "solar_month",
+        "taiyuan",
+        "taixi",
+        "shengong",
+        "minggong",
+        "minggua",
+        "roots",
+        "elements",
+        "shensha",
+        "relations",
+        "day_master"
+      ],
+      "title": "NatalDetails",
+      "type": "object"
+    },
+    "PeriodDetails": {
+      "additionalProperties": false,
+      "description": "从本年立春到下年立春的全年排盘，按出生和交运时刻分段，并列十二流月。",
+      "properties": {
+        "annual": {
+          "$ref": "#/$defs/FlowYear"
+        },
+        "start_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "Start At"
+        },
+        "end_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "End At"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/PeriodSegment"
+          },
+          "minItems": 1,
+          "title": "Segments",
+          "type": "array"
+        },
+        "months": {
+          "items": {
+            "$ref": "#/$defs/FlowMonth"
+          },
+          "maxItems": 12,
+          "minItems": 12,
+          "title": "Months",
+          "type": "array"
+        }
+      },
+      "required": [
+        "annual",
+        "start_at",
+        "end_at",
+        "segments",
+        "months"
+      ],
+      "title": "PeriodDetails",
+      "type": "object"
+    },
+    "PeriodSegment": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "phase": {
+                "const": "before_birth"
+              }
+            },
+            "required": [
+              "phase"
+            ]
+          },
+          "then": {
+            "properties": {
+              "major_cycle": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "phase": {
+                "const": "childhood"
+              }
+            },
+            "required": [
+              "phase"
+            ]
+          },
+          "then": {
+            "properties": {
+              "major_cycle": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "phase": {
+                "const": "major"
+              }
+            },
+            "required": [
+              "phase"
+            ]
+          },
+          "then": {
+            "properties": {
+              "major_cycle": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "relations": {
+              "properties": {
+                "through": {
+                  "const": "flow_year"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "左闭右开的流年分段，major_cycle 保留该步大运的真实交运边界。",
+      "properties": {
+        "start_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "Start At"
+        },
+        "end_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "End At"
+        },
+        "phase": {
+          "$ref": "#/$defs/LuckPhase"
+        },
+        "major_cycle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MajorCycle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "relations": {
+          "$ref": "#/$defs/FlowRelations"
+        }
+      },
+      "required": [
+        "start_at",
+        "end_at",
+        "phase",
+        "major_cycle",
+        "relations"
+      ],
+      "title": "PeriodSegment",
+      "type": "object"
+    },
+    "PillarDetails": {
+      "additionalProperties": false,
+      "description": "原局和岁运共用的完整单柱。十神、星运以原局日主为参照，自坐以本柱天干为参照。",
+      "properties": {
+        "ganzhi": {
+          "enum": [
+            "甲子",
+            "乙丑",
+            "丙寅",
+            "丁卯",
+            "戊辰",
+            "己巳",
+            "庚午",
+            "辛未",
+            "壬申",
+            "癸酉",
+            "甲戌",
+            "乙亥",
+            "丙子",
+            "丁丑",
+            "戊寅",
+            "己卯",
+            "庚辰",
+            "辛巳",
+            "壬午",
+            "癸未",
+            "甲申",
+            "乙酉",
+            "丙戌",
+            "丁亥",
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+            "辛丑",
+            "壬寅",
+            "癸卯",
+            "甲辰",
+            "乙巳",
+            "丙午",
+            "丁未",
+            "戊申",
+            "己酉",
+            "庚戌",
+            "辛亥",
+            "壬子",
+            "癸丑",
+            "甲寅",
+            "乙卯",
+            "丙辰",
+            "丁巳",
+            "戊午",
+            "己未",
+            "庚申",
+            "辛酉",
+            "壬戌",
+            "癸亥"
+          ],
+          "title": "Ganzhi",
+          "type": "string"
+        },
+        "ten_god": {
+          "enum": [
+            "比肩",
+            "劫财",
+            "食神",
+            "伤官",
+            "偏财",
+            "正财",
+            "七杀",
+            "正官",
+            "偏印",
+            "正印"
+          ],
+          "title": "Ten God",
+          "type": "string"
+        },
+        "hidden_stems": {
+          "items": {
+            "$ref": "#/$defs/HiddenStem"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Hidden Stems",
+          "type": "array"
+        },
+        "day_master_stage": {
+          "enum": [
+            "长生",
+            "沐浴",
+            "冠带",
+            "临官",
+            "帝旺",
+            "衰",
+            "病",
+            "死",
+            "墓",
+            "绝",
+            "胎",
+            "养"
+          ],
+          "title": "Day Master Stage",
+          "type": "string"
+        },
+        "self_stage": {
+          "enum": [
+            "长生",
+            "沐浴",
+            "冠带",
+            "临官",
+            "帝旺",
+            "衰",
+            "病",
+            "死",
+            "墓",
+            "绝",
+            "胎",
+            "养"
+          ],
+          "title": "Self Stage",
+          "type": "string"
+        },
+        "gan": {
+          "enum": [
+            "甲",
+            "乙",
+            "丙",
+            "丁",
+            "戊",
+            "己",
+            "庚",
+            "辛",
+            "壬",
+            "癸"
+          ],
+          "readOnly": true,
+          "title": "Gan",
+          "type": "string"
+        },
+        "zhi": {
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "readOnly": true,
+          "title": "Zhi",
+          "type": "string"
+        },
+        "gan_element": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "readOnly": true,
+          "title": "Gan Element",
+          "type": "string"
+        },
+        "zhi_element": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "readOnly": true,
+          "title": "Zhi Element",
+          "type": "string"
+        },
+        "gan_yinyang": {
+          "enum": [
+            "阴",
+            "阳"
+          ],
+          "readOnly": true,
+          "title": "Gan Yinyang",
+          "type": "string"
+        },
+        "zhi_yinyang": {
+          "enum": [
+            "阴",
+            "阳"
+          ],
+          "readOnly": true,
+          "title": "Zhi Yinyang",
+          "type": "string"
+        },
+        "nayin": {
+          "enum": [
+            "海中金",
+            "炉中火",
+            "大林木",
+            "路旁土",
+            "剑锋金",
+            "山头火",
+            "涧下水",
+            "城墙土",
+            "白蜡金",
+            "杨柳木",
+            "泉中水",
+            "屋上土",
+            "霹雳火",
+            "松柏木",
+            "长流水",
+            "沙中金",
+            "山下火",
+            "平地木",
+            "壁上土",
+            "金箔金",
+            "佛灯火",
+            "天河水",
+            "大驿土",
+            "钗钐金",
+            "桑柘木",
+            "大溪水",
+            "沙中土",
+            "天上火",
+            "石榴木",
+            "大海水"
+          ],
+          "readOnly": true,
+          "title": "Nayin",
+          "type": "string"
+        },
+        "xun": {
+          "enum": [
+            "甲子",
+            "乙丑",
+            "丙寅",
+            "丁卯",
+            "戊辰",
+            "己巳",
+            "庚午",
+            "辛未",
+            "壬申",
+            "癸酉",
+            "甲戌",
+            "乙亥",
+            "丙子",
+            "丁丑",
+            "戊寅",
+            "己卯",
+            "庚辰",
+            "辛巳",
+            "壬午",
+            "癸未",
+            "甲申",
+            "乙酉",
+            "丙戌",
+            "丁亥",
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+            "辛丑",
+            "壬寅",
+            "癸卯",
+            "甲辰",
+            "乙巳",
+            "丙午",
+            "丁未",
+            "戊申",
+            "己酉",
+            "庚戌",
+            "辛亥",
+            "壬子",
+            "癸丑",
+            "甲寅",
+            "乙卯",
+            "丙辰",
+            "丁巳",
+            "戊午",
+            "己未",
+            "庚申",
+            "辛酉",
+            "壬戌",
+            "癸亥"
+          ],
+          "readOnly": true,
+          "title": "Xun",
+          "type": "string"
+        },
+        "xun_void": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            },
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            }
+          ],
+          "readOnly": true,
+          "title": "Xun Void",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "ganzhi",
+        "ten_god",
+        "hidden_stems",
+        "day_master_stage",
+        "self_stage",
+        "gan",
+        "zhi",
+        "gan_element",
+        "zhi_element",
+        "gan_yinyang",
+        "zhi_yinyang",
+        "nayin",
+        "xun",
+        "xun_void"
+      ],
+      "title": "PillarDetails",
+      "type": "object"
+    },
+    "PillarGroup": {
+      "additionalProperties": false,
+      "description": "年、月、日、时四个柱位的明细，按此顺序遍历。",
+      "properties": {
+        "year": {
+          "$ref": "#/$defs/PillarDetails"
+        },
+        "month": {
+          "$ref": "#/$defs/PillarDetails"
+        },
+        "day": {
+          "$ref": "#/$defs/PillarDetails"
+        },
+        "hour": {
+          "$ref": "#/$defs/PillarDetails"
+        }
+      },
+      "required": [
+        "year",
+        "month",
+        "day",
+        "hour"
+      ],
+      "title": "PillarGroup",
+      "type": "object"
+    },
+    "PillarPosition": {
+      "enum": [
+        "year",
+        "month",
+        "day",
+        "hour",
+        "major",
+        "flow_year",
+        "flow_month",
+        "flow_day",
+        "flow_hour"
+      ],
+      "title": "PillarPosition",
+      "type": "string"
+    },
+    "Relation": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "天干冲"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "甲",
+                        "乙",
+                        "丙",
+                        "丁",
+                        "戊",
+                        "己",
+                        "庚",
+                        "辛",
+                        "壬",
+                        "癸"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "天干五合"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "甲",
+                        "乙",
+                        "丙",
+                        "丁",
+                        "戊",
+                        "己",
+                        "庚",
+                        "辛",
+                        "壬",
+                        "癸"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支相刑"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支六冲"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支六合"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支六害"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支六破"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支三合"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支三会"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支三刑"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支自刑"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 9,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支半合"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pattern": {
+                "const": "地支拱合"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "then": {
+            "properties": {
+              "participants": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "子",
+                        "丑",
+                        "寅",
+                        "卯",
+                        "辰",
+                        "巳",
+                        "午",
+                        "未",
+                        "申",
+                        "酉",
+                        "戌",
+                        "亥"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "missing_branch": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "description": "干支组合。element 表示相关五行，不判定成化。仅半合和拱合记录缺支。",
+      "properties": {
+        "pattern": {
+          "enum": [
+            "天干冲",
+            "天干五合",
+            "地支相刑",
+            "地支六冲",
+            "地支六合",
+            "地支六害",
+            "地支六破",
+            "地支三合",
+            "地支三会",
+            "地支三刑",
+            "地支自刑",
+            "地支半合",
+            "地支拱合"
+          ],
+          "title": "Pattern",
+          "type": "string"
+        },
+        "participants": {
+          "items": {
+            "$ref": "#/$defs/RelationParticipant"
+          },
+          "title": "Participants",
+          "type": "array"
+        },
+        "element": {
+          "anyOf": [
+            {
+              "enum": [
+                "木",
+                "火",
+                "土",
+                "金",
+                "水"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Element"
+        },
+        "qualifier": {
+          "anyOf": [
+            {
+              "enum": [
+                "无恩之刑",
+                "恃势之刑",
+                "无礼之刑",
+                "自刑"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qualifier"
+        },
+        "missing_branch": {
+          "anyOf": [
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Missing Branch"
+        }
+      },
+      "required": [
+        "pattern",
+        "participants",
+        "element",
+        "qualifier",
+        "missing_branch"
+      ],
+      "title": "Relation",
+      "type": "object"
+    },
+    "RelationParticipant": {
+      "additionalProperties": false,
+      "description": "一个参与关系的柱位及对应的天干或地支。同字不同柱位分别保留。",
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/PillarPosition"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "enum": [
+                "甲",
+                "乙",
+                "丙",
+                "丁",
+                "戊",
+                "己",
+                "庚",
+                "辛",
+                "壬",
+                "癸"
+              ],
+              "type": "string"
+            },
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "position",
+        "value"
+      ],
+      "title": "RelationParticipant",
+      "type": "object"
+    },
+    "SanqiMethod": {
+      "description": "三奇取三干顺逆隔柱，或仅连续顺排。",
+      "enum": [
+        "ordered_or_reversed",
+        "consecutive_forward"
+      ],
+      "title": "SanqiMethod",
+      "type": "string"
+    },
+    "ScoredRoot": {
+      "additionalProperties": false,
+      "properties": {
+        "pillar": {
+          "$ref": "#/$defs/PillarPosition"
+        },
+        "branch": {
+          "title": "Branch",
+          "type": "string"
+        },
+        "stem": {
+          "title": "Stem",
+          "type": "string"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "pillar",
+        "branch",
+        "stem",
+        "role",
+        "score"
+      ],
+      "title": "ScoredRoot",
+      "type": "object"
+    },
+    "SeasonMethod": {
+      "enum": [
+        "four_seasons",
+        "earth_last_18_days"
+      ],
+      "title": "SeasonMethod",
+      "type": "string"
+    },
+    "SeasonalState": {
+      "enum": [
+        "旺",
+        "相",
+        "休",
+        "囚",
+        "死"
+      ],
+      "title": "SeasonalState",
+      "type": "string"
+    },
+    "ShenshaHit": {
+      "additionalProperties": false,
+      "description": "一条命中。相同神煞的不同来源各占一条。",
+      "properties": {
+        "star": {
+          "enum": [
+            "天乙贵人",
+            "天德贵人",
+            "月德贵人",
+            "天德合",
+            "月德合",
+            "天赦星",
+            "驿马",
+            "桃花",
+            "文昌",
+            "文昌贵人",
+            "禄神",
+            "劫煞",
+            "华盖",
+            "将星",
+            "天喜",
+            "天医",
+            "天医星",
+            "阳刃",
+            "羊刃",
+            "灾煞",
+            "谋星",
+            "亡神",
+            "天罗地网",
+            "孤辰寡宿",
+            "太极贵人",
+            "国印",
+            "金舆",
+            "飞刃",
+            "血刃",
+            "流霞",
+            "红艳",
+            "福星贵人",
+            "德秀贵人",
+            "天厨贵人",
+            "天官贵人",
+            "学堂",
+            "词馆",
+            "孤辰",
+            "寡宿",
+            "红鸾",
+            "勾绞煞",
+            "元辰",
+            "丧门",
+            "吊客",
+            "披麻",
+            "披头",
+            "六厄",
+            "空亡",
+            "三奇贵人",
+            "四废",
+            "阴差阳错",
+            "魁罡",
+            "孤鸾",
+            "十恶大败",
+            "金神",
+            "天转",
+            "地转",
+            "十灵",
+            "六秀",
+            "八专",
+            "九丑",
+            "童子煞",
+            "拱禄",
+            "进神",
+            "隔角煞"
+          ],
+          "title": "Star",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/PillarPosition"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/PillarPosition"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "basis": {
+          "title": "Basis",
+          "type": "string"
+        },
+        "matched": {
+          "title": "Matched",
+          "type": "string"
+        }
+      },
+      "required": [
+        "star",
+        "target",
+        "sources",
+        "basis",
+        "matched"
+      ],
+      "title": "ShenshaHit",
+      "type": "object"
+    },
+    "SolarMonth": {
+      "additionalProperties": false,
+      "description": "十二节划分的月令及查询时刻在其中的位置。end 为下月起点。",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/TermInstant"
+        },
+        "end": {
+          "$ref": "#/$defs/TermInstant"
+        },
+        "current_term": {
+          "$ref": "#/$defs/TermInstant"
+        },
+        "elapsed_seconds": {
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "remaining_seconds": {
+          "title": "Remaining Seconds",
+          "type": "number"
+        },
+        "commander": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MonthCommander"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dominant_element": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "title": "Dominant Element",
+          "type": "string"
+        },
+        "within_bounds": {
+          "description": "历史历日和交节秒偶有偏差，此时不将司令强行归入某一段。",
+          "readOnly": true,
+          "title": "Within Bounds",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "current_term",
+        "elapsed_seconds",
+        "remaining_seconds",
+        "commander",
+        "dominant_element",
+        "within_bounds"
+      ],
+      "title": "SolarMonth",
+      "type": "object"
+    },
+    "StemMatch": {
+      "additionalProperties": false,
+      "description": "一处明干和同五行藏干的匹配，exact 表示天干同字。",
+      "properties": {
+        "stem_position": {
+          "$ref": "#/$defs/PillarPosition"
+        },
+        "stem": {
+          "enum": [
+            "甲",
+            "乙",
+            "丙",
+            "丁",
+            "戊",
+            "己",
+            "庚",
+            "辛",
+            "壬",
+            "癸"
+          ],
+          "title": "Stem",
+          "type": "string"
+        },
+        "branch_position": {
+          "$ref": "#/$defs/PillarPosition"
+        },
+        "branch": {
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "title": "Branch",
+          "type": "string"
+        },
+        "hidden": {
+          "$ref": "#/$defs/HiddenStem"
+        },
+        "exact": {
+          "readOnly": true,
+          "title": "Exact",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stem_position",
+        "stem",
+        "branch_position",
+        "branch",
+        "hidden",
+        "exact"
+      ],
+      "title": "StemMatch",
+      "type": "object"
+    },
+    "StrengthAnalysis": {
+      "additionalProperties": false,
+      "properties": {
+        "day_master_wuxing": {
+          "title": "Day Master Wuxing",
+          "type": "string"
+        },
+        "month_ling_shishen_family": {
+          "title": "Month Ling Shishen Family",
+          "type": "string"
+        },
+        "support_score": {
+          "title": "Support Score",
+          "type": "number"
+        },
+        "opposition_score": {
+          "title": "Opposition Score",
+          "type": "number"
+        },
+        "support_ratio": {
+          "title": "Support Ratio",
+          "type": "number"
+        },
+        "day_master_has_root": {
+          "title": "Day Master Has Root",
+          "type": "boolean"
+        },
+        "day_master_root_count": {
+          "title": "Day Master Root Count",
+          "type": "integer"
+        },
+        "day_master_root_score": {
+          "title": "Day Master Root Score",
+          "type": "number"
+        },
+        "day_master_roots": {
+          "items": {
+            "$ref": "#/$defs/ScoredRoot"
+          },
+          "title": "Day Master Roots",
+          "type": "array"
+        },
+        "day_master_strength": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Day Master Strength"
+        }
+      },
+      "required": [
+        "day_master_wuxing",
+        "month_ling_shishen_family",
+        "support_score",
+        "opposition_score",
+        "support_ratio",
+        "day_master_has_root",
+        "day_master_root_count",
+        "day_master_root_score",
+        "day_master_roots",
+        "day_master_strength"
+      ],
+      "title": "StrengthAnalysis",
+      "type": "object"
+    },
+    "TaiyuanMethod": {
+      "enum": [
+        "month_pillar",
+        "before_300_days"
+      ],
+      "title": "TaiyuanMethod",
+      "type": "string"
+    },
+    "TenGodAnalysis": {
+      "additionalProperties": false,
+      "properties": {
+        "scores": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Scores",
+          "type": "object"
+        },
+        "family_scores": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Family Scores",
+          "type": "object"
+        }
+      },
+      "required": [
+        "scores",
+        "family_scores"
+      ],
+      "title": "TenGodAnalysis",
+      "type": "object"
+    },
+    "TermInstant": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "At"
+        }
+      },
+      "required": [
+        "name",
+        "at"
+      ],
+      "title": "TermInstant",
+      "type": "object"
+    },
+    "TianyiMethod": {
+      "description": "天乙贵人口诀的庚干分歧。",
+      "enum": [
+        "geng_chou_wei",
+        "geng_yin_wu"
+      ],
+      "title": "TianyiMethod",
+      "type": "string"
+    },
+    "TimeContext": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "day_hour_basis": {
+                "const": "civil"
+              }
+            },
+            "required": [
+              "day_hour_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "equation_of_time_seconds": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "day_hour_basis": {
+                "const": "apparent_solar"
+              }
+            },
+            "required": [
+              "day_hour_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "longitude": {
+                "type": "number"
+              },
+              "equation_of_time_seconds": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "description": "出生地民用记录对应的 UTC 瞬间、固定东八区历法时刻和排日时柱的钟面。",
+      "properties": {
+        "timezone": {
+          "title": "Timezone",
+          "type": "string"
+        },
+        "instant_utc": {
+          "format": "date-time",
+          "title": "Instant Utc",
+          "type": "string"
+        },
+        "day_hour_basis": {
+          "$ref": "#/$defs/DayHourBasis"
+        },
+        "pillar_clock": {
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?$",
+          "title": "Pillar Clock",
+          "type": "string"
+        },
+        "longitude": {
+          "anyOf": [
+            {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Longitude"
+        },
+        "equation_of_time_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Equation Of Time Seconds"
+        },
+        "calendar_at": {
+          "format": "date-time",
+          "readOnly": true,
+          "title": "Calendar At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timezone",
+        "instant_utc",
+        "day_hour_basis",
+        "pillar_clock",
+        "longitude",
+        "equation_of_time_seconds",
+        "calendar_at"
+      ],
+      "title": "TimeContext",
+      "type": "object"
+    },
+    "WuxingAnalysis": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ElementScore"
+          },
+          "title": "Items",
+          "type": "object"
+        },
+        "month_zhi_wuxing": {
+          "title": "Month Zhi Wuxing",
+          "type": "string"
+        },
+        "strongest": {
+          "title": "Strongest",
+          "type": "string"
+        },
+        "total_score": {
+          "title": "Total Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "items",
+        "month_zhi_wuxing",
+        "strongest",
+        "total_score"
+      ],
+      "title": "WuxingAnalysis",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "rules": {
+            "properties": {
+              "minggua": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "natal": {
+            "properties": {
+              "minggua": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "rules": {
+            "properties": {
+              "minggong": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "natal": {
+            "properties": {
+              "minggong": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "rules": {
+            "properties": {
+              "month_commander": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "natal": {
+            "properties": {
+              "solar_month": {
+                "properties": {
+                  "commander": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "description": "带版本的输出。未请求的章节省略，章节内部有含义的 null 保留。",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "library_version": {
+      "title": "Library Version",
+      "type": "string"
+    },
+    "birth": {
+      "$ref": "#/$defs/BirthInfo"
+    },
+    "rules": {
+      "$ref": "#/$defs/BirthChartRules"
+    },
+    "natal": {
+      "$ref": "#/$defs/NatalDetails"
+    },
+    "luck": {
+      "$ref": "#/$defs/LuckReport"
+    },
+    "flow": {
+      "$ref": "#/$defs/FlowReport"
+    },
+    "period": {
+      "$ref": "#/$defs/PeriodDetails"
+    },
+    "heuristic_analysis": {
+      "$ref": "#/$defs/HeuristicAnalysis"
+    }
+  },
+  "required": [
+    "schema_version",
+    "library_version",
+    "birth",
+    "rules",
+    "natal"
+  ],
+  "title": "BirthChartReport",
+  "type": "object"
+}

@@ -51,7 +51,12 @@ def main() -> None:
         print("当前大运", flow.major_cycle.pillar.ganzhi, flow.major_cycle.pillar.ten_god)
     print("流年、流月、流日、流时", flow.pillars, "小运", flow.minor)
     for event in flow.relations(through=PillarPosition.FLOW_YEAR):
-        print(event.name, "、".join(f"{p.value}({v})" for p, v in zip(event.positions, event.values, strict=True)))
+        print(event.name, "、".join(f"{p.position.value}({p.value})" for p in event.participants))
+
+    print("月柱摘要", natal.month.to_dict(include={"ganzhi", "ten_god"}))
+    for segment in luck.period(2008).segments:
+        if segment.major_cycle:
+            print("年内大运", segment.start_at, "至", segment.end_at, segment.major_cycle.pillar.ganzhi)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ from divicast.birth_chart import (
     TaiyuanMethod,
 )
 from divicast.birth_chart.analysis_enums import Geju, Strength
-from divicast.birth_chart.output import _wuxing_balance_label, to_standard_format
+from divicast.birth_chart.output import _wuxing_balance_label
 from divicast.birth_chart.relation_models import RelationPattern
 from divicast.entities.ganzhi import CangganType, Nayin, Shishen, TwelveZhangsheng
 from divicast.entities.wuxing import Wuxing
@@ -168,20 +168,23 @@ class TestAnalysisOutputs(unittest.TestCase):
                 rules = BirthChartRules(life_stage=LifeStageMethod(row["life_stage"]))
                 chart = BirthChart.from_normalized_time(birth, Gender.Male, rules=rules)
                 self.assertEqual(str(chart.pillars), row["pillars"])
-                report = to_standard_format(chart, birth)
+                report = chart.report(include_analysis=True)
                 analysis = report.heuristic_analysis
-                self.assertEqual(analysis.geju.geju, row["pattern"])
-                self.assertEqual(chart.chart_analysis.geju.geju.value, row["pattern"])
+                self.assertEqual(analysis.geju.candidate, row["pattern"])
+                self.assertEqual(
+                    report.to_dict(include={"heuristic_analysis": {"geju"}})["heuristic_analysis"]["geju"]["candidate"],
+                    row["pattern"],
+                )
                 self.assertEqual(analysis.strength.day_master_strength, row["strength"])
                 self.assertEqual(analysis.strength.day_master_root_count, int(row["root_count"]))
                 self.assertEqual(len(analysis.strength.day_master_roots), int(row["root_count"]))
                 self.assertEqual(analysis.strength.day_master_has_root, int(row["root_count"]) > 0)
                 self.assertEqual(analysis.wuxing.strongest, row["strongest"])
-                self.assertEqual(set(analysis.ten_god.ten_god_scores), set(map(str, Shishen)))
-                self.assertEqual(set(analysis.ten_god.ten_god_family_scores), FAMILIES)
+                self.assertEqual(set(analysis.ten_god.scores), set(map(str, Shishen)))
+                self.assertEqual(set(analysis.ten_god.family_scores), FAMILIES)
                 f = analysis.favorability
-                self.assertEqual(f.favorable_elements, list(row["favorable"]))
-                self.assertEqual(f.unfavorable_elements, list(row["unfavorable"]))
+                self.assertEqual(f.favorable_elements, tuple(row["favorable"]))
+                self.assertEqual(f.unfavorable_elements, tuple(row["unfavorable"]))
                 self.assertEqual(f.useful_element, row["favorable"][0])
                 self.assertEqual(f.taboo_element, row["unfavorable"][0])
                 # Five independently rounded percentages, each within 0.005 percentage points.
@@ -190,7 +193,7 @@ class TestAnalysisOutputs(unittest.TestCase):
                     sum(x.score for x in analysis.wuxing.items.values()), analysis.wuxing.total_score
                 )
                 self.assertAlmostEqual(
-                    sum(analysis.ten_god.ten_god_scores.values()), sum(analysis.ten_god.ten_god_family_scores.values())
+                    sum(analysis.ten_god.scores.values()), sum(analysis.ten_god.family_scores.values())
                 )
                 strengths.add(analysis.strength.day_master_strength)
                 roots.add(analysis.strength.day_master_root_count)
@@ -222,27 +225,16 @@ class TestAnalysisOutputs(unittest.TestCase):
 
 class TestPublicOutputSets(unittest.TestCase):
     def check_report_relations(self, chart):
-        # Verify the actual serialized fields, including the duplicate by-pillar
-        # index. Old reports don't include 半合/拱合.
-        report = to_standard_format(chart, chart.birth_datetime)
-        relations = report.heuristic_analysis.relations
-        events = relations.events
-        raw = [r for r in chart.natal.relations if r.missing_branch is None]
-        self.assertEqual(len(events), len(raw))
-        for row, event in zip(events, raw, strict=True):
-            self.assertEqual(row.name, event.name)
-            self.assertEqual([p.value for p in row.participants], list(map(str, event.values)))
-            self.assertEqual(row.qualifier, str(event.qualifier) if event.qualifier else None)
-            result = None
-            if event.element:
-                result = f"{event.element}局" if len(event.values) == 3 else f"{event.element}（成化未判定）"
-            self.assertEqual(row.result, result)
-        for _, pillar in relations.by_pillar:
-            for entry in pillar.stem + pillar.branch:
-                original = events[entry.event_index]
-                self.assertEqual(
-                    (entry.name, entry.result, entry.qualifier), (original.name, original.result, original.qualifier)
-                )
+        rows = chart.report().to_dict()["natal"]["relations"]
+        for row, event in zip(rows, chart.natal.relations, strict=True):
+            self.assertEqual(row["pattern"], event.name)
+            self.assertEqual(
+                row["participants"],
+                [{"position": p.value, "value": str(v)} for p, v in zip(event.positions, event.values, strict=True)],
+            )
+            for key in ("element", "qualifier", "missing_branch"):
+                value = getattr(event, key)
+                self.assertEqual(row[key], str(value) if value else None)
 
     def test_natal_and_flow_fields(self):
         seen = defaultdict(set)
@@ -264,7 +256,7 @@ class TestPublicOutputSets(unittest.TestCase):
                 seen["hidden"].add((str(col.zhi), tuple((str(h.stem), h.role) for h in col.hidden_stems)))
                 self.assertEqual(getattr(flow, key), col)
             for key in ("taiyuan", "taixi", "minggong", "shengong", "minggua", "zodiac", "constellation"):
-                seen[key].add(str(getattr(natal, key)))
+                seen[key].add(str(getattr(chart.birth if key in ("zodiac", "constellation") else natal, key)))
             seen["current_term"].add(natal.solar_month.current_term.name)
             seen["day_master"].add(str(natal.day_master))
             seen["roots"].update((r.stem_position, r.branch_position, r.exact) for r in natal.roots)
@@ -279,7 +271,7 @@ class TestPublicOutputSets(unittest.TestCase):
             seen["minor"].add(str(flow.minor))
             seen["forward"].add(chart.luck.forward)
             seen["jie"].add(chart.luck.selected_jie.name)
-            seen["family"].add(chart.chart_analysis.strength.month_ling_shishen_family)
+            seen["family"].add(chart.heuristic_analysis.strength.month_ling_shishen_family)
             current = set()
             for event in natal.relations:
                 values = "".join(map(str, event.values))
@@ -382,8 +374,8 @@ class TestPublicOutputSets(unittest.TestCase):
         self.assertIsNone(c.natal.minggua)
         self.assertIsNone(c.natal.minggong)
         self.assertIsNone(c.natal.solar_month.commander)
-        report = to_standard_format(c, instant)
-        self.assertEqual((report.natal_chart.life_trigram, report.natal_chart.life_pillar), ("", ""))
+        report = c.report(instant)
+        self.assertEqual((report.natal.minggua, report.natal.minggong), (None, None))
 
     def test_60_annual_monthly_and_minor_pillars(self):
         for gender, method in product(Gender, MinorFortuneMethod):

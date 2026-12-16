@@ -84,17 +84,15 @@ pillars = create_four_pillars(dt, calc_rules=rules)
 
 birth_chart = BirthChart.from_normalized_time(dt, Gender.Male)
 assert birth_chart.pillars == pillars
-assert birth_chart.dayzhu.sixty_jiazi is birth_chart.pillars.day
-assert birth_chart.chart_analysis.geju.geju is not None
+assert birth_chart.natal.day.ganzhi == birth_chart.pillars.day
+assert birth_chart.heuristic_analysis.geju.candidate is not None
 
 sixline = DivinatorySymbol.from_line_values([7] * 6, now=dt, bazi=pillars)
 assert sixline.bazi is pillars
 assert sixline.calendar.pillar_source == "provided"
 ```
 
-两个八字工厂都在返回前完成盘面装配和分析。已有归一化钟面使用
-`from_normalized_time`，出生地记录使用 `from_local_time`。旧构造和 `create`
-保留原有字典参数并发出弃用警告。
+使用 `from_normalized_time` 接收归一化钟面，使用 `from_local_time` 接收出生地记录。
 
 `create_four_pillars()` 负责调用历法，并返回领域 `FourPillars`。
 已有 Tyme `EightChar` 时，使用 `four_pillars_from_tyme()` 转换；该适配函数
@@ -105,7 +103,7 @@ assert sixline.calendar.pillar_source == "provided"
 | 入口 | 默认 `zi_hour` |
 | --- | --- |
 | `create_four_pillars()`、六爻时间起盘 | `default_next_day`：23 点换日 |
-| 八字新工厂与旧兼容入口 | 零点换日，晚子时日柱仍属当天（旧标识 `lunar_sect2_day_same`） |
+| 八字工厂 | 零点换日，晚子时日柱仍属当天（旧标识 `lunar_sect2_day_same`） |
 
 两个系统使用相同时间和明确的相同规则时，得到相等的四柱值。
 六爻显式传入 `bazi=FourPillars(...)` 时，不能同时传入 `calc_rules`；
@@ -113,36 +111,7 @@ assert sixline.calendar.pillar_source == "provided"
 
 ## 命盘信息与输出
 
-`ZhuInfo` 表达八字单柱的完整信息。构造时必须提供 `SixtyJiazi`、日主
-`day_master` 和已计算的神煞 `shensha`，构造完成后即可读取主星、藏干、副星、
-星运、自坐等属性，不需要逐项补充赋值。
-
-```python
-from divicast.birth_chart.birth import ZhuInfo
-
-year_info = ZhuInfo(
-    birth_chart.pillars.year,
-    day_master=birth_chart.pillars.day.gan,
-    shensha=birth_chart.yearzhu.shensha,
-)
-assert year_info.zhuxing == birth_chart.yearzhu.zhuxing
-assert year_info.fuxing == birth_chart.yearzhu.fuxing
-```
-
-`shensha` 接受有序的 `Daemon` 序列，构造时复制为独立列表并保留顺序。
-空序列表示调用方明确提供“没有神煞”的结果，因此该参数没有默认值。
-命盘构造时会先按现有规则计算整盘神煞，再传入对应各柱。
-
-干支相关属性保持只读：
-`sixty_jiazi`、`gan`、`zhi`、`nayin`、`kongwang`，这些属性均来自同一个干支值。
-`ZhuInfo` 的其余字段和列表仍可修改；本轮只保证构造完整性，没有将整个命盘冻结。
-
-`HasGanzhi` 继续用于只要求提供 `gan`、`zhi` 属性的通用函数。
-它不保证六十甲子的合法性；需要这种保证时，接收 `SixtyJiazi`。
-
-`birth_chart.output.FourPillars` 是另一个职责明确的 Pydantic 输出模型，
-包含十神、藏干、神煞等结构化字段。通过各模块的 `to_standard_format()`
-生成面向 AI 的输出，JSON 字段与 Schema 保持原有契约。
+`birth_chart.pillars` 和六爻的 `bazi` 共享不可变的 `FourPillars`。八字 `birth_chart.natal.pillars` 是含四个 `PillarDetails` 的 `PillarGroup`。每一柱的 `ganzhi` 对应原始四柱里的 `SixtyJiazi`，同时提供相对原局日主的十神、藏干和十二长生。原局、大运、小运、流年和各级流时均使用同一类型。参见[八字标准输出](bazi_chart_api.md)。
 
 ## Python API 迁移
 
@@ -163,15 +132,10 @@ assert year_info.fuxing == birth_chart.yearzhu.fuxing
 | `create_bazi(dt, calc_rules=...)` | `time_utils.create_four_pillars(dt, calc_rules=...)` |
 | `Bazi(..., bihour=value)`、`bazi.bihour` | `FourPillars(..., hour=value)`、`bazi.hour` |
 | `pair.as_sixty_jiazi()` | 已经是 `SixtyJiazi`，直接使用 |
-| `ZhuInfo("甲子")` 或 `ZhuInfo(value)` | `ZhuInfo(value, day_master=日主天干, shensha=已计算的神煞)`；文本先用 `SixtyJiazi.parse()` 解析 |
-| 给 `ZhuInfo.gan/zhi/sixty_jiazi/nayin/kongwang` 赋值 | 构造所需干支并创建新的柱信息 |
-| `build_pillar_shensha(tyme_eight_char, gender)` | 传入领域 `FourPillars`，例如 `birth_chart.pillars` |
-| `BirthChart(...)` 后手动调用 `assemble()`、`analyze()` | 直接构造或调用 `create()` 即得到完整命盘，可移除这两次重复调用 |
+| `ZhuInfo`、`chart.yearzhu` | 在 `chart.natal.year` 等柱位读取不可变的 `PillarDetails` |
+| `BirthChart(...)` 或 `BirthChart.create(...)` | 使用时间工厂，直接查询 `chart.natal`、`chart.luck`、`chart.at(t)` |
+| 八字 `to_standard_format(...)` | `chart.report(...)` |
 
 领域对象不再继承 tuple，不支持下标、切片、`_asdict()`、`_replace()` 或与普通
 tuple 的相等比较。使用具名属性读取、`dataclasses.replace()` 创建修改后的值。
 `FourPillars` 提供有序遍历，因此仍支持四柱解包；`SixtyJiazi` 使用 `.gan`、`.zhi` 读取。
-
-六爻的 `bazi=` 参数和 `.bazi` 属性名称保留，其类型统一为领域 `FourPillars`；
-八字通过 `.pillars` 读取同一类型，现有 `yearzhu/monthzhu/dayzhu/bihourzhu`
-继续提供各柱的命盘信息。

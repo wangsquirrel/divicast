@@ -74,8 +74,8 @@ src/divicast/
 │   ├── divinatory_symbol.py  # Divination symbol logic
 │   └── output.py             # Six-line output formatting
 └── birth_chart/              # Eight-character birth chart (八字排盘)
-    ├── birth.py              # BirthChart class with assembly & analysis
-    ├── output.py             # StandardBirthChartOutput schema
+    ├── birth.py              # BirthChart factories, queries & report assembly
+    ├── output.py             # BirthChartReport 1.0 and optional sections
     └── geju.py               # Fortune pattern (格局) calculation
     └── ...                   # Other files for 八字排盘
 ```
@@ -87,8 +87,8 @@ src/divicast/
 - Entity symbol classes must keep a single canonical implementation. Do not keep duplicate `MetaphysicalSymbol` subclasses in multiple modules.
 - Use typed relationship properties (`wuxing`, `yinyang`) and structural protocols instead of a generic `belongs_to` registry.
 - Share `SixtyJiazi` and domain `FourPillars` between chart systems. Keep Pydantic output models separate from these domain values.
-- `ZhuInfo` requires a day master and computed shensha. All birth-chart factories return fully assembled and analyzed charts. The legacy constructor and `create()` retain their original contract and emit deprecation warnings.
-- For Python consumers, use `chart.natal`, `chart.luck` and `chart.at(target_dt)` from `divicast.birth_chart`. Keep rule selection per chart. Derive the legacy report from these calculations without changing the default JSON contract. Use actual transfer instants for active cycles, not calendar year labels.
+- Use frozen dataclasses for birth-chart results. Reuse full `PillarDetails` and `Relation.participants` throughout. The shared serialization base hides underscore-prefixed fields, including nested values and computed properties. Only opt in computed fields that belong in the output.
+- For Python consumers, use `chart.natal`, `chart.luck` and `chart.at(target_dt)` from `divicast.birth_chart`. Keep rule selection per chart. Build `chart.report()` from the same results. Load cycles, annual periods, target flows and scoring only when requested. Keep unrequested sections absent and meaningful nulls intact. Use actual transfer instants for active cycles, not calendar year labels.
 
 - Six-line casting conversion/validation belongs to `sixline/casting.py`; CLI/MCP adapters must consume
   `StandardDivinatorySymbolOutput` directly instead of duplicating input or calendar models.
@@ -101,7 +101,7 @@ src/divicast/
 
 ### Data Models
 
-- `StandardBirthChartOutput`: Main output schema with personal_info, natal_chart, luck_cycles, target_flow, relations
+- `BirthChartReport` includes schema_version, library_version, birth, rules and natal. Optional sections are luck, flow, period and heuristic_analysis. Keep `birth_chart/schema.json` in sync with `BirthChartReport.json_schema()` and tests/test_birth_report.py.
 - Uses Pydantic for validation
 - Use tyme4py's public APIs for calendar conversions, the current solar term, hour pillars and sexagenary years and months. Use its calendar days for date-only output and its solar times for chart instants. Independent ephemerides belong in test audits.
 

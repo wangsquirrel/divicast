@@ -5,13 +5,16 @@ from typing import assert_type
 
 from divicast.birth_chart import (
     BirthChart,
+    BirthChartReport,
     BirthChartRules,
+    BirthInfo,
     CalendarTime,
     DayHourBasis,
     DayRollover,
     FlowMonth,
     Gender,
     LuckPhase,
+    LuckStart,
     LuckStartMethod,
     LuckTimeline,
     MajorCycle,
@@ -20,12 +23,12 @@ from divicast.birth_chart import (
     MinorFortuneMethod,
     MonthCommanderMethod,
     NatalDetails,
+    PeriodDetails,
     PillarDetails,
     PillarPosition,
     Relation,
     TargetFlowDetails,
 )
-from divicast.birth_chart.output import StandardBirthChartOutput, to_standard_format
 from divicast.entities.ganzhi import SixtyJiazi, Tiangan
 
 birth = datetime(1990, 8, 15, 14, 30)
@@ -53,7 +56,12 @@ assert_type(flow.phase, LuckPhase)
 assert_type(flow.major_cycle, MajorCycle | None)
 assert_type(flow.minor, PillarDetails | None)
 assert_type(flow.relations(through=PillarPosition.FLOW_YEAR), tuple[Relation, ...])
-assert_type(to_standard_format(chart, when), StandardBirthChartOutput)
+assert_type(chart.report(when), BirthChartReport)
+assert_type(chart.birth, BirthInfo)
+assert_type(chart.luck.period(2026), PeriodDetails)
+assert_type(chart.luck.start, LuckStart)
+assert_type(chart.natal.month.to_json(), str)
+assert_type(chart.report().to_json(indent=2), str)
 legacy_strings = BirthChartRules(day_rollover="23:00", luck_start_method="traditional_double_hours")
 local = BirthChart.from_local_time(
     birth,

@@ -1,22 +1,25 @@
-import datetime
+"""生成八字标准报告。标准输出只含一份合法的 JSON。"""
 
-from divicast.birth_chart import BirthChart, Gender
-from divicast.birth_chart.output import plain_draw_chart, to_standard_format
+from datetime import datetime
 
-# 已归一化的无时区钟面。原始出生记录可用 from_local_time 并指定 timezone。
-bc = BirthChart.from_normalized_time(datetime.datetime(1990, 8, 15, 14, 30), Gender.Male)
+from divicast.birth_chart import BirthChart, BirthChartRules, Gender, MonthCommanderMethod, PillarPosition
 
-# 打印命盘
-plain_draw_chart(bc)
 
-# 目标时间同样必须与出生时间使用同一排盘时间口径。
-target_dt = datetime.datetime(2025, 3, 4, 12, 0, 0)
+def main() -> None:
+    chart = BirthChart.from_normalized_time(
+        datetime(1990, 8, 15, 14),
+        Gender.Male,
+        rules=BirthChartRules(month_commander=MonthCommanderMethod.SAN_MING_TONG_HUI),
+    )
+    report = chart.report(
+        datetime(2008, 7, 3, 16, 56),
+        cycle_count=3,
+        flow_year=2008,
+        relations_through=PillarPosition.FLOW_YEAR,
+        include_analysis=True,
+    )
+    print(report.to_json(indent=2))
 
-# 输出标准格式 JSON
-print("\n=== 标准 JSON 输出 ===")
-standard_output = to_standard_format(bc, target_dt)
-print(standard_output.model_dump_json(exclude_none=True, indent=2))
 
-# 输出 JSON Schema
-print("\n=== JSON Schema ===")
-print(standard_output.model_json_schema())
+if __name__ == "__main__":
+    main()

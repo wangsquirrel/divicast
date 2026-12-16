@@ -16,13 +16,13 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from ..entities.ganzhi import Canggan, Dizhi, Shishen, SixtyJiazi, Tiangan, TwelveZhangsheng
+from ..entities.ganzhi import Dizhi, Shishen, SixtyJiazi, Tiangan, TwelveZhangsheng
 from ..entities.wuxing import Wuxing
 from .analysis_enums import Geju, Strength
 from .analysis_models import ChartAnalysis, GejuAnalysis
 
 if TYPE_CHECKING:
-    from .birth import BirthChart
+    from .details import HiddenStem, PillarGroup
 
 
 ZHENGGE_MAP = {
@@ -50,36 +50,36 @@ HUA_RULES = {
 }
 
 
-def analyze_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -> GejuAnalysis:
+def analyze_geju(columns: PillarGroup, analysis: ChartAnalysis) -> GejuAnalysis:
     """格局分析主题: 读取命盘与分析上下文并返回格局结果。"""
     result = GejuAnalysis()
 
-    geju = _check_hard_special_geju(birth_chart, analysis)
+    geju = _check_hard_special_geju(columns, analysis)
     if geju:
         result.geju = geju
         return result
 
-    geju = _check_zhuanwang_geju(birth_chart, analysis)
+    geju = _check_zhuanwang_geju(columns, analysis)
     if geju:
         result.geju = geju
         return result
 
-    geju = _check_huaqigeju(birth_chart, analysis)
+    geju = _check_huaqigeju(columns, analysis)
     if geju:
         result.geju = geju
         return result
 
-    geju = _check_cong_geju(birth_chart, analysis)
+    geju = _check_cong_geju(columns, analysis)
     if geju:
         result.geju = geju
         return result
 
-    geju = _check_zhengge(birth_chart)
+    geju = _check_zhengge(columns)
     if geju:
         result.geju = geju
         return result
 
-    geju = _check_soft_special_geju(birth_chart, analysis)
+    geju = _check_soft_special_geju(columns, analysis)
     if geju:
         result.geju = geju
         return result
@@ -88,40 +88,40 @@ def analyze_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -> GejuAnalys
     return result
 
 
-def _check_hard_special_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -> Geju | None:
-    if _is_qiqiang_bei(birth_chart, analysis):
+def _check_hard_special_geju(columns: PillarGroup, analysis: ChartAnalysis) -> Geju | None:
+    if _is_qiqiang_bei(columns, analysis):
         return Geju.QI_QIANG_BEI
-    if _is_kuigang(birth_chart):
+    if _is_kuigang(columns):
         return Geju.KUIGANG
-    if _is_guilu(birth_chart, analysis):
+    if _is_guilu(columns, analysis):
         return Geju.GUI_LU
-    if _is_jinglan_cha(birth_chart):
+    if _is_jinglan_cha(columns):
         return Geju.JING_LAN_CHA
-    if _is_liu_jia_qu_gan(birth_chart):
+    if _is_liu_jia_qu_gan(columns):
         return Geju.LIU_JIA_QU_GAN
-    if _is_liu_yi_shu_gui(birth_chart):
+    if _is_liu_yi_shu_gui(columns):
         return Geju.LIU_YI_SHU_GUI
-    if _is_liu_yin_chao_yang(birth_chart):
+    if _is_liu_yin_chao_yang(columns):
         return Geju.LIU_YIN_CHAO_YANG
-    if _is_liu_ren_qu_gen(birth_chart):
+    if _is_liu_ren_qu_gen(columns):
         return Geju.LIU_REN_QU_GEN
-    if _is_gou_chen_de_wei(birth_chart, analysis):
+    if _is_gou_chen_de_wei(columns, analysis):
         return Geju.GOU_CHEN_DE_WEI
-    if _is_xuan_wu_dang_quan(birth_chart, analysis):
+    if _is_xuan_wu_dang_quan(columns, analysis):
         return Geju.XUAN_WU_DANG_QUAN
     return None
 
 
-def _check_soft_special_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -> Geju | None:
+def _check_soft_special_geju(columns: PillarGroup, analysis: ChartAnalysis) -> Geju | None:
     if _is_liang_shen_cheng_xiang(analysis):
         return Geju.LIANG_SHEN_CHENG_XIANG
-    if _is_ban_bi_jiang_shan(birth_chart):
+    if _is_ban_bi_jiang_shan(columns):
         return Geju.BAN_BI_JIANG_SHAN
     return None
 
 
-def _is_kuigang(birth_chart: BirthChart) -> bool:
-    return (birth_chart.dayzhu.gan, birth_chart.dayzhu.zhi) in {
+def _is_kuigang(columns: PillarGroup) -> bool:
+    return (columns.day.gan, columns.day.zhi) in {
         (Tiangan.Ren, Dizhi.Chen),
         (Tiangan.Geng, Dizhi.Chen),
         (Tiangan.Geng, Dizhi.Xu),
@@ -129,15 +129,15 @@ def _is_kuigang(birth_chart: BirthChart) -> bool:
     }
 
 
-def _is_guilu(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
+def _is_guilu(columns: PillarGroup, analysis: ChartAnalysis) -> bool:
     # 日禄归时：时支为日干的临官位。月令为官杀或天干透财官时先按财官论。
-    if birth_chart.dayzhu.gan.get_twelve_zhangsheng(birth_chart.bihourzhu.zhi) != TwelveZhangsheng.LinGuan:
+    if columns.day.gan.get_twelve_zhangsheng(columns.hour.zhi) != TwelveZhangsheng.LinGuan:
         return False
     if analysis.strength.month_ling_shishen_family == "官杀":
         return False
     if any(
-        zhu.zhuxing in (Shishen.ZhengGuan, Shishen.QiSha, Shishen.ZhengCai, Shishen.PianCai)
-        for zhu in (birth_chart.yearzhu, birth_chart.monthzhu, birth_chart.bihourzhu)
+        zhu.ten_god in (Shishen.ZhengGuan, Shishen.QiSha, Shishen.ZhengCai, Shishen.PianCai)
+        for zhu in (columns.year, columns.month, columns.hour)
     ):
         return False
 
@@ -147,24 +147,22 @@ def _is_guilu(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
     return strength in (Strength.STRONG, Strength.VERY_STRONG) and support >= oppose
 
 
-def _is_qiqiang_bei(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
-    if birth_chart.dayzhu.gan != Tiangan.Ren or birth_chart.dayzhu.zhi != Dizhi.Chen:
+def _is_qiqiang_bei(columns: PillarGroup, analysis: ChartAnalysis) -> bool:
+    if columns.day.gan != Tiangan.Ren or columns.day.zhi != Dizhi.Chen:
         return False
     chen_count = sum(
-        1
-        for zhi in [birth_chart.yearzhu.zhi, birth_chart.monthzhu.zhi, birth_chart.dayzhu.zhi, birth_chart.bihourzhu.zhi]
-        if zhi == Dizhi.Chen
+        1 for zhi in [columns.year.zhi, columns.month.zhi, columns.day.zhi, columns.hour.zhi] if zhi == Dizhi.Chen
     )
     strength = analysis.strength.day_master_strength
     return chen_count >= 2 and strength in (Strength.STRONG, Strength.VERY_STRONG)
 
 
-def _is_jinglan_cha(birth_chart: BirthChart) -> bool:
-    if birth_chart.dayzhu.gan != Tiangan.Geng or birth_chart.dayzhu.zhi not in _JING_LAN_BRANCHES:
+def _is_jinglan_cha(columns: PillarGroup) -> bool:
+    if columns.day.gan != Tiangan.Geng or columns.day.zhi not in _JING_LAN_BRANCHES:
         return False
     # 取《三命通会》卷六“全逢润下”的条件，三庚透干，申子辰全，不见明火。
-    stems = [pillar.gan for pillar in birth_chart.pillars]
-    branches = {pillar.zhi for pillar in birth_chart.pillars}
+    stems = [pillar.gan for pillar in columns]
+    branches = {pillar.zhi for pillar in columns}
     return (
         stems.count(Tiangan.Geng) >= 3
         and _JING_LAN_BRANCHES.issubset(branches)
@@ -173,34 +171,34 @@ def _is_jinglan_cha(birth_chart: BirthChart) -> bool:
     )
 
 
-def _is_liu_jia_qu_gan(birth_chart: BirthChart) -> bool:
-    return birth_chart.dayzhu.gan == Tiangan.Jia and birth_chart.bihourzhu.zhi == Dizhi.Hai
+def _is_liu_jia_qu_gan(columns: PillarGroup) -> bool:
+    return columns.day.gan == Tiangan.Jia and columns.hour.zhi == Dizhi.Hai
 
 
-def _is_liu_yi_shu_gui(birth_chart: BirthChart) -> bool:
-    return birth_chart.dayzhu.gan == Tiangan.Yi and birth_chart.bihourzhu.zhi == Dizhi.Zi
+def _is_liu_yi_shu_gui(columns: PillarGroup) -> bool:
+    return columns.day.gan == Tiangan.Yi and columns.hour.zhi == Dizhi.Zi
 
 
-def _is_liu_yin_chao_yang(birth_chart: BirthChart) -> bool:
-    return birth_chart.dayzhu.gan == Tiangan.Xin and birth_chart.bihourzhu.zhi == Dizhi.Chou
+def _is_liu_yin_chao_yang(columns: PillarGroup) -> bool:
+    return columns.day.gan == Tiangan.Xin and columns.hour.zhi == Dizhi.Chou
 
 
-def _is_liu_ren_qu_gen(birth_chart: BirthChart) -> bool:
+def _is_liu_ren_qu_gen(columns: PillarGroup) -> bool:
     # 壬日按五鼠遁从庚子起，寅时必为壬寅。
-    return birth_chart.dayzhu.gan == Tiangan.Ren and birth_chart.bihourzhu.zhi == Dizhi.Yin
+    return columns.day.gan == Tiangan.Ren and columns.hour.zhi == Dizhi.Yin
 
 
-def _is_gou_chen_de_wei(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
+def _is_gou_chen_de_wei(columns: PillarGroup, analysis: ChartAnalysis) -> bool:
     # 《三命通会》卷六所列日柱，身旺且财或官得时。
     return (
-        birth_chart.pillars.day in _GOU_CHEN_DAYS
+        columns.day.ganzhi in _GOU_CHEN_DAYS
         and analysis.strength.day_master_strength in (Strength.STRONG, Strength.VERY_STRONG)
         and analysis.strength.month_ling_shishen_family in ("财星", "官杀")
     )
 
 
-def _is_xuan_wu_dang_quan(birth_chart: BirthChart, analysis: ChartAnalysis) -> bool:
-    if birth_chart.dayzhu.gan != Tiangan.Ren or birth_chart.dayzhu.zhi not in (Dizhi.Yin, Dizhi.Wu):
+def _is_xuan_wu_dang_quan(columns: PillarGroup, analysis: ChartAnalysis) -> bool:
+    if columns.day.gan != Tiangan.Ren or columns.day.zhi not in (Dizhi.Yin, Dizhi.Wu):
         return False
     strength = analysis.strength.day_master_strength
     return strength in (Strength.STRONG, Strength.VERY_STRONG)
@@ -226,17 +224,12 @@ def _is_liang_shen_cheng_xiang(analysis: ChartAnalysis) -> bool:
     )
 
 
-def _is_ban_bi_jiang_shan(birth_chart: BirthChart) -> bool:
-    pillars = [
-        (birth_chart.yearzhu.gan, birth_chart.yearzhu.zhi),
-        (birth_chart.monthzhu.gan, birth_chart.monthzhu.zhi),
-        (birth_chart.dayzhu.gan, birth_chart.dayzhu.zhi),
-        (birth_chart.bihourzhu.gan, birth_chart.bihourzhu.zhi),
-    ]
+def _is_ban_bi_jiang_shan(columns: PillarGroup) -> bool:
+    pillars = [pillar.ganzhi for pillar in columns]
     return any(count >= 2 for count in Counter(pillars).values())
 
 
-def _check_zhuanwang_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -> Geju | None:
+def _check_zhuanwang_geju(columns: PillarGroup, analysis: ChartAnalysis) -> Geju | None:
     strength = analysis.strength.day_master_strength
     if strength != Strength.VERY_STRONG:
         return None
@@ -280,12 +273,12 @@ def _check_zhuanwang_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -> G
     return mapping.get(strongest)
 
 
-def _check_huaqigeju(birth_chart: BirthChart, analysis: ChartAnalysis) -> Geju | None:
+def _check_huaqigeju(columns: PillarGroup, analysis: ChartAnalysis) -> Geju | None:
     strength = analysis.strength.day_master_strength
     if strength in (Strength.STRONG, Strength.VERY_STRONG):
         return None
 
-    pair = _find_day_adjacent_hua_pair(birth_chart)
+    pair = _find_day_adjacent_hua_pair(columns)
     if pair is None:
         return None
 
@@ -307,7 +300,7 @@ def _check_huaqigeju(birth_chart: BirthChart, analysis: ChartAnalysis) -> Geju |
         return None
 
     target_ratio = scores[target_element] / total
-    month_element = birth_chart.monthzhu.zhi.wuxing
+    month_element = columns.month.zhi.wuxing
     root_score = analysis.strength.day_master_root_score
 
     if target_ratio < 0.33:
@@ -317,10 +310,10 @@ def _check_huaqigeju(birth_chart: BirthChart, analysis: ChartAnalysis) -> Geju |
     if root_score > 0.9:
         return None
 
-    return left_geju if birth_chart.dayzhu.gan == rule_key[0] else right_geju
+    return left_geju if columns.day.gan == rule_key[0] else right_geju
 
 
-def _check_cong_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -> Geju | None:
+def _check_cong_geju(columns: PillarGroup, analysis: ChartAnalysis) -> Geju | None:
     strength = analysis.strength.day_master_strength
     family_scores = analysis.ten_god.family_scores
     total_family = sum(family_scores.values())
@@ -358,31 +351,31 @@ def _check_cong_geju(birth_chart: BirthChart, analysis: ChartAnalysis) -> Geju |
     return mapping.get(dominant_family)
 
 
-def _check_zhengge(birth_chart: BirthChart) -> Geju | None:
-    month_canggan = birth_chart.monthzhu.canggan
+def _check_zhengge(columns: PillarGroup) -> Geju | None:
+    month_canggan = columns.month.hidden_stems
     exposed_stems = {
-        birth_chart.yearzhu.gan,
-        birth_chart.monthzhu.gan,
-        birth_chart.bihourzhu.gan,
+        columns.year.gan,
+        columns.month.gan,
+        columns.hour.gan,
     }
 
-    commander: Canggan | None = None
+    commander: HiddenStem | None = None
     for canggan in month_canggan:
-        if canggan.gan in exposed_stems:
+        if canggan.stem in exposed_stems:
             commander = canggan
             break
 
     if commander is None:
         return None
 
-    shishen = birth_chart.dayzhu.gan.get_shishen(commander.gan)
+    shishen = commander.ten_god
     return ZHENGGE_MAP.get(shishen)
 
 
-def _find_day_adjacent_hua_pair(birth_chart: BirthChart) -> tuple[Tiangan, Tiangan] | None:
+def _find_day_adjacent_hua_pair(columns: PillarGroup) -> tuple[Tiangan, Tiangan] | None:
     candidates = [
-        (birth_chart.monthzhu.gan, birth_chart.dayzhu.gan),
-        (birth_chart.dayzhu.gan, birth_chart.bihourzhu.gan),
+        (columns.month.gan, columns.day.gan),
+        (columns.day.gan, columns.hour.gan),
     ]
     for left, right in candidates:
         if (left, right) in HUA_RULES or (right, left) in HUA_RULES:

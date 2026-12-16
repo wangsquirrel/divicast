@@ -17,9 +17,9 @@ class TestGeju(unittest.TestCase):
 
         for dt, pillar in cases:
             with self.subTest(pillar=pillar):
-                chart = BirthChart.create(dt, Gender.Male)
-                self.assertEqual(chart.dayzhu.gan.chinese_name + chart.dayzhu.zhi.chinese_name, pillar)
-                self.assertEqual(chart.chart_analysis.geju.geju, Geju.KUIGANG)
+                chart = BirthChart.from_normalized_time(dt, Gender.Male)
+                self.assertEqual(str(chart.natal.day), pillar)
+                self.assertEqual(chart.heuristic_analysis.geju.candidate, Geju.KUIGANG)
 
     def test_hard_special_geju_cases(self):
         cases = [
@@ -37,7 +37,7 @@ class TestGeju(unittest.TestCase):
         for label, pillars, expected in cases:
             with self.subTest(geju=label):
                 chart = build_chart(*pillars)
-                self.assertEqual(chart.chart_analysis.geju.geju, expected)
+                self.assertEqual(chart.heuristic_analysis.geju.candidate, expected)
 
     def test_missing_special_pattern_conditions(self):
         for pillars, excluded in (
@@ -53,7 +53,7 @@ class TestGeju(unittest.TestCase):
         ):
             with self.subTest(pillars=pillars):
                 chart = build_chart(*pillars.split())
-                self.assertNotEqual(chart.chart_analysis.geju.geju, excluded)
+                self.assertNotEqual(chart.heuristic_analysis.geju.candidate, excluded)
 
     def test_liu_ren_qu_gen_uses_hour_not_day_branch(self):
         for day, hour, day_pillar, hour_pillar, matches in (
@@ -64,12 +64,12 @@ class TestGeju(unittest.TestCase):
             with self.subTest(day=day, hour=hour):
                 chart = BirthChart.from_normalized_time(datetime.datetime(2024, 2, day, hour), Gender.Male)
                 self.assertEqual((str(chart.pillars.day), str(chart.pillars.hour)), (day_pillar, hour_pillar))
-                self.assertEqual(chart.chart_analysis.geju.geju == Geju.LIU_REN_QU_GEN, matches)
+                self.assertEqual(chart.heuristic_analysis.geju.candidate == Geju.LIU_REN_QU_GEN, matches)
 
     def test_ren_day_with_hai_hour_matches_guilu_before_other_candidates(self):
         for pillars in ("庚申 壬子 壬午 辛亥", "辛酉 庚申 壬子 辛亥"):
             with self.subTest(pillars=pillars):
-                self.assertEqual(build_chart(*pillars.split()).chart_analysis.geju.geju, Geju.GUI_LU)
+                self.assertEqual(build_chart(*pillars.split()).heuristic_analysis.geju.candidate, Geju.GUI_LU)
 
     def test_zhengge_cases(self):
         cases = [
@@ -88,7 +88,7 @@ class TestGeju(unittest.TestCase):
         for label, pillars, expected in cases:
             with self.subTest(geju=label):
                 chart = build_chart(*pillars)
-                self.assertEqual(chart.chart_analysis.geju.geju, expected)
+                self.assertEqual(chart.heuristic_analysis.geju.candidate, expected)
 
     def test_soft_special_and_regular_cases(self):
         cases = [
@@ -100,7 +100,7 @@ class TestGeju(unittest.TestCase):
         for label, pillars, expected in cases:
             with self.subTest(geju=label):
                 chart = build_chart(*pillars)
-                self.assertEqual(chart.chart_analysis.geju.geju, expected)
+                self.assertEqual(chart.heuristic_analysis.geju.candidate, expected)
 
     def test_zhuanwang_and_cong_cases(self):
         cases = [
@@ -118,7 +118,7 @@ class TestGeju(unittest.TestCase):
         for label, pillars, expected in cases:
             with self.subTest(geju=label):
                 chart = build_chart(*pillars)
-                self.assertEqual(chart.chart_analysis.geju.geju, expected)
+                self.assertEqual(chart.heuristic_analysis.geju.candidate, expected)
 
     def test_huaqi_cases(self):
         cases = [
@@ -130,25 +130,25 @@ class TestGeju(unittest.TestCase):
         for label, pillars, expected in cases:
             with self.subTest(geju=label):
                 chart = build_chart(*pillars)
-                self.assertEqual(chart.chart_analysis.geju.geju, expected)
+                self.assertEqual(chart.heuristic_analysis.geju.candidate, expected)
 
     def test_qiqiang_bei_takes_priority_over_kuigang(self):
         chart = BirthChart.from_normalized_time(datetime.datetime(2024, 9, 25, 8), Gender.Male)
         self.assertEqual(str(chart.pillars), "甲辰 癸酉 壬辰 甲辰")
-        self.assertEqual(chart.chart_analysis.geju.geju, Geju.QI_QIANG_BEI)
+        self.assertEqual(chart.heuristic_analysis.geju.candidate, Geju.QI_QIANG_BEI)
 
     def test_chen_month_is_not_a_resource_for_ren_water(self):
         chart = build_chart("甲辰", "庚辰", "壬辰", "壬辰")
-        self.assertEqual(chart.chart_analysis.strength.month_ling_shishen_family, "官杀")
-        self.assertEqual(chart.chart_analysis.geju.geju, Geju.KUIGANG)
+        self.assertEqual(chart.heuristic_analysis.strength.month_ling_shishen_family, "官杀")
+        self.assertEqual(chart.heuristic_analysis.geju.candidate, Geju.KUIGANG)
 
     def test_soft_special_is_checked_before_regular_fallback(self):
         chart = build_chart("庚申", "癸酉", "癸亥", "丙寅")
-        self.assertEqual(chart.chart_analysis.geju.geju, Geju.LIANG_SHEN_CHENG_XIANG)
+        self.assertEqual(chart.heuristic_analysis.geju.candidate, Geju.LIANG_SHEN_CHENG_XIANG)
 
     def test_regular_real_birth_chart_is_not_forced_to_kuigang(self):
-        chart = BirthChart.create(datetime.datetime(2024, 1, 1, 12, 0, 0), Gender.Male)
-        self.assertNotEqual(chart.chart_analysis.geju.geju, Geju.KUIGANG)
+        chart = BirthChart.from_normalized_time(datetime.datetime(2024, 1, 1, 12, 0, 0), Gender.Male)
+        self.assertNotEqual(chart.heuristic_analysis.geju.candidate, Geju.KUIGANG)
 
     def test_invalid_ganzhi_is_rejected_before_geju_analysis(self):
         for invalid_day in ("甲卯", "戊丑", "戊未"):

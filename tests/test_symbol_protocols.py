@@ -1,6 +1,7 @@
 import unittest
 
-from divicast.birth_chart.birth import ZhuInfo
+from divicast.birth_chart import LifeStageMethod
+from divicast.birth_chart.details import describe
 from divicast.entities.ganzhi import Dizhi, Nayin, SixtyJiazi, Tiangan
 from divicast.entities.misc import Gender
 from divicast.entities.protocols import HasGanzhi, HasWuxing, HasYinYang
@@ -51,7 +52,7 @@ class TestSymbolProtocols(unittest.TestCase):
         for index in range(60):
             gan, zhi = Tiangan(index % 10), Dizhi(index % 12)
             value = SixtyJiazi(gan, zhi)
-            for day in (value, ZhuInfo(value, day_master=gan, shensha=())):
+            for day in (value, describe(value, gan, LifeStageMethod.TEN_STEMS)):
                 with self.subTest(day=str(value), container=type(day).__name__):
                     self.assertIsInstance(day, HasGanzhi)
                     self.assertEqual(xun_kongwang[index // 10], "".join(map(str, create_kongwang(day))))

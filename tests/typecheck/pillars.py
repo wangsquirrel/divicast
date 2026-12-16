@@ -4,9 +4,9 @@ from collections.abc import Iterator
 from datetime import datetime
 from typing import assert_type
 
-from divicast.birth_chart.birth import BirthChart, ZhuInfo
-from divicast.entities.daemon import Daemon
-from divicast.entities.ganzhi import Canggan, Dizhi, Nayin, Shishen, SixtyJiazi, Tiangan, TwelveZhangsheng
+from divicast.birth_chart import BirthChart, HiddenStem, LifeStageMethod
+from divicast.birth_chart.details import describe
+from divicast.entities.ganzhi import Dizhi, Nayin, Shishen, SixtyJiazi, Tiangan, TwelveZhangsheng
 from divicast.entities.pillars import FourPillars
 from divicast.entities.protocols import HasGanzhi
 from divicast.sixline import DivinatorySymbol
@@ -21,8 +21,8 @@ def inspect_charts(birth_chart: BirthChart, sixline: DivinatorySymbol) -> None:
     assert_type(birth_chart.pillars, FourPillars)
     assert_type(sixline.bazi, FourPillars)
     assert_type(birth_chart.pillars.hour, SixtyJiazi)
-    assert_type(birth_chart.dayzhu.gan, Tiangan)
-    assert_type(stem_of(birth_chart.dayzhu), Tiangan)
+    assert_type(birth_chart.natal.day.gan, Tiangan)
+    assert_type(stem_of(birth_chart.natal.day), Tiangan)
 
 
 pillars = create_four_pillars(datetime(2024, 1, 1, 12))
@@ -31,15 +31,14 @@ assert_type(iter(pillars), Iterator[SixtyJiazi])
 assert_type(pillars.day, SixtyJiazi)
 assert_type(stem_of(pillars.day), Tiangan)
 
-info = ZhuInfo(pillars.day, day_master=pillars.day.gan, shensha=())
-assert_type(info.sixty_jiazi, SixtyJiazi)
+info = describe(pillars.day, pillars.day.gan, LifeStageMethod.TEN_STEMS)
+assert_type(info.ganzhi, SixtyJiazi)
 assert_type(info.gan, Tiangan)
 assert_type(info.zhi, Dizhi)
 assert_type(info.nayin, Nayin)
-assert_type(info.kongwang, tuple[Dizhi, Dizhi])
-assert_type(info.zhuxing, Shishen)
-assert_type(info.canggan, list[Canggan])
-assert_type(info.fuxing, list[Shishen])
-assert_type(info.xingyun, TwelveZhangsheng)
-assert_type(info.zizuo, TwelveZhangsheng)
-assert_type(info.shensha, list[Daemon])
+assert_type(info.xun_void, tuple[Dizhi, Dizhi])
+assert_type(info.ten_god, Shishen)
+assert_type(info.hidden_stems, tuple[HiddenStem, ...])
+assert_type(info.main_stem.ten_god, Shishen)
+assert_type(info.day_master_stage, TwelveZhangsheng)
+assert_type(info.self_stage, TwelveZhangsheng)
