@@ -6,7 +6,6 @@ from itertools import pairwise
 
 from divicast.birth_chart import (
     BirthChart,
-    BirthChartReport,
     BirthChartRules,
     Gender,
     JulianLeapTime,
@@ -188,7 +187,8 @@ class TestJulianLeapTime(unittest.TestCase):
             with self.subTest(birth=c.birth_datetime):
                 report = c.report(t)
                 self.assertEqual(report.flow.target_at, t)
-                self.assertEqual(BirthChartReport.model_validate_json(report.model_dump_json()), report)
+                section = "natal" if c is chart else "flow"
+                self.assertEqual(report.to_dict()[section]["solar_month"]["end"], jie.to_dict())
 
     def test_unrepresentable_transfer_and_later_anniversaries(self):
         chart = BirthChart.from_normalized_time(datetime(991, 10, 8, 12), Gender.Female)

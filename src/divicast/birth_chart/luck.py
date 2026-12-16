@@ -22,7 +22,7 @@ from ..entities.misc import Gender
 from ..entities.pillars import FourPillars
 from .details import PillarDetails, describe
 from .local_time import UTC8
-from .relations import FlowRelations, PillarPosition, Relation, dynamic_relations
+from .relations import FlowRelations, PillarPosition, Relation, RelationScope, dynamic_relations
 from .rules import BirthChartRules, LuckStartMethod, MinorFortuneMethod
 from .serialization import Serializable, value_config, when
 from .terms import (
@@ -384,7 +384,7 @@ class LuckTimeline:
         begin, end = months[0].start.at, months[-1].end.at
         segments = []
         left = begin
-        through = PillarPosition.FLOW_YEAR
+        through: RelationScope = PillarPosition.FLOW_YEAR
         while _clock_key(left) < _clock_key(end):
             phase, active, _ = self._cycle_at(left)
             if phase == LuckPhase.BEFORE_BIRTH:

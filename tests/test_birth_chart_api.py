@@ -201,7 +201,7 @@ class TestFlowDetails(unittest.TestCase):
             self.assertEqual(chart.luck.selected_jie.name, "清明")
             report = chart.report(target)
             self.assertEqual(report.rules.luck_start_method, method.value)
-            self.assertEqual(BirthChartReport.model_validate_json(report.model_dump_json()), report)
+            self.assertEqual(json.loads(report.to_json())["flow"]["phase"], phase.value)
 
     def test_leap_day_anniversary_is_anchored_to_first_transfer(self):
         luck = replace(chart_for().luck, start_at=datetime(2000, 2, 29, 15))
@@ -381,7 +381,7 @@ class TestRulesAPI(unittest.TestCase):
         self.assertEqual(report.luck.major_cycles[0].year_range, (1998, 2007))
         self.assertEqual(str(report.natal.month), "甲申")
 
-    def test_enum_reads_and_json_round_trip(self):
+    def test_day_hour_basis_is_an_enum_in_python_and_a_string_in_json(self):
         for basis in DayHourBasis:
             for argument in (basis, basis.value):
                 chart = BirthChart.from_local_time(
@@ -393,12 +393,11 @@ class TestRulesAPI(unittest.TestCase):
                 )
                 target = TARGET.replace(tzinfo=UTC)
                 report = chart.report(target)
-                restored = BirthChartReport.model_validate_json(report.model_dump_json())
                 for context in (
                     chart.time_context,
                     chart.at(target).time_context,
-                    restored.birth.time_context,
-                    restored.flow.time_context,
+                    report.birth.time_context,
+                    report.flow.time_context,
                 ):
                     self.assertIs(context.day_hour_basis, basis)
                     self.assertEqual(context.day_hour_basis.value, basis.value)

@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, fields
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    WrapSerializer,
+    model_serializer,
+    model_validator,
+)
 from pydantic.json_schema import JsonSchemaValue
 
 from .. import __version__
@@ -14,7 +24,7 @@ from .analysis_models import ChartAnalysis
 from .details import BirthInfo, NatalDetails
 from .flow import FlowData, TargetFlowDetails
 from .luck import ChildhoodYear, LuckStart, MajorCycle, PeriodDetails
-from .relations import FlowRelations, PillarPosition
+from .relations import FlowRelations, PillarPosition, RelationScope
 from .rules import BirthChartRules
 from .serialization import Exportable
 from .terms import CalendarTime
@@ -42,7 +52,7 @@ class FlowReport(FlowData):
     relations: FlowRelations
 
     @classmethod
-    def from_flow(cls, flow: TargetFlowDetails, through: PillarPosition) -> FlowReport:
+    def from_flow(cls, flow: TargetFlowDetails, through: RelationScope) -> FlowReport:
         events = flow.relations(through)
         return cls(
             **{f.name: getattr(flow, f.name) for f in fields(FlowData)},
@@ -57,8 +67,37 @@ class ElementScore(_Report):
     balance_label: str
 
 
+_Score = TypeVar("_Score")
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _ScoreMap(Mapping[str, _Score]):
+    """每表只有五或十项。不可变键值对支持共享缓存，也允许调用者深拷贝报告。"""
+
+    _pairs: tuple[tuple[str, _Score], ...]
+
+    def __getitem__(self, key: str) -> _Score:
+        for name, value in self._pairs:
+            if name == key:
+                return value
+        raise KeyError(key)
+
+    def __iter__(self) -> Iterator[str]:
+        return (name for name, _ in self._pairs)
+
+    def __len__(self) -> int:
+        return len(self._pairs)
+
+
+_Scores = Annotated[
+    Mapping[str, _Score],
+    AfterValidator(lambda scores: _ScoreMap(tuple(scores.items()))),
+    WrapSerializer(lambda scores, handler: handler(dict(scores))),
+]
+
+
 class WuxingAnalysis(_Report):
-    items: dict[str, ElementScore]
+    items: _Scores[ElementScore]
     month_zhi_wuxing: str
     strongest: str
     total_score: float
@@ -86,8 +125,8 @@ class StrengthAnalysis(_Report):
 
 
 class TenGodAnalysis(_Report):
-    scores: dict[str, float]
-    family_scores: dict[str, float]
+    scores: _Scores[float]
+    family_scores: _Scores[float]
 
 
 class FavorabilityAnalysis(_Report):
@@ -250,7 +289,7 @@ def build_report(
     target_dt: CalendarTime | None,
     cycle_count: int | None,
     flow_year: int | None,
-    relations_through: PillarPosition | None,
+    relations_through: RelationScope | None,
     include_analysis: bool,
 ) -> BirthChartReport:
     if type(include_analysis) is not bool:
@@ -261,7 +300,7 @@ def build_report(
         raise ValueError("relations_through requires target_dt")
     flow = None
     if target_dt is not None:
-        through = PillarPosition.FLOW_MONTH if relations_through is None else PillarPosition(relations_through)
+        through: RelationScope = PillarPosition.FLOW_MONTH if relations_through is None else relations_through
         flow = FlowReport.from_flow(chart.at(target_dt), through)
     luck = None
     if cycle_count is not None:

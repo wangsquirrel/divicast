@@ -102,6 +102,7 @@ src/divicast/
 ### Data Models
 
 - `BirthChartReport` includes schema_version, library_version, birth, rules and natal. Optional sections are luck, flow, period and heuristic_analysis. Keep `birth_chart/schema.json` in sync with `BirthChartReport.json_schema()` and tests/test_birth_report.py.
+- The BaZi contract covers export only. Test generated JSON against the serialization schema. Keep rule configuration inputs separate from reports, and keep cached scoring maps read-only.
 - Uses Pydantic for validation
 - Use tyme4py's public APIs for calendar conversions, the current solar term, hour pillars and sexagenary years and months. Use its calendar days for date-only output and its solar times for chart instants. Independent ephemerides belong in test audits.
 

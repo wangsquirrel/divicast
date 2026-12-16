@@ -54,11 +54,10 @@ class TimeContext(Serializable):
     longitude: Annotated[float, Field(ge=-180, le=180)] | None
     equation_of_time_seconds: float | None
 
-    def restore(self, value: datetime) -> datetime:
-        """历史时区按 UTC 传输时，用原时区还原民用钟面，保留回拨的 fold。"""
+    def check_instant(self, value: datetime) -> None:
+        """对比实际瞬间，区分夏令时回拨后的两次同名钟面。"""
         if value.tzinfo is None or value.astimezone(UTC) != self.instant_utc:
             raise ValueError("time_context and timestamp disagree")
-        return self.civil_datetime
 
     @property
     def civil_datetime(self) -> datetime:

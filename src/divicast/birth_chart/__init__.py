@@ -21,7 +21,7 @@ from .luck import (
 )
 from .output import BirthChartReport, FlowReport, HeuristicAnalysis, LuckReport
 from .relation_models import RelationPattern, RelationQualifier
-from .relations import FlowRelations, PillarPosition, Relation, RelationParticipant
+from .relations import FlowRelations, PillarPosition, Relation, RelationParticipant, RelationScope
 from .rules import (
     BirthChartRules,
     DayHourBasis,
@@ -80,6 +80,7 @@ __all__ = [
     "RelationParticipant",
     "RelationPattern",
     "RelationQualifier",
+    "RelationScope",
     "SanqiMethod",
     "SeasonMethod",
     "SeasonalState",

@@ -9,13 +9,14 @@ from importlib.resources import files
 from itertools import pairwise, product
 
 from jsonschema import Draft202012Validator, FormatChecker
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field
 
 from divicast import __version__
 from divicast.birth_chart import (
     BirthChart,
     BirthChartReport,
     BirthChartRules,
+    FlowRelations,
     Gender,
     JulianLeapTime,
     MajorCycle,
@@ -130,13 +131,12 @@ class TestSerializable(unittest.TestCase):
                 self.assertEqual(json.loads(value.to_json(indent=2)), data)
                 Draft202012Validator(value.json_schema(), format_checker=FormatChecker()).validate(data)
 
-    def test_value_validation_rejects_conflicting_gan(self):
+    def test_exported_computed_fields_follow_the_pillar(self):
         p = self.chart.natal.month
-        self.assertEqual(TypeAdapter(PillarDetails).validate_json(p.to_json()), p)
-        record = p.to_dict()
-        record["gan"] = "丙"
-        with self.assertRaisesRegex(ValidationError, "inconsistent computed field gan"):
-            TypeAdapter(PillarDetails).validate_python(record)
+        data = json.loads(p.to_json())
+        self.assertEqual(data["ganzhi"], data["gan"] + data["zhi"])
+        self.assertEqual(data["nayin"], str(p.nayin))
+        self.assertEqual(data["xun_void"], list(map(str, p.xun_void)))
 
 
 class TestReports(unittest.TestCase):
@@ -156,8 +156,56 @@ class TestReports(unittest.TestCase):
         data = report.to_dict()
         self.validator.validate(data)
         self.assertEqual(json.loads(report.to_json()), data)
-        self.assertEqual(BirthChartReport.model_validate_json(report.to_json()).to_dict(), data)
         return data
+
+    def test_cached_scores_are_read_only_and_exports_are_independent(self):
+        chart = BirthChart.from_normalized_time(BIRTH, Gender.Male)
+        report = chart.report(include_analysis=True)
+        expected = report.to_dict()
+        for analysis in (chart.heuristic_analysis, report.heuristic_analysis):
+            for mapping, key in (
+                (analysis.wuxing.items, "木"),
+                (analysis.ten_god.scores, "比肩"),
+                (analysis.ten_god.family_scores, "比劫"),
+            ):
+                with self.subTest(key=key):
+                    with self.assertRaises(TypeError):
+                        mapping[key] = 9999
+                    with self.assertRaises(AttributeError):
+                        mapping.clear()
+        exported = report.to_dict()["heuristic_analysis"]
+        exported["wuxing"]["items"].clear()
+        exported["ten_god"]["scores"]["比肩"] = 9999
+        exported["ten_god"]["family_scores"].clear()
+        self.assertEqual(self.check_report(chart.report(include_analysis=True)), expected)
+        self.assertEqual(deepcopy(report).to_dict(), expected)
+        self.assertEqual(report.model_copy(deep=True).to_dict(), expected)
+        self.assertEqual(
+            report.to_dict(include={"heuristic_analysis": {"wuxing": {"items": {"木": {"percentage"}}}}}),
+            {"heuristic_analysis": {"wuxing": {"items": {"木": {"percentage": 13.63}}}}},
+        )
+
+    def test_relation_scope_matches_python_queries_and_schema(self):
+        flow = self.chart.at(TRANSFER)
+        allowed = {"major", "flow_year", "flow_month", "flow_day", "flow_hour"}
+        scope_schema = FlowRelations.json_schema()
+        self.assertEqual(set(scope_schema["properties"]["through"]["enum"]), allowed)
+        for position in PillarPosition:
+            with self.subTest(position=position):
+                if position.value in allowed:
+                    report = self.chart.report(TRANSFER, relations_through=position)
+                    self.assertEqual(report.flow.relations.events, flow.relations(position))
+                    self.assertEqual(self.check_report(report)["flow"]["relations"]["through"], position.value)
+                else:
+                    with self.assertRaises(ValueError):
+                        flow.relations(position)
+                    with self.assertRaises(ValueError):
+                        self.chart.report(TRANSFER, relations_through=position)
+                    with self.assertRaises(ValueError):
+                        FlowRelations(position, ())
+                    payload = self.chart.report(TRANSFER).to_dict()
+                    payload["flow"]["relations"]["through"] = position.value
+                    self.assertFalse(self.validator.is_valid(payload))
 
     def test_all_sixteen_section_combinations(self):
         base = {"schema_version", "library_version", "birth", "rules", "natal"}

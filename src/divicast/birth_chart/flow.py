@@ -13,7 +13,7 @@ from ..time_utils import four_pillars_from_tyme
 from .details import FourPillarDetails, PillarDetails, PillarGroup
 from .local_time import UTC8, TimeContext, resolve_local_time
 from .luck import LuckPhase, MajorCycle
-from .relations import NATAL_POSITIONS, PillarPosition, Relation, dynamic_relations
+from .relations import PillarPosition, Relation, RelationScope, dynamic_relations, relation_scope
 from .serialization import value_config, when
 from .terms import CalendarInstant, CalendarTime, JulianLeapTime, flow_year_number, solar_month
 
@@ -61,7 +61,7 @@ class FlowData(FourPillarDetails):
         if self.time_context is not None:
             if not isinstance(self.target_at, datetime):
                 raise ValueError("local flow requires a datetime")
-            object.__setattr__(self, "target_at", self.time_context.restore(self.target_at))
+            self.time_context.check_instant(self.target_at)
         elif self.target_at.timetz().tzinfo is not None:
             raise ValueError("normalized flow must be naive")
 
@@ -72,11 +72,9 @@ class TargetFlowDetails(FlowData):
 
     _natal: FourPillars = field(repr=False)
 
-    def relations(self, through: PillarPosition = PillarPosition.FLOW_MONTH) -> tuple[Relation, ...]:
+    def relations(self, through: RelationScope = PillarPosition.FLOW_MONTH) -> tuple[Relation, ...]:
         """查询至指定层级，包括原局与岁运、岁运之间的关系，排除纯原局组合。"""
-        through = PillarPosition(through)
-        if through in NATAL_POSITIONS:
-            raise ValueError("through must be MAJOR or a flow position")
+        through = relation_scope(through)
         if self.phase == LuckPhase.BEFORE_BIRTH:
             return ()
         return dynamic_relations(

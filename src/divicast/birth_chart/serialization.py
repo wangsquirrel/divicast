@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated, Any, TypeVar, cast
 
@@ -85,25 +84,9 @@ class Serializable(Exportable):
         for item in args["fields"]:
             if item["name"].startswith("_"):
                 item["serialization_exclude"] = True
-        visible = [item for item in args.get("computed_fields") or () if not item["property_name"].startswith("_")]
-        args["computed_fields"] = visible
-        if visible:
-            # 回读输出时只消费已声明的计算属性。拒绝与干支等原始值矛盾的数据。
-            names = frozenset(item["property_name"] for item in visible)
-
-            def validate(data: Any, build: core_schema.ValidatorFunctionWrapHandler) -> Any:
-                if not isinstance(data, dict) or not (provided := names.intersection(data)):
-                    return build(data)
-                value = build({k: v for k, v in data.items() if k not in provided})
-                expected = value.to_dict(include=provided)
-                for key in provided:
-                    if data[key] != expected[key] and data[key] != getattr(value, key):
-                        raise ValueError(f"inconsistent computed field {key}")
-                return value
-
-            return core_schema.no_info_wrap_validator_function(
-                validate, schema, ref=cast(dict[str, Any], schema).pop("ref", None)
-            )
+        args["computed_fields"] = [
+            item for item in args.get("computed_fields") or () if not item["property_name"].startswith("_")
+        ]
         return schema
 
 
@@ -112,24 +95,20 @@ class _ChineseName:
 
     @classmethod
     def __get_pydantic_core_schema__(cls, source: type[Any], handler: GetCoreSchemaHandler) -> CoreSchema:
-        parse: Callable[[str], Any]
         if source is SixtyJiazi:
             stems, branches = list(Tiangan), list(Dizhi)
             names = [f"{stems[i % 10]}{branches[i % 12]}" for i in range(60)]
-            parse = SixtyJiazi.parse
         elif issubclass(source, MetaphysicalSymbol):
             names = [str(s) for s in source]
-            parse = source.__getitem__
         else:
             raise TypeError(f"Unsupported chart symbol: {source}")
-        literals = core_schema.literal_schema(names)
-        value = core_schema.no_info_after_validator_function(parse, literals)
+        serializer = core_schema.plain_serializer_function_ser_schema(
+            str, when_used="json", return_schema=core_schema.literal_schema(names)
+        )
         return core_schema.json_or_python_schema(
-            json_schema=value,
-            python_schema=core_schema.union_schema([core_schema.is_instance_schema(source), value]),
-            serialization=core_schema.plain_serializer_function_ser_schema(
-                str, when_used="json", return_schema=literals
-            ),
+            json_schema=handler(source),
+            python_schema=core_schema.is_instance_schema(source),
+            serialization=serializer,
         )
 
 

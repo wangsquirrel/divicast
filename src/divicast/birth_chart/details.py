@@ -178,7 +178,7 @@ class BirthInfo(Serializable):
         if (self.time_context is None) != (self.time_mode == "normalized"):
             raise ValueError("time_context must match time_mode")
         if self.time_context is not None:
-            object.__setattr__(self, "at", self.time_context.restore(self.at))
+            self.time_context.check_instant(self.at)
         elif self.at.tzinfo is not None:
             raise ValueError("normalized birth must be naive")
 

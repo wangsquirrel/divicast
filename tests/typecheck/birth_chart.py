@@ -1,5 +1,6 @@
 """Downstream type checks. Use only documented imports; this module is not executed by unittest."""
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import assert_type
 
@@ -27,6 +28,7 @@ from divicast.birth_chart import (
     PillarDetails,
     PillarPosition,
     Relation,
+    RelationScope,
     TargetFlowDetails,
 )
 from divicast.entities.ganzhi import SixtyJiazi, Tiangan
@@ -56,6 +58,12 @@ assert_type(flow.phase, LuckPhase)
 assert_type(flow.major_cycle, MajorCycle | None)
 assert_type(flow.minor, PillarDetails | None)
 assert_type(flow.relations(through=PillarPosition.FLOW_YEAR), tuple[Relation, ...])
+scope: RelationScope = PillarPosition.FLOW_DAY
+point = chart.report(when, relations_through=scope)
+if point.flow is not None:
+    assert_type(point.flow.relations.through, RelationScope)
+assert_type(chart.heuristic_analysis.ten_god.scores, Mapping[str, float])
+assert_type(chart.heuristic_analysis.ten_god.family_scores, Mapping[str, float])
 assert_type(chart.report(when), BirthChartReport)
 assert_type(chart.birth, BirthInfo)
 assert_type(chart.luck.period(2026), PeriodDetails)

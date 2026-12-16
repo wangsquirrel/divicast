@@ -48,7 +48,7 @@ report.to_json(indent=2)
 | 建盘与选项 | `BirthChart`、`Gender`、`BirthChartRules`、`DayHourBasis` 及第 4 节列出的 11 个规则枚举 |
 | 时间与节月 | `CalendarTime`、`JulianLeapTime`、`TimeContext`、`BirthInfo`、`TermInstant`、`SolarMonth`、`MonthCommander`、`SeasonalState` |
 | 原局与通用值 | `NatalDetails`、`PillarGroup`、`PillarDetails`、`HiddenStem`、`ElementCount`、`StemMatch`、`ShenshaHit` |
-| 关系 | `PillarPosition`、`RelationPattern`、`RelationQualifier`、`RelationParticipant`、`Relation`、`FlowRelations` |
+| 关系 | `PillarPosition`、`RelationScope`、`RelationPattern`、`RelationQualifier`、`RelationParticipant`、`Relation`、`FlowRelations` |
 | 排运与查询 | `LuckTimeline`、`LuckStart`、`LuckOffset`、`LuckPhase`、`MajorCycle`、`ChildhoodYear`、`FlowYear`、`FlowMonth`、`TargetFlowDetails`、`PeriodSegment`、`PeriodDetails` |
 | 组合报告 | `BirthChartReport`、`LuckReport`、`FlowReport`、`HeuristicAnalysis` |
 
@@ -100,7 +100,7 @@ BirthChart.from_local_time(
 | `chart.luck.period(year)` | `PeriodDetails` | 整年明细、交运分段和十二月表，按年查询时无需随意指定一天 |
 | `chart.at(target_dt)` | `TargetFlowDetails` | 现有时点查询，按实际瞬间确定阶段及当时生效的大运 |
 | `flow.relations(through=PillarPosition.FLOW_MONTH)` | `tuple[Relation, ...]` | 现有按层级重新求关系的接口，返回结构调整为参与者列表 |
-| `chart.heuristic_analysis` | `HeuristicAnalysis` | 整理已有 `chart_analysis` 的评分结果，按需读取 |
+| `chart.heuristic_analysis` | `HeuristicAnalysis` | 按需计算并缓存原局的启发式分析结果 |
 | `chart.report(...)` | `BirthChartReport` | 唯一的标准报告组装入口 |
 
 保留 `chart.birth_datetime`、`chart.gender`、`chart.time_context` 以及 `chart.luck.forward`、`birth_flow_year`、`selected_jie`、`start_offset`、`start_at`、`start_age` 等只读便捷访问。它们转发到同一份数据，不重复存储。`chart.at()` 不受报告所请求大运步数的限制。
@@ -133,7 +133,7 @@ chart.report(
     *,
     cycle_count: int | None = None,
     flow_year: int | None = None,
-    relations_through: PillarPosition | None = None,
+    relations_through: RelationScope | None = None,
     include_analysis: bool = False,
 ) -> BirthChartReport
 ```
@@ -174,7 +174,9 @@ chart.report(
 
 `Relation.participants` 是参与者的唯一存储，每项绑定 `position` 和 `value`。`positions`、`values` 只作 Python 派生属性。同字不同柱各占一项。原局的 `natal.relations` 只有原局事件。`flow.relations.events` 与各 `segment.relations.events` 只保留含岁运参与者的事件。
 
-可选的截止位置从 `MAJOR`、`FLOW_YEAR`、`FLOW_MONTH`、`FLOW_DAY` 到 `FLOW_HOUR`。按顺序加入各柱后重新计算，跳过当时不生效的大运。小运不参与这条关系链。流年分段只算到 `FLOW_YEAR`。例如 2026-03-10 12:00 的样例中，原局未与大运亥在流年范围构成拱合，加入卯月后在流月范围构成三合。不能把更长范围的结果删几行当作较短范围的结果。
+`RelationScope` 是 `PillarPosition` 中五个动态位置的类型别名。调用 `flow.relations(through=...)` 和 `chart.report(relations_through=...)` 时，用 `PillarPosition.MAJOR`、`FLOW_YEAR`、`FLOW_MONTH`、`FLOW_DAY` 或 `FLOW_HOUR` 指定截止位置。原局四柱可以参与关系，不能作为截止位置。计算按顺序加入各柱，跳过当时不生效的大运。小运不参与这条关系链。流年分段只算到 `FLOW_YEAR`。
+
+例如 2026-03-10 12:00 的样例中，原局未与大运亥在流年范围构成拱合，加入卯月后在流月范围构成三合。缩小范围时需要重新查询，直接过滤已有事件会漏掉拱合。
 
 通过 `chart.at(t).to_dict()` 导出一个时点时，只导出确定的时点字段，不自动执行 `relations()`。`report.flow` 复用同一组时点字段，在同级补入 `relations = {through, events}`。`TargetFlowDetails` 的 `relations()` 是查询方法，`FlowReport` 的 `relations` 是已经算好的数据。两者不共用一个同名方法和字段。
 
@@ -210,7 +212,9 @@ selected = chart.natal.month.to_dict(
 first_three = [cycle.to_dict() for cycle in chart.luck.major_cycles(3)]
 ```
 
-方案 C 在不可变 dataclass 上声明公开字段、符号编码和计算属性。组合报告由 Pydantic 明确选取和组织已有的值。以下划线开头的字段与计算属性在基类生成序列化规则时排除，嵌套时同样生效，`include` 不能重新启用。普通 `@property` 只提供 Python 读取，显式声明的计算属性才进入输出。`repr` 与 `dataclasses.asdict()` 不是公开的 JSON 接口。内部属性仍可供领域方法读取。
+不可变的 dataclass 声明公开字段、符号编码和计算属性。组合报告由 Pydantic 选取和组织已有的值。以下划线开头的字段与计算属性在基类生成序列化规则时排除，嵌套时同样生效，`include` 不能重新启用。普通 `@property` 只提供 Python 读取，显式声明的计算属性才进入输出。需要遵守这些导出规则时使用 `to_dict()` 或 `to_json()`。
+
+同一张盘的 `chart.heuristic_analysis` 和报告共享只读的五行、十神及十神家族评分映射。需要编辑评分时可修改 `to_dict()` 返回的独立字典，不会影响后续查询。
 
 | 情况 | 数据语义 |
 |---|---|
@@ -223,13 +227,13 @@ first_three = [cycle.to_dict() for cycle in chart.luck.major_cycles(3)]
 
 ### 时间与精度
 
-时间字符串使用 ISO 8601，秒为必填，允许 1 至 6 位小数。归一化时间无偏移。出生地盘以具体瞬间、IANA 时区、固定东八区历法时刻和排日时柱钟面分别表达。历史偏移含秒时以等价 UTC 保存 `birth.at` 或 `flow.target_at`，通过对应的 `time_context` 恢复民用记录。当地出生与查询可能有不同偏移量。`day_hour_basis` 为 `civil` 或 `apparent_solar`。
+时间字符串使用 ISO 8601，秒为必填，允许 1 至 6 位小数。归一化时间无偏移。出生地盘以具体瞬间、IANA 时区、固定东八区历法时刻和排日时柱钟面分别表达。历史偏移含秒时以等价 UTC 保存 `birth.at` 或 `flow.target_at`，对应的 `time_context` 保留 IANA 时区和实际瞬间。当地出生与查询可能有不同偏移量。`day_hour_basis` 为 `civil` 或 `apparent_solar`。
 
 `CalendarTime` 通常表现为时间字符串。儒略历有而 Python datetime 无法表达的世纪闰日使用 `JulianLeapTime` 对象，禁止以相邻日期替代。十年交运周年、1582 年缺失历日、9999 年上界沿用 [历法边界规则](#历法边界)。`solar_month.within_bounds` 为 false 时保留有符号间隔，司令为空，沿用[已确认的历史偏差](known_issues.md)。
 
 ## 7. 与旧版的差异
 
-| 当前写法 | 当前写法 |
+| 旧版写法 | 当前写法 |
 |---|---|
 | `StandardBirthChartOutput`、`to_standard_format(chart, target_dt)` | `BirthChartReport`、`chart.report(...)` |
 | `personal_info`、`natal_chart.calc_rules` | `birth`、`rules` |
@@ -251,7 +255,7 @@ first_three = [cycle.to_dict() for cycle in chart.luck.major_cycles(3)]
 uv run python -c 'import json; from pathlib import Path; from divicast.birth_chart import BirthChartReport; Path("src/divicast/birth_chart/schema.json").write_text(json.dumps(BirthChartReport.json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")'
 ```
 
-`BirthChartReport.model_validate_json()` 可读取完整的 1.0 报告，校验计算属性与原值是否相符。回读结果是数据快照。需要查询新的时刻或修改算法时，用出生记录与规则重新建盘。结构校验不会重新判定全部历法及格局规则。
+Schema 1.0 只约定数据导出。可以用 `BirthChartReport.json_schema()` 检查完整报告的 JSON 结构。库不支持从报告或独立片段反序列化出 Python 排盘对象。时点 JSON 省略了后续关系查询所需的原局状态。要查询其他时间、重新选择关系范围或更改计算规则，请保留原始出生记录和配置，通过时间工厂建盘。`BirthChartRules` 仍支持从配置构造。
 
 ### 历法边界
 

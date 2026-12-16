@@ -413,7 +413,15 @@
       "description": "按 through 指定的末层重新计算，排除纯原局关系。",
       "properties": {
         "through": {
-          "$ref": "#/$defs/PillarPosition"
+          "enum": [
+            "major",
+            "flow_year",
+            "flow_month",
+            "flow_day",
+            "flow_hour"
+          ],
+          "title": "Through",
+          "type": "string"
         },
         "events": {
           "items": {

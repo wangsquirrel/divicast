@@ -1,6 +1,7 @@
 import json
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import patch
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -8,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from tyme4py.eightchar import ChildLimit
 from tyme4py.lunar import LunarHour
 
-from divicast.birth_chart import BirthChart, BirthChartReport, BirthChartRules, Gender
+from divicast.birth_chart import BirthChart, BirthChartRules, Gender
 
 BIRTH = datetime(2026, 2, 4, 4, 5)
 INSTANT = datetime(2026, 2, 3, 20, 5, tzinfo=UTC)
@@ -16,7 +17,7 @@ TRADITIONAL = BirthChartRules(luck_start_method="traditional_double_hours")
 
 
 class TestBirthLocalTime(unittest.TestCase):
-    def test_historical_offsets_preserve_instants_and_pillars_after_json(self):
+    def test_historical_offsets_export_exact_instants_for_recalculation(self):
         rules = BirthChartRules(day_rollover="23:00")
         for zone, birth_wall, target_wall in (
             ("Asia/Shanghai", datetime(1898, 9, 7, 22, 59, 29, 123456), datetime(1898, 9, 7, 22, 59, 30)),
@@ -31,7 +32,6 @@ class TestBirthLocalTime(unittest.TestCase):
                 data = json.loads(wire)
                 self.assertEqual(data, report.model_dump(mode="json"))
                 python_data = report.model_dump()
-                restored = BirthChartReport.model_validate_json(wire)
                 for section, field, original in (
                     ("birth", "at", birth),
                     ("flow", "target_at", target),
@@ -41,25 +41,26 @@ class TestBirthLocalTime(unittest.TestCase):
                     for stamp in (data[section][field], data[section]["time_context"]["instant_utc"]):
                         self.assertTrue(stamp.endswith("Z"))
                         self.assertEqual(datetime.fromisoformat(stamp), instant)
-                    model = getattr(restored, section)
+                    model = getattr(report, section)
+                    self.assertEqual(data[section]["time_context"]["timezone"], zone)
                     for dt in (getattr(model, field), model.time_context.civil_datetime):
                         self.assertEqual(dt.astimezone(UTC), instant)
                         self.assertEqual(dt.astimezone(UTC), model.time_context.instant_utc)
                         self.assertEqual(dt.replace(tzinfo=None), original.replace(tzinfo=None))
                         self.assertEqual(dt.utcoffset(), original.utcoffset())
-                rebuilt = BirthChart.from_local_time(restored.birth.at, Gender.Male, timezone=zone, rules=rules)
+                rebuilt = BirthChart.from_local_time(
+                    datetime.fromisoformat(data["birth"]["at"]), Gender.Male, timezone=zone, rules=rules
+                )
                 self.assertEqual(rebuilt.pillars, chart.pillars)
-                flow = rebuilt.report(restored.flow.target_at).flow
+                flow = rebuilt.report(datetime.fromisoformat(data["flow"]["target_at"])).flow
                 self.assertEqual(flow, report.flow)
                 if zone == "Asia/Shanghai":
                     self.assertEqual((str(flow.day), str(flow.hour)), ("癸酉", "癸亥"))
 
     def test_conflicting_instant_rejected(self):
         chart = BirthChart.from_local_time(INSTANT, Gender.Male, timezone="Asia/Shanghai")
-        data = chart.report().to_dict()
-        data["birth"]["at"] = "2026-02-04T04:05:00+09:00"
-        with self.assertRaises(ValueError):
-            BirthChartReport.model_validate_json(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "time_context"):
+            replace(chart.birth, at=datetime.fromisoformat("2026-02-04T04:05:00+09:00"))
 
     def test_ordinary_and_normalized_json_keep_their_clock_format(self):
         chart = BirthChart.from_local_time(INSTANT, Gender.Male, timezone="Asia/Kathmandu")
@@ -96,8 +97,9 @@ class TestBirthLocalTime(unittest.TestCase):
                     self.assertNotEqual(
                         summer.flow.time_context.equation_of_time_seconds, chart.time_context.equation_of_time_seconds
                     )
-                wire = report.model_dump_json()
-                self.assertEqual(BirthChartReport.model_validate_json(wire).model_dump_json(), wire)
+                self.assertEqual(
+                    json.loads(report.to_json())["flow"]["time_context"]["calendar_at"], "2026-02-04T04:05:00+08:00"
+                )
                 self.assertEqual(report.flow.time_context.calendar_at.isoformat(), "2026-02-04T04:05:00+08:00")
 
     def test_dateline_preserves_nearest_local_date(self):

@@ -18,7 +18,7 @@ from .flow import TargetFlowDetails, calculate_flow
 from .local_time import TimeContext, resolve_local_time
 from .luck import LuckTimeline
 from .output import BirthChartReport, HeuristicAnalysis, build_report
-from .relations import PillarPosition
+from .relations import RelationScope
 from .rules import BirthChartRules, DayHourBasis, DayRollover, MinggongMethod, MingguaMethod, TaiyuanMethod
 from .terms import CalendarTime, flow_year_number
 
@@ -90,7 +90,7 @@ class BirthChart:
         *,
         cycle_count: int | None = None,
         flow_year: int | None = None,
-        relations_through: PillarPosition | None = None,
+        relations_through: RelationScope | None = None,
         include_analysis: bool = False,
     ) -> BirthChartReport:
         """默认导出出生信息、规则和原局。时点、大运表、整年和评分可独立请求。"""

@@ -7,7 +7,7 @@ from tyme4py.eightchar.provider.impl import DefaultChildLimitProvider
 from tyme4py.lunar import LunarHour
 from tyme4py.solar import SolarTerm
 
-from divicast.birth_chart import BirthChart, BirthChartReport, BirthChartRules
+from divicast.birth_chart import BirthChart, BirthChartRules
 from divicast.entities.misc import Gender
 from divicast.time_utils import to_solar_time
 
@@ -124,4 +124,4 @@ class TestBirthLuckContract(unittest.TestCase):
         self.assertGreater(report.flow.major_cycle.number, 10)
         self.assertIsNotNone(report.flow.minor)
         self.assertEqual(report.flow.minor, chart.luck.annual(report.flow.flow_year).minor)
-        self.assertEqual(BirthChartReport.model_validate_json(report.to_json()), report)
+        self.assertEqual(report.to_dict()["flow"]["minor"], report.flow.minor.to_dict())

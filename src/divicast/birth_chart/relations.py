@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import combinations
+from typing import Literal, cast, get_args
 
 from ..entities.ganzhi import Dizhi, SixtyJiazi, Tiangan
 from ..entities.pillars import FourPillars
@@ -25,6 +26,22 @@ class PillarPosition(StrEnum):
 
 
 NATAL_POSITIONS = (PillarPosition.YEAR, PillarPosition.MONTH, PillarPosition.DAY, PillarPosition.HOUR)
+
+# 关系参与者可以是任意柱位，动态关系的计算终点只允许以下五层。
+RelationScope = Literal[
+    PillarPosition.MAJOR,
+    PillarPosition.FLOW_YEAR,
+    PillarPosition.FLOW_MONTH,
+    PillarPosition.FLOW_DAY,
+    PillarPosition.FLOW_HOUR,
+]
+
+
+def relation_scope(value: PillarPosition | str) -> RelationScope:
+    position = PillarPosition(value)
+    if position not in get_args(RelationScope):
+        raise ValueError("through must be MAJOR or a flow position")
+    return cast(RelationScope, position)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +116,11 @@ class Relation(Serializable):
 class FlowRelations(Serializable):
     """按 through 指定的末层重新计算，排除纯原局关系。"""
 
-    through: PillarPosition
+    through: RelationScope
     events: tuple[Relation, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "through", relation_scope(self.through))
 
 
 def dynamic_relations(
@@ -108,7 +128,7 @@ def dynamic_relations(
     major: SixtyJiazi | None,
     year: SixtyJiazi,
     *,
-    through: PillarPosition,
+    through: RelationScope,
     month: SixtyJiazi | None = None,
     day: SixtyJiazi | None = None,
     hour: SixtyJiazi | None = None,
