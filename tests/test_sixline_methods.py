@@ -1,9 +1,12 @@
 """Verify named casts and partial records through the public Python API."""
 
 import unittest
+from dataclasses import fields, replace
 from datetime import datetime
 from itertools import product
 from unittest.mock import patch
+
+from pydantic import TypeAdapter, ValidationError
 
 from divicast.entities.ganzhi import Dizhi, SixtyJiazi
 from divicast.entities.pillars import FourPillars
@@ -24,6 +27,39 @@ MONTH_DAY = MonthDay("卯", "丙辰")
 
 
 class TestSixLineMethods(unittest.TestCase):
+    def test_rules_can_be_replaced_but_chart_must_be_rebuilt(self):
+        source = MonthDay("子", "甲子")
+        original = DivinatorySymbol.from_hexagram("乾", month_day=source)
+        rules = replace(original.rules, earth_growth="fire")
+        with self.assertRaisesRegex(TypeError, "factory"):
+            DivinatorySymbol()
+        with self.assertRaises(TypeError):
+            replace(original, rules=rules)
+        with self.assertRaises(TypeError):
+            replace(original, lines=original.lines[::-1])
+        adapter = TypeAdapter(DivinatorySymbol)
+        self.assertIs(adapter.validate_python(original), original)
+        raw = {f.name: getattr(original, f.name) for f in fields(original)}
+        raw["rules"] = rules
+        with self.assertRaises(TypeError):
+            DivinatorySymbol(**raw)
+        with self.assertRaises(ValidationError):
+            adapter.validate_python(raw)
+        rebuilt = DivinatorySymbol.from_line_values(original.line_values, month_day=source, rules=rules)
+        for chart, stage in ((original, "帝旺"), (rebuilt, "胎")):
+            pair = next(p for p in chart.relations.pairs if (p.first.position, p.second.position) == (1, 3))
+            self.assertEqual(str(chart.line(3).origin.month.stage), stage)
+            self.assertEqual(str(pair.relation.stage), stage)
+
+    def test_factories_do_not_forward_derived_values_to_subclass_init(self):
+        class CustomChart(DivinatorySymbol):
+            def __init__(self):
+                raise AssertionError("custom constructor must not double-initialize a chart")
+
+        c = CustomChart.from_hexagram("乾", month_day=MONTH_DAY)
+        self.assertIs(type(c), CustomChart)
+        self.assertEqual(c.line_values, (7,) * 6)
+
     def test_all_pairs_and_moving_sets(self):
         # Build the expected six values from the transcribed base and target images.
         values = {"00": 8, "01": 6, "10": 9, "11": 7}

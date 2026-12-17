@@ -10,6 +10,7 @@ from inspect import getattr_static
 from itertools import combinations
 from typing import Self
 
+from pydantic import model_validator
 from typing_extensions import deprecated
 
 from ..entities.daemon import Daemon
@@ -37,7 +38,6 @@ from .casting import (
     NumberCast,
     YarrowCast,
     _position,
-    check_legacy_code,
     draw_yarrow,
     hexagram_from_bits,
     meihua_time,
@@ -51,8 +51,6 @@ from .details import (
     LineInHexagram,
     LinePosition,
     assemble_lines,
-    create_first_liushen,
-    create_relative,
     describe,
 )
 from .relations import (
@@ -67,37 +65,21 @@ from .relations import (
 from .rules import SixLineRules, resolve_rules
 from .stars import Shensha, locate_stars
 
-__all__ = ["DivinatorySymbol", "create_first_liushen", "create_line_position", "create_relative"]
-
-
-@dataclass(frozen=True, slots=True)
-class _LineCast:
-    origin: Line
-    variant: Line
-
-    @property
-    def is_changed(self) -> bool:
-        return self.origin != self.variant
-
-
-def create_line_position(n: int) -> _LineCast:
-    """旧编码只确定阴阳动静，六亲和纳甲需在整卦中确定。"""
-    check_legacy_code(n)
-    return _LineCast(Line.YangYao if n % 2 else Line.YinYao, Line.YangYao if n < 2 else Line.YinYao)
+__all__ = ["DivinatorySymbol"]
 
 
 @lru_cache(maxsize=4096)
 def _hexagrams(values: tuple[int, ...]) -> tuple[HexagramDetails, HexagramDetails]:
-    cast = tuple(create_line_position(v - 6) for v in values)
-    origin = hexagram_from_bits(sum(line.origin.num << i for i, line in enumerate(cast)))
-    variant = hexagram_from_bits(sum(line.variant.num << i for i, line in enumerate(cast)))
+    # 标准爻值已经校验。七、九为阳，六、九发动，故之卦六、七为阳。
+    origin = hexagram_from_bits(sum(1 << i for i, v in enumerate(values) if v in (7, 9)))
+    variant = hexagram_from_bits(sum(1 << i for i, v in enumerate(values) if v in (6, 7)))
     palace = origin.belongs_to_trigram()
     return describe(origin, palace), describe(variant, palace)
 
 
 @dataclass(frozen=True)
-class DivinatorySymbol:
-    """六爻盘。所有爻位以初爻为 1、上爻为 6。月日古例不补造其他柱和时间。"""
+class _ChartData:
+    """仅供工厂一次性装入同一次计算的原始输入和派生结果。"""
 
     cast_at: datetime | None
     time_context: TimeContext | None
@@ -111,6 +93,21 @@ class DivinatorySymbol:
     variant: HexagramDetails
     lines: tuple[LinePosition, ...]
     kongwang: tuple[Dizhi, Dizhi]
+
+
+@dataclass(frozen=True, init=False)
+class DivinatorySymbol(_ChartData):
+    """六爻盘。所有爻位以初爻为 1、上爻为 6。月日古例不补造其他柱和时间。"""
+
+    def __init__(self) -> None:
+        raise TypeError("Use a DivinatorySymbol factory such as from_line_values()")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _require_chart(cls, value: object) -> object:
+        if not isinstance(value, cls):
+            raise ValueError("Use a DivinatorySymbol factory such as from_line_values()")  # noqa: TRY004 - Pydantic validation
+        return value
 
     @classmethod
     def cast_random(
@@ -391,7 +388,11 @@ class DivinatorySymbol:
         origin, variant = _hexagrams(values)
         void = create_kongwang(month_day.day)
         rows = assemble_lines(values, origin, variant, month_day.day, month_day.month_branch, void, rule.earth_growth)
-        return cls(at, context, bazi, month_day, calendar, rule, source or record, meihua, origin, variant, rows, void)
+        chart = cls.__new__(cls)
+        _ChartData.__init__(
+            chart, at, context, bazi, month_day, calendar, rule, source or record, meihua, origin, variant, rows, void
+        )
+        return chart
 
     @property
     def day(self) -> SixtyJiazi:
@@ -546,13 +547,26 @@ class DivinatorySymbol:
         return self._positions(self.xianggui)
 
     @cached_property
-    def _points(self) -> tuple[BranchPoint, ...]:
+    def _actual_lines(self) -> tuple[LineInHexagram, ...]:
         return tuple(
-            item.point
+            item
             for line in self.lines
             for item in (line.origin, line.transformed, line.origin.fushen)
             if item is not None
         )
+
+    @cached_property
+    def _points(self) -> tuple[BranchPoint, ...]:
+        return tuple(item.point for item in self._actual_lines)
+
+    def resolve_line(self, hit: BranchPoint) -> LineInHexagram:
+        """从本盘命中位置取回本爻、实际化爻或伏神，避免按位置误取本爻。"""
+        if not isinstance(hit, BranchPoint):
+            raise TypeError("expected a BranchPoint from this chart")
+        for line in self._actual_lines:
+            if line.point is hit:
+                return line
+        raise ValueError("expected an original, transformed or hidden line hit from this chart")
 
     def matching_lines(self, *branches: Dizhi) -> tuple[BranchPoint, ...]:
         """按地支列出全部本爻、实际化爻和伏神。相同支在不同位置分别保留。"""
@@ -583,12 +597,14 @@ class DivinatorySymbol:
             TrigramChange(self.origin.upper, self.variant.upper),
         )
 
-    def for_yongshen(self, use: Wuxing | LineInHexagram | LinePosition) -> YongshenRelations:
-        """显式给出用神五行或本盘爻。只列五行对应，不代选用神。"""
+    def for_yongshen(self, use: Wuxing | LineInHexagram | LinePosition | BranchPoint) -> YongshenRelations:
+        """显式给出五行、本盘爻或命中位置。爻位对象指本爻，命中位置按来源解析。"""
+        if isinstance(use, BranchPoint):
+            use = self.resolve_line(use).wuxing
         if isinstance(use, LinePosition):
             use = use.origin
         if isinstance(use, LineInHexagram):
-            if not any(use is x for line in self.lines for x in (line.origin, line.transformed, line.origin.fushen)):
+            if not any(use is x for x in self._actual_lines):
                 raise ValueError("use an original, transformed or hidden line of this chart")
             use = use.wuxing
         return YongshenRelations.for_element(use, self._points)

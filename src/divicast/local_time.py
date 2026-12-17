@@ -11,6 +11,7 @@ from pydantic import (
     SerializerFunctionWrapHandler,
     WithJsonSchema,
     WrapSerializer,
+    model_validator,
 )
 
 from .base.serialization import Serializable, computed_property, value_config, when
@@ -40,7 +41,17 @@ NaiveTime = Annotated[datetime, WithJsonSchema({"type": "string", "pattern": "^"
 
 
 @dataclass(frozen=True, slots=True)
-class TimeContext(Serializable):
+class _ResolvedTime(Serializable):
+    timezone: str
+    instant_utc: datetime
+    day_hour_basis: DayHourBasis
+    pillar_clock: NaiveTime
+    longitude: Annotated[float, Field(ge=-180, le=180)] | None
+    equation_of_time_seconds: float | None
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class TimeContext(_ResolvedTime):
     """出生地民用记录对应的 UTC 瞬间、固定东八区历法时刻和排日时柱的钟面。"""
 
     __pydantic_config__ = value_config(
@@ -52,12 +63,17 @@ class TimeContext(Serializable):
             equation_of_time_seconds={"type": "number"},
         ),
     )
-    timezone: str
-    instant_utc: datetime
-    day_hour_basis: DayHourBasis
-    pillar_clock: NaiveTime
-    longitude: Annotated[float, Field(ge=-180, le=180)] | None
-    equation_of_time_seconds: float | None
+
+    def __init__(self) -> None:
+        raise TypeError("Use TimeContext.from_local_time()")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _require_context(cls, value: object) -> object:
+        # Pydantic can construct a dataclass from fields without calling its __init__.
+        if not isinstance(value, cls):
+            raise ValueError("Use TimeContext.from_local_time()")  # noqa: TRY004 - Pydantic converts ValueError to ValidationError.
+        return value
 
     @classmethod
     def from_local_time(
@@ -171,4 +187,6 @@ def resolve_local_time(
         difference = 240 * longitude + equation - offset.total_seconds()
         # Select the solar date closest to the civil record, including at the date line.
         clock += timedelta(seconds=(difference + 43200) % 86400 - 43200)
-    return TimeContext(timezone_name, instant, basis, clock.replace(microsecond=0), longitude, equation)
+    context = TimeContext.__new__(TimeContext)
+    _ResolvedTime.__init__(context, timezone_name, instant, basis, clock.replace(microsecond=0), longitude, equation)
+    return context

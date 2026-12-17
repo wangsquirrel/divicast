@@ -34,7 +34,13 @@ assert chart.line(2).transformed is None
 
 报数及两种时间法按先天数乾兑离震巽坎艮坤取卦，除八余零取坤，动数除六余零取上爻。起卦所用钟面与四柱规则分开。当地时间输入时，公历取数用当地民用时间，农历梅花法始终取同一瞬间的东八区农历，真太阳时只影响装盘日时柱及明确使用该时柱的报数加时法。
 
-旧入口 `DivinatorySymbol.create(cnts=...)` 仍可重放 0 至 3 的旧编码，调用时发出弃用提醒。旧码加 6 得标准值，不能据此推断原来数的是哪一面。只传 `now` 给旧入口仍模拟三枚硬币。旧子类覆盖 `create()` 时保留梅花时间工厂对该方法的调用。
+旧入口 `DivinatorySymbol.create(cnts=...)` 仍可重放 0 至 3 的旧编码，调用时发出弃用提醒。旧码加 6 得标准值，不能据此推断原来数的是哪一面。只传 `now` 给旧入口仍模拟三枚硬币。
+
+### Python 调用迁移
+
+- 使用具名工厂创建 `DivinatorySymbol`，通过 `TimeContext.from_local_time()` 创建当地时间上下文。两者都不接受直接传入派生字段，也不支持 `dataclasses.replace()`。调整规则可用 `replace(chart.rules, earth_growth="fire")`，再用原始输入和新规则起盘。复用随机结果时应传入已保存的六个爻值，避免重新抽取。
+- `sixline.divinatory_symbol` 只导出 `DivinatorySymbol`。原来直接调用 `create_line_position()`、`create_first_liushen()` 或 `create_relative()` 的代码，改为传入六个标准值建盘，分别读取 `chart.line(i).origin.line`、`chart.line(1).liushen` 或 `chart.line(i).origin.relative`。
+- 工厂直接装配完整实例，不调用子类的 `__init__`。子类的额外处理可放在调用 `super()` 的工厂方法中。旧子类覆盖 `create()` 时仍保留梅花时间工厂对该方法的调用。
 
 ## 时间、四柱及月日古例
 
@@ -69,6 +75,19 @@ assert chart.line(2).transformed is None
 - `guashen` 为月卦身，世阳自子、世阴自午，从初爻数至世爻。`chuangzhang` 和 `xianggui` 为其所生、所克五行对应的地支。三个同名的 `*_positions` 属性只列本卦命中位置，无则空，多现则全列。`shi_body_position` 另按持世地支排世身，子午居初、丑未居二，依次至巳亥居上。[世身与月卦身](https://www.shidianguji.com/book/CADAL02094333/chapter/1lb2x1sj262hb) · [床帐与香闺](https://ctext.org/wiki.pl?chapter=629103&if=gb)
 - `shensha` 的每项保留神煞名、查法依据、参照干支、目标支及命中爻位。天乙贵人、文昌、禄神、阳刃按日干，天喜、天医按月支，驿马、桃花、劫煞、华盖、将星、灾煞、谋星按日支。天喜取春戌夏丑秋辰冬未，天医取月建前一支。`matching_lines(*branches)` 按地支查本爻、实际化爻及伏神，命中位置区分来源。
 
+用 `chart.resolve_line(hit)` 可以从地支查询、神煞、用神关系或组合的参与者中找回具体爻。只接受本盘的本爻、实际化爻和伏神命中。月建、日辰、静爻的之卦同位和其他卦盘的命中都不能用作本盘爻。以下示例中，直接取 `chart.line(1).origin` 会得到辰土，按命中来源则能取到卯木。
+
+```python
+from divicast.entities.ganzhi import Dizhi
+from divicast.sixline import DivinatorySymbol, MonthDay
+
+chart = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=MonthDay("卯", "丙辰"))
+changed, hidden = chart.matching_lines(Dizhi.Mou, Dizhi.Yin)
+assert chart.resolve_line(changed) is chart.line(1).transformed
+assert chart.resolve_line(hidden) is chart.line(2).origin.fushen
+assert str(chart.for_yongshen(changed).yongshen.element) == "木"
+```
+
 ## 确定性关系
 
 `BranchRelation` 的五行方向统一从 `source` 指向 `target`。例如 `line.origin.day.element` 为“生”表示日辰生本爻，`line.change.back.element` 为“克”表示实际化爻回头克本爻。长生阶段 `stage` 取目标五行在来源地支的位置。临值、六合、冲、害、地支六破和刑分别保留，月建相冲所说的月破和地支六破是两个概念。
@@ -80,13 +99,16 @@ assert chart.line(2).transformed is None
 | `chart.changes` | 仅明动。每项可查本位动爻、实际化爻、回头生克、化冲合、进退和化出地支所临长生阶段，化空与化月破直接读化爻。 |
 | `chart.relations.pairs` | 本卦 15 对位置，按从下至上两两列举。五行方向从低位到高位。 |
 | `chart.relations.groups` | 仅表示地支组合，保留参与来源、各个位置和半合或拱合所缺的支。 |
-| `chart.for_yongshen(use)` | 显式传入五行、本盘的本爻、化爻、伏神，或传入爻位对象使用其中的本爻。分别列出用、原、忌、仇对应的五行与命中位置。生用者为原，克用者为忌，克原且生忌者为仇。 |
+| `chart.for_yongshen(use)` | 显式传入五行、具体爻或本盘爻的命中位置。传入整个爻位时取本爻。分别列出用、原、忌、仇对应的五行与命中位置。生用者为原，克用者为忌，克原且生忌者为仇。 |
 
-**进退与反伏吟。** 进退只比较本位明动前后的地支，依据[《卜筮正宗》进退神论](https://www.shidianguji.com/zh/book/HY1439/chapter/1m70sj7gg8s27)。在本纳甲表下可达寅卯、申酉、丑辰、未戌四对，正向为进、反向为退。爻的 `fanyin`、`fuyin` 看本位明动化冲、化同支。另按[反吟卦及伏吟卦定例](https://www.zhaosir.online/Books/BookChapterDetail.aspx?did=5)，`relations.lower`、`relations.upper` 分别检查内、外卦。乾巽、艮坤、坎离、震兑互变为方位反吟，乾震互变为伏吟。两侧同时满足时才标记整卦。未变的半卦不计伏吟。
+**进退与反伏吟。** 进退只比较本位明动前后的地支，依据[《卜筮正宗》进退神论](https://www.shidianguji.com/zh/book/HY1439/chapter/1m70sj7gg8s27)。在本纳甲表下可达寅卯、申酉、丑辰、未戌四对，正向为进、反向为退。爻的 `fanyin`、`fuyin` 看本位明动化冲、化同支。
 
-**地支组合。** 子卯和辰午酉亥自刑按成对关系记录，寅巳申与丑未戌三支齐备记录三刑。三合齐支时同一范围内不再重复列半合、拱合。缺中神为拱合，缺其他一支为半合。组合只说明哪些地支同时出现，不能据此断合化或实际作用。
+参照[反吟卦及伏吟卦定例](https://www.zhaosir.online/Books/BookChapterDetail.aspx?did=5)，`relations.lower`、`relations.upper` 分别检查内、外卦。乾巽、艮坤、坎离、震兑互变为方位反吟，乾震互变为伏吟。未变的半卦不计伏吟。两侧同时满足时才标记整卦。整卦反吟中，内外卦沿同一方位轴互变有 16 对。另有 48 对由本库按内外卦分别相对的条件推得，例如屯之睽，内卦震变兑、外卦坎变离。
+
+**地支组合。** 子卯相刑和辰午酉亥自刑按成对关系记录，寅巳申与丑未戌三支齐备记录三刑。缺中神为拱合，缺其他一支为半合。若完整三合已包含同一对参与者，省略该对半合、拱合。其他爻位的同名地支仍分别计算。组合只说明哪些地支同时出现，不能据此断合化或实际作用。
 
 - 本卦六爻与月日一起查，保留至少含一个爻位的组合。
+- 每个明动爻的本支与同位化支分别配月建、日辰，检查完整三合及三刑。月日同支时保留两条来源。困之兑、谦之泰的依据见[古籍盘例](../tests/fixtures/sixline_reference.md#古籍原例与独立日期锚点)。
 - 每个伏神和实际化爻分别与月日查。完整之卦的静爻同位不参与。
 - 内卦初三或外卦四上同时发动时，另查相应两处本支、化支四者中三支齐备的三合组合，逐条保留出处。参考[《增删卜易》三合章](https://zh.wikisource.org/wiki/增刪卜易)。
 

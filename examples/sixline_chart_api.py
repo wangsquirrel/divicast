@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from divicast.entities.ganzhi import Dizhi
 from divicast.sixline import (
     DivinatorySymbol,
     MonthDay,
@@ -25,8 +26,12 @@ def main() -> None:
             print(line.position, "伏", hidden.ganzhi, hidden.relative, "来源", hidden.source_hexagram)
             print("飞对伏", line.flying_to_hidden.element, "旬空", hidden.is_void, "月破", hidden.is_month_break)
 
-    # 已选定初爻为用，列出原神对应的五行与爻位。
-    roles = chart.for_yongshen(chart.line(1))
+    # 分别取回初爻化卯和二爻伏寅。指定化卯为用，再查原神。
+    changed, hidden = chart.matching_lines(Dizhi.Mou, Dizhi.Yin)
+    for hit in (changed, hidden):
+        matched = chart.resolve_line(hit)
+        print(hit.source, hit.position, matched.ganzhi, matched.relative)
+    roles = chart.for_yongshen(changed)
     print("原神五行", roles.yuanshen.element, "对应", [(str(p.source), p.position) for p in roles.yuanshen.hits])
 
     at = TimeContext.from_local_time(datetime(2026, 2, 4, 4, 5), timezone="Asia/Shanghai")

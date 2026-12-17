@@ -187,23 +187,27 @@ class ChartRelations:
         return self.lower.fuyin and self.upper.fuyin
 
 
+def _complete_group(triple: tuple[BranchPoint, ...]) -> BranchGroup | None:
+    key = frozenset(p.branch for p in triple)
+    if key in DIZHI_SANHE:
+        return BranchGroup(GroupKind.TRINE, triple, DIZHI_SANHE[key])
+    if key in _TRIPLE_PUNISHMENTS:
+        return BranchGroup(GroupKind.PUNISHMENT, triple)
+    return None
+
+
 def _groups(points: tuple[BranchPoint, ...]) -> list[BranchGroup]:
-    """同一范围内按位置枚举，同字多现分别保留。齐三支时不重复列同组半合、拱合。"""
+    """在允许的参与范围内按位置枚举，同字多现分别保留。"""
     results = []
-    present = {p.branch for p in points}
     for pair in combinations(points, 2):
         partial = PARTIAL_SANHE.get(frozenset(p.branch for p in pair))
         if partial is not None:
             missing, element = partial
-            if missing not in present:
-                kind = GroupKind.ARCH if missing.num % 3 == 0 else GroupKind.HALF
-                results.append(BranchGroup(kind, pair, element, missing))
+            kind = GroupKind.ARCH if missing.num % 3 == 0 else GroupKind.HALF
+            results.append(BranchGroup(kind, pair, element, missing))
     for triple in combinations(points, 3):
-        key = frozenset(p.branch for p in triple)
-        if key in DIZHI_SANHE:
-            results.append(BranchGroup(GroupKind.TRINE, triple, DIZHI_SANHE[key]))
-        if key in _TRIPLE_PUNISHMENTS:
-            results.append(BranchGroup(GroupKind.PUNISHMENT, triple))
+        if group := _complete_group(triple):
+            results.append(group)
     return results
 
 
@@ -212,7 +216,13 @@ def branch_groups(lines: tuple[LinePosition, ...], month: Dizhi, day: Dizhi) -> 
     dates = (BranchPoint(Source.MONTH, month), BranchPoint(Source.DAY, day))
     original = tuple(line.origin.point for line in lines)
     groups = [g for g in _groups(original + dates) if any(p.position for p in g.participants)]
-    for line in lines:
+    for base, line in zip(original, lines, strict=True):
+        # 本位明动与化支可由月或日补全。两者即使同支也分别记录。
+        if line.transformed is not None:
+            changed = line.transformed.point
+            for date in dates:
+                if group := _complete_group((base, changed, date)):
+                    groups.append(group)
         for extra in (line.transformed, line.origin.fushen):
             if extra is not None:
                 point = extra.point
@@ -230,7 +240,14 @@ def branch_groups(lines: tuple[LinePosition, ...], month: Dizhi, day: Dizhi) -> 
                 key = frozenset(m.zhi for m in members)
                 if key in DIZHI_SANHE:
                     groups.append(BranchGroup(GroupKind.TRINE, tuple(m.point for m in members), DIZHI_SANHE[key]))
-    return tuple(groups)
+    # 只消除完整三合实际包含的两点，不按支名抹掉其他位置的半合或拱合。
+    covered = {
+        frozenset(pair)
+        for group in groups
+        if group.kind == GroupKind.TRINE
+        for pair in combinations(group.participants, 2)
+    }
+    return tuple(g for g in groups if g.missing is None or frozenset(g.participants) not in covered)
 
 
 @dataclass(frozen=True, slots=True)

@@ -22,7 +22,7 @@ from divicast.sixline import (
     TianyiMethod,
     YangrenMethod,
 )
-from tests.sixline_cases import BRANCHES, HEXAGRAMS, STEMS, expected_stars
+from tests.sixline_cases import BRANCHES, HEXAGRAMS, STEMS, WITNESSES, expected_stars
 
 DAY = MonthDay("寅", "甲子")
 ELEMENT = dict(zip(BRANCHES, "水土木木土火火土金金土水", strict=True))
@@ -35,6 +35,75 @@ def interaction(first, second):
 
 
 class TestSixLineFacts(unittest.TestCase):
+    def _witness(self, name):
+        raw = next(row for row in WITNESSES["cases"] if row["id"] == name)
+        return DivinatorySymbol.from_line_values(raw["values"], month_day=MonthDay(raw["month"], raw["day"]))
+
+    def test_kun_to_dui_subject_change_and_day_form_punishment(self):
+        # 《增删卜易·婚姻章》戌月庚申日，世爻寅化巳，日申。
+        c = self._witness("zengshan-kun-dui")
+        self.assertEqual(c.subject.position, 1)
+        groups = [g for g in c.relations.groups if g.kind == GroupKind.PUNISHMENT]
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(
+            [(p.source, p.position, str(p.branch)) for p in groups[0].participants],
+            [(Source.ORIGIN, 1, "寅"), (Source.TRANSFORMED, 1, "巳"), (Source.DAY, None, "申")],
+        )
+
+    def test_qian_to_tai_month_completes_trine_even_with_void_branch(self):
+        # 《易冒·局会章》戌建己酉日。寅空不能抹去寅午戌齐支的事实。
+        c = self._witness("yimao-qian-tai")
+        self.assertTrue(c.line(2).transformed.is_void)
+        groups = [g for g in c.relations.groups if g.element == Wuxing.Fire]
+        self.assertEqual([g.kind for g in groups], [GroupKind.TRINE])
+        self.assertEqual(
+            [(p.source, p.position, str(p.branch)) for p in groups[0].participants],
+            [(Source.ORIGIN, 2, "午"), (Source.TRANSFORMED, 2, "寅"), (Source.MONTH, None, "戌")],
+        )
+        self.assertIsNone(groups[0].missing)
+
+    def test_same_branch_in_month_and_day_keeps_both_witnesses(self):
+        c = DivinatorySymbol.from_hexagrams("困", "兑", month_day=MonthDay("申", "庚申"))
+        groups = [g for g in c.relations.groups if g.kind == GroupKind.PUNISHMENT]
+        self.assertCountEqual([g.participants[-1].source for g in groups], [Source.MONTH, Source.DAY])
+        for g in groups:
+            self.assertEqual(g.participants[:2], (c.subject.origin.point, c.subject.transformed.point))
+
+    def test_trine_does_not_suppress_an_unrelated_pair_at_a_different_position(self):
+        c = DivinatorySymbol.from_hexagrams("需", "遁", month_day=MonthDay("戌", "己酉"))
+        # 二爻寅化午，四爻也化午。二爻可和月戌齐支，四爻不能借用二爻的寅。
+        self.assertEqual(c.line(2).transformed.zhi, Dizhi.Wu)
+        self.assertEqual(c.line(4).transformed.zhi, Dizhi.Wu)
+        halves = [g for g in c.relations.groups if g.kind == GroupKind.HALF and g.missing == Dizhi.Yin]
+        self.assertEqual([g.participants[0] for g in halves], [c.line(4).transformed.point])
+        self.assertEqual(halves[0].participants[1].source, Source.MONTH)
+
+    def test_hits_resolve_the_actual_line_and_feed_yongshen_queries(self):
+        c = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=DAY)
+        hits = c.matching_lines(Dizhi.Mou, Dizhi.Yin)
+        self.assertEqual(len(hits), 2)
+        self.assertIs(c.resolve_line(hits[0]), c.line(1).transformed)
+        self.assertIs(c.resolve_line(hits[1]), c.line(2).origin.fushen)
+        for hit in hits:
+            self.assertEqual(c.for_yongshen(hit), c.for_yongshen(Wuxing.Wood))
+            self.assertNotEqual(c.resolve_line(hit).zhi, c.line(hit.position).origin.zhi)
+        for star in c.shensha:
+            for hit in star.hits:
+                found = c.resolve_line(hit)
+                self.assertIs(found.point, hit)
+                self.assertEqual(c.for_yongshen(hit), c.for_yongshen(found))
+        for hit in c.for_yongshen(hits[0]).yuanshen.hits:
+            self.assertEqual(c.resolve_line(hit).wuxing, Wuxing.Water)
+        another = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=DAY)
+        date = next(p for g in c.relations.groups for p in g.participants if p.position is None)
+        for invalid in (another.subject.origin.point, c.line(2).variant.point, date):
+            with self.assertRaises(ValueError):
+                c.resolve_line(invalid)
+            with self.assertRaises(ValueError):
+                c.for_yongshen(invalid)
+        with self.assertRaises(TypeError):
+            c.resolve_line(1)
+
     def test_bodies_hidden_lines_and_corresponding_positions_all_64(self):
         counts = Counter()
         twice = {}
@@ -297,3 +366,9 @@ class TestSixLineFacts(unittest.TestCase):
         self.assertFalse(c.line(1).origin.is_void)
         self.assertEqual(c.changes[0].back.element, ElementRelation.RESTRAINS)
         self.assertTrue(c.changes[0].back.combine)
+
+    def test_whole_fanyin_accepts_two_different_opposite_axes(self):
+        c = DivinatorySymbol.from_hexagrams("屯", "睽", month_day=DAY)
+        self.assertTrue(c.relations.upper.fanyin)  # 坎离
+        self.assertTrue(c.relations.lower.fanyin)  # 震兑
+        self.assertTrue(c.relations.fanyin)

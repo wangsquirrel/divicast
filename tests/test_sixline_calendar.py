@@ -2,11 +2,11 @@
 
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import UTC, datetime, timedelta
 from itertools import product
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from divicast.birth_chart import BirthChart, BirthChartRules, Gender
 from divicast.entities.daemon import Daemon
@@ -45,6 +45,34 @@ SECOND = timedelta(seconds=1)
 
 
 class TestSixLineCalendar(unittest.TestCase):
+    def test_context_cannot_mix_an_instant_with_an_old_pillar_clock(self):
+        start = TimeContext.from_local_time(datetime(2026, 6, 8, 22, 59), timezone="Asia/Shanghai")
+        later = start.instant_utc + timedelta(minutes=2)
+        with self.assertRaises(TypeError):
+            replace(start, instant_utc=later)
+        with self.assertRaises(TypeError):
+            replace(start, pillar_clock=datetime(2026, 6, 8, 23, 1))
+        with self.assertRaisesRegex(TypeError, "from_local_time"):
+            TimeContext()
+
+        adapter = TypeAdapter(TimeContext)
+        self.assertIs(adapter.validate_python(start), start)
+        raw = {f.name: getattr(start, f.name) for f in fields(start)}
+        for instant in (later, later.replace(tzinfo=None)):
+            with self.subTest(instant=instant):
+                raw["instant_utc"] = instant
+                with self.assertRaises(TypeError):
+                    TimeContext(**raw)
+                with self.assertRaises(ValidationError):
+                    adapter.validate_python(raw)
+
+        end = TimeContext.from_local_time(later, timezone=start.timezone)
+        for ctx, day_hour, moving in ((start, "癸丑 癸亥", 2), (end, "甲寅 甲子", 3)):
+            chart = DivinatorySymbol.from_numbers(1, 1, now=ctx, add_hour=True)
+            self.assertEqual(chart.cast_at.replace(tzinfo=None), ctx.pillar_clock)
+            self.assertEqual(f"{chart.day} {chart.bazi.hour}", day_hour)
+            self.assertEqual(chart.moving_positions, (moving,))
+
     def test_historical_month_rollover_retains_the_selected_day_and_hour(self):
         for (stamp, name, previous, new), rollover in product(DELAYED_JIE, DayRollover):
             at = datetime.fromisoformat(stamp)

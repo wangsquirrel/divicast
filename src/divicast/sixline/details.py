@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import lru_cache
 
@@ -102,6 +102,11 @@ class LineInHexagram:
     is_subject: bool | None = None
     is_object: bool | None = None
     fushen: LineInHexagram | None = None
+    point: BranchPoint = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        # 每个爻只产生一个定位对象，神煞、组合和用神查询可用它找回本盘的原爻。
+        object.__setattr__(self, "point", BranchPoint(self.source, self.zhi, self.position))
 
     @property
     def gan(self) -> Tiangan:
@@ -126,10 +131,6 @@ class LineInHexagram:
     @property
     def is_day_clash(self) -> bool:
         return self.day.clash
-
-    @property
-    def point(self) -> BranchPoint:
-        return BranchPoint(self.source, self.zhi, self.position)
 
 
 @dataclass(frozen=True, slots=True)

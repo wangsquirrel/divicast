@@ -8,17 +8,20 @@ import warnings
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from pydantic import ValidationError
 from tyme4py.lunar import LunarHour
 
-from divicast.sixline import DivinatorySymbol, plain_draw_divination, rich_draw_divination, to_standard_format
-from divicast.sixline.divinatory_symbol import create_line_position
+from divicast.sixline import (
+    DivinatorySymbol,
+    plain_draw_divination,
+    rich_draw_divination,
+    to_standard_format,
+)
 from divicast.sixline.output import cnt_to_str
 from divicast.time_utils import create_four_pillars
-
 from tests.sixline_cases import DEFAULT_TIME, chart, legacy_fields
 
 
@@ -154,8 +157,8 @@ class TestSixlineContract(unittest.TestCase):
                     DivinatorySymbol.create(now=DEFAULT_TIME, **kwargs)
             random_draw.assert_not_called()
         for value in (-1, 4, True, 1.0, "1", None):
-            with self.subTest(value=value), self.assertRaises(ValueError):
-                create_line_position(value)
+            with self.subTest(value=value), self.assertWarns(DeprecationWarning), self.assertRaises(ValueError):
+                DivinatorySymbol.create(cnts=[value] * 6, now=DEFAULT_TIME)
 
     def test_input_records_are_snapshots(self):
         for keyword, values, extra in [
@@ -203,7 +206,7 @@ class TestSixlineContract(unittest.TestCase):
 
     @unittest.skipUnless(hasattr(time, "tzset"), "requires a selectable host time zone")
     def test_default_clock_uses_beijing_time_in_both_host_zones(self):
-        instant = datetime(2026, 6, 8, 15, 30, tzinfo=timezone.utc).timestamp()
+        instant = datetime(2026, 6, 8, 15, 30, tzinfo=UTC).timestamp()
 
         class FrozenClock(datetime):
             @classmethod
@@ -280,7 +283,7 @@ class TestSixlineContract(unittest.TestCase):
             for rules in ({"zi_hour": "invalid"}, {"timezone": "UTC"}, []):
                 with self.subTest(factory=factory.__name__, rules=rules), self.assertRaises(ValueError):
                     factory(now=DEFAULT_TIME, calc_rules=rules)
-            for dt in (datetime(2026, 9, 16, tzinfo=timezone.utc), "2026-09-16"):
+            for dt in (datetime(2026, 9, 16, tzinfo=UTC), "2026-09-16"):
                 with self.subTest(factory=factory.__name__, dt=dt), self.assertRaises(ValueError):
                     factory(now=dt)
 

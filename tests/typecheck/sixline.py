@@ -17,6 +17,7 @@ from divicast.sixline import (
     MonthDay,
     SixLineRules,
     TimeContext,
+    YongshenRelations,
 )
 
 rules = SixLineRules(day_rollover="00:00", earth_growth="fire")
@@ -35,3 +36,6 @@ assert_type(chart.for_yongshen(chart.subject).yuanshen.element, Wuxing)
 
 record = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=MonthDay("卯", "丙辰"))
 assert_type(record.lines[1].origin.fushen, LineInHexagram | None)
+for hit in record.matching_lines(Dizhi.Mou, Dizhi.Yin):
+    assert_type(record.resolve_line(hit), LineInHexagram)
+    assert_type(record.for_yongshen(hit), YongshenRelations)
