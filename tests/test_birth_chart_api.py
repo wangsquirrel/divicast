@@ -11,6 +11,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from divicast.birth_chart import (
     BirthChart,
+    BirthChartReport,
     BirthChartRules,
     DayHourBasis,
     DayRollover,
@@ -28,7 +29,6 @@ from divicast.birth_chart import (
     TaiyuanMethod,
     TianyiMethod,
 )
-from divicast.birth_chart.output import StandardBirthChartOutput, to_standard_format
 from divicast.birth_chart.relations import find_relations
 from divicast.entities.daemon import Daemon
 from divicast.entities.ganzhi import CangganType, Dizhi, Shishen, Tiangan
@@ -64,7 +64,7 @@ class TestNatalDetails(unittest.TestCase):
         self.assertEqual(sum(x.branches for x in n.elements), 4)
         with self.assertRaises(FrozenInstanceError):
             n.month.main_stem.role = CangganType.SECONDARY
-        chart.monthzhu.canggan.clear()
+        self.assertIs(n.month, n.pillars.month)
         self.assertEqual(len(n.month.hidden_stems), 3)
 
     def test_roots_exposures_and_void_references(self):
@@ -87,14 +87,14 @@ class TestNatalDetails(unittest.TestCase):
         self.assertEqual(n.year.xun_void, (Dizhi.Wu, Dizhi.Wei))
         self.assertEqual([(h.sources, h.target, h.matched) for h in n.void_hits], [((POS.YEAR,), POS.DAY, "未")])
 
-    def test_independent_shensha_sources_and_legacy_deduplication(self):
+    def test_independent_shensha_sources_survive_export(self):
         chart = chart_for()
         hits = [h for h in chart.natal.shensha if h.star == Daemon.Xuetang]
         self.assertEqual(
             [(h.target, h.sources, h.matched) for h in hits],
             [(POS.MONTH, (POS.YEAR,), "申"), (POS.MONTH, (POS.DAY,), "甲申")],
         )
-        self.assertEqual(chart.monthzhu.shensha.count(Daemon.Xuetang), 1)
+        self.assertEqual(sum(h["star"] == "学堂" for h in chart.natal.to_dict()["shensha"]), 2)
         sanqi = chart_for(datetime(2024, 4, 11, 8)).natal.shensha
         hits = [h for h in sanqi if h.star == Daemon.Sanqiguiren]
         self.assertEqual({h.sources for h in hits}, {(POS.YEAR, POS.MONTH, POS.HOUR)})
@@ -110,7 +110,9 @@ class TestNatalDetails(unittest.TestCase):
         self.assertEqual(hits(first, False), hits(other, False))
         self.assertEqual([h.target for h in hits(first, True)], [POS.HOUR])
         self.assertEqual([h.target for h in hits(other, True)], [POS.YEAR])
-        self.assertIn("天乙贵人", to_standard_format(other, TARGET).natal_chart.four_pillars.year.shensha)
+        self.assertIn(
+            "year", [h["target"] for h in other.report().to_dict()["natal"]["shensha"] if h["star"] == "天乙贵人"]
+        )
 
     def test_life_stage_minggua_minggong_taiyuan(self):
         before_new_year = datetime(2024, 2, 7, 12)
@@ -119,13 +121,13 @@ class TestNatalDetails(unittest.TestCase):
         self.assertEqual((str(lunar.natal.minggua), str(lichun.natal.minggua)), ("巽", "震"))
         disabled = chart_for(minggong=None, minggua=None)
         self.assertEqual((disabled.natal.minggong, disabled.natal.minggua), (None, None))
-        self.assertEqual((disabled.minggong, disabled.minggua), ("", ""))
+        self.assertIsNone(disabled.report().to_dict()["natal"]["minggong"])
         self.assertIs(chart_for(minggong=MinggongMethod.MONTH_HOUR_SIMPLE).natal.minggong, Dizhi.Yin)
         original = chart_for()
         other = chart_for(life_stage=LifeStageMethod.FIVE_ELEMENTS, taiyuan=TaiyuanMethod.BEFORE_300_DAYS)
-        self.assertEqual((original.taiyuan, other.taiyuan), ("乙亥", "甲戌"))
+        self.assertEqual((str(original.natal.taiyuan), str(other.natal.taiyuan)), ("乙亥", "甲戌"))
         self.assertEqual((str(original.natal.hour.self_stage), str(other.natal.hour.self_stage)), ("冠带", "衰"))
-        self.assertEqual(other.natal.hour.self_stage, other.bihourzhu.zizuo)
+        self.assertEqual(other.natal.hour.self_stage, other.report().natal.hour.self_stage)
         self.assertEqual(other.natal.hour, other.at(BIRTH).hour)
         self.assertEqual(original.pillars, other.pillars)
         # 五行法水土同生申；不改变十干法查禄神的口径。
@@ -176,11 +178,11 @@ class TestFlowDetails(unittest.TestCase):
             for left, right in pairwise(rows):
                 self.assertEqual(left.end_at, right.start_at)
                 self.assertEqual(chart.at(right.start_at).minor, right.annual.minor)
-            report = to_standard_format(chart, birth)
-            self.assertEqual(report.target_flow.minor_pillar, expected[0])
-            self.assertEqual(report.natal_chart.calc_rules["minor_fortune"], method.value)
-            row = report.luck_cycles.major_cycles[0].annual_details[0]
-            self.assertEqual(row.minor_pillar, str(chart.luck.annual(row.gregorian_year).minor))
+            report = chart.report(birth, cycle_count=1)
+            self.assertEqual(str(report.flow.minor), expected[0])
+            self.assertEqual(report.rules.minor_fortune, method.value)
+            row = report.luck.childhood[0].annual
+            self.assertEqual(row.minor, chart.luck.annual(row.year).minor)
         zero = BirthChart.from_normalized_time(datetime(2026, 2, 4, 4, 2, 8), Gender.Female)
         self.assertEqual(zero.luck.childhood_years(), ())
         self.assertIs(zero.at(zero.birth_datetime).phase, LuckPhase.MAJOR)
@@ -197,9 +199,9 @@ class TestFlowDetails(unittest.TestCase):
             self.assertEqual(chart.luck.start_at, start)
             self.assertEqual(chart.at(target).phase, phase)
             self.assertEqual(chart.luck.selected_jie.name, "清明")
-            report = to_standard_format(chart, target)
-            self.assertEqual(report.natal_chart.calc_rules["luck_start_method"], method.value)
-            self.assertEqual(StandardBirthChartOutput.model_validate_json(report.model_dump_json()), report)
+            report = chart.report(target)
+            self.assertEqual(report.rules.luck_start_method, method.value)
+            self.assertEqual(json.loads(report.to_json())["flow"]["phase"], phase.value)
 
     def test_leap_day_anniversary_is_anchored_to_first_transfer(self):
         luck = replace(chart_for().luck, start_at=datetime(2000, 2, 29, 15))
@@ -212,7 +214,7 @@ class TestFlowDetails(unittest.TestCase):
         flow = chart.at(when)
         self.assertIsNone(flow.major_cycle.end_at)
         self.assertIsNone(flow.next_major_cycle)
-        self.assertEqual(to_standard_format(chart, when).target_flow.year_pillar, str(flow.year))
+        self.assertEqual(str(chart.report(when).flow.year), str(flow.year))
 
     def test_flow_matches_natal_reference_and_month_instants(self):
         chart = chart_for()
@@ -242,7 +244,7 @@ class TestFlowDetails(unittest.TestCase):
         )
         self.assertEqual(chart.luck.birth_at, born)
         self.assertEqual(chart.luck.start_at, datetime(2036, 1, 2, 16, 5, tzinfo=CN))
-        self.assertEqual(chart.at(born).pillars, chart.pillars)
+        self.assertEqual(chart.at(born).pillars, chart.natal.pillars)
         self.assertEqual(chart.at(born).solar_month, chart.natal.solar_month)
         self.assertEqual(chart.at(chart.luck.start_at.astimezone(UTC)).major_cycle.number, 1)
         with self.assertRaises(ValueError):
@@ -276,8 +278,10 @@ class TestMonthAndSeason(unittest.TestCase):
         shen = b.at(datetime(2024, 8, 10)).solar_month.commander
         self.assertEqual(shen.stems, (Tiangan.Wu, Tiangan.Ji))
         self.assertEqual(shen.element, Wuxing.Earth)
-        # 人元司令不改动月支本气或旧报告的加权结果。
-        self.assertEqual(to_standard_format(a, TARGET), to_standard_format(b, TARGET))
+        # 人元司令不改变基础柱信息和评分。
+        self.assertEqual(a.report(TARGET).flow.pillars, b.report(TARGET).flow.pillars)
+        self.assertNotEqual(a.report().rules, b.report().rules)
+        self.assertEqual(a.heuristic_analysis, b.heuristic_analysis)
 
     def test_earth_period_and_historical_anomaly(self):
         chart = chart_for(season=SeasonMethod.EARTH_LAST_18_DAYS)
@@ -369,15 +373,15 @@ class TestRulesAPI(unittest.TestCase):
         self.assertEqual(flow.day.ten_god, Shishen.BiJian)
         self.assertIs(flow.phase, LuckPhase.MAJOR)
         self.assertEqual(chart.natal.month.ganzhi, chart.pillars.month)
-        self.assertEqual(flow.year.ganzhi, flow.pillars.year)
+        self.assertEqual(flow.year, flow.pillars.year)
         self.assertEqual(str(flow.major_cycle.pillar.ganzhi), "丁亥")
         self.assertEqual(str(chart.luck.annual(2025).pillar.ganzhi), "乙巳")
         self.assertEqual(str(chart.luck.flow_months(2025)[0].pillar.ganzhi), "戊寅")
-        report = to_standard_format(chart, TARGET)
-        self.assertEqual(report.luck_cycles.major_cycles[0].year_range, (1998, 2007))
-        self.assertEqual(report.natal_chart.four_pillars.month.pillar, "甲申")
+        report = chart.report(TARGET, cycle_count=1)
+        self.assertEqual(report.luck.major_cycles[0].year_range, (1998, 2007))
+        self.assertEqual(str(report.natal.month), "甲申")
 
-    def test_enum_reads_and_legacy_json_round_trip(self):
+    def test_day_hour_basis_is_an_enum_in_python_and_a_string_in_json(self):
         for basis in DayHourBasis:
             for argument in (basis, basis.value):
                 chart = BirthChart.from_local_time(
@@ -388,26 +392,21 @@ class TestRulesAPI(unittest.TestCase):
                     longitude=121.47,
                 )
                 target = TARGET.replace(tzinfo=UTC)
-                report = to_standard_format(chart, target)
-                restored = StandardBirthChartOutput.model_validate_json(report.model_dump_json())
+                report = chart.report(target)
                 for context in (
                     chart.time_context,
                     chart.at(target).time_context,
-                    restored.personal_info.time_context,
-                    restored.target_flow.time_context,
+                    report.birth.time_context,
+                    report.flow.time_context,
                 ):
                     self.assertIs(context.day_hour_basis, basis)
                     self.assertEqual(context.day_hour_basis.value, basis.value)
-                for section in ("personal_info", "target_flow"):
-                    raw = report.model_dump()[section]["time_context"]["day_hour_basis"]
+                for section in ("birth", "flow"):
+                    raw = report.to_dict()[section]["time_context"]["day_hour_basis"]
                     self.assertIs(type(raw), str)
                     self.assertEqual(raw, basis.value)
-        for mode in ("validation", "serialization"):
-            schema = StandardBirthChartOutput.model_json_schema(mode=mode)
-            self.assertEqual(
-                schema["$defs"]["TimeContext"]["properties"]["day_hour_basis"],
-                {"type": "string", "title": "Day Hour Basis", "enum": ["civil", "apparent_solar"]},
-            )
+        schema = BirthChartReport.json_schema()
+        self.assertEqual(schema["$defs"]["DayHourBasis"]["enum"], ["civil", "apparent_solar"])
 
     def test_rules_restore_strings_to_enums_and_allow_replace(self):
         rules = BirthChartRules(day_rollover="23:00", minor_fortune="fixed_start", month_commander="san_ming_tong_hui")
@@ -448,9 +447,9 @@ class TestRulesAPI(unittest.TestCase):
         with self.assertRaises(ValueError):
             chart.luck.annual(1985)
         self.assertEqual(str(chart.natal.pillars), str(chart.at(BIRTH).pillars))
-        record = json.loads(to_standard_format(chart, TARGET).model_dump_json())
-        self.assertNotIn("month_commander", record["natal_chart"]["calc_rules"])
-        self.assertNotIn("natal", record)
+        record = json.loads(chart.report(TARGET, cycle_count=1).model_dump_json())
+        self.assertIsNone(record["rules"]["month_commander"])
+        self.assertIn("natal", record)
 
     def test_rules_are_isolated_across_concurrent_queries(self):
         def calculate(args):

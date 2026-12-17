@@ -10,51 +10,82 @@ from tyme4py.solar import SolarTime
 
 from ..entities.pillars import FourPillars
 from ..time_utils import four_pillars_from_tyme
-from .details import FourPillarDetails, PillarDetails
-from .local_time import UTC8, resolve_local_time
+from .details import FourPillarDetails, PillarDetails, PillarGroup
+from .local_time import UTC8, TimeContext, resolve_local_time
 from .luck import LuckPhase, MajorCycle
-from .relations import NATAL_POSITIONS, PillarPosition, Relation, find_relations
-from .rules import BirthChartRules
-from .terms import CalendarTime, JulianLeapTime, flow_year_number, solar_month
+from .relations import PillarPosition, Relation, RelationScope, dynamic_relations, relation_scope
+from .serialization import value_config, when
+from .terms import CalendarInstant, CalendarTime, JulianLeapTime, flow_year_number, solar_month
 
 if TYPE_CHECKING:
     from .birth import BirthChart
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class TargetFlowDetails(FourPillarDetails):
-    target_datetime: CalendarTime
+class FlowData(FourPillarDetails):
+    __pydantic_config__ = value_config(
+        when(
+            "phase",
+            "before_birth",
+            major_cycle={"type": "null"},
+            next_major_cycle={"type": "null"},
+            minor={"type": "null"},
+        ),
+        when(
+            "phase",
+            "childhood",
+            major_cycle={"type": "null"},
+            next_major_cycle={"type": "object"},
+            minor={"type": "object"},
+        ),
+        when("phase", "major", major_cycle={"type": "object"}, minor={"type": "object"}),
+    )
+    target_at: CalendarInstant
+    time_context: TimeContext | None
+    lunar_date: str
     flow_year: int
     phase: LuckPhase
     major_cycle: MajorCycle | None
     next_major_cycle: MajorCycle | None
     minor: PillarDetails | None
+
+    def __post_init__(self) -> None:
+        if (self.phase == LuckPhase.MAJOR) != (self.major_cycle is not None):
+            raise ValueError("major_cycle disagrees with phase")
+        if (self.phase == LuckPhase.BEFORE_BIRTH) != (self.minor is None):
+            raise ValueError("minor disagrees with phase")
+        if self.phase == LuckPhase.CHILDHOOD and self.next_major_cycle is None:
+            raise ValueError("childhood requires the first major cycle")
+        if self.phase == LuckPhase.BEFORE_BIRTH and self.next_major_cycle is not None:
+            raise ValueError("no next major cycle before birth")
+        if self.time_context is not None:
+            if not isinstance(self.target_at, datetime):
+                raise ValueError("local flow requires a datetime")
+            self.time_context.check_instant(self.target_at)
+        elif self.target_at.timetz().tzinfo is not None:
+            raise ValueError("normalized flow must be naive")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TargetFlowDetails(FlowData):
+    """指定时刻的盘面状态，动态关系可通过 relations 方法另查。"""
+
     _natal: FourPillars = field(repr=False)
 
-    def relations(self, through: PillarPosition = PillarPosition.FLOW_MONTH) -> tuple[Relation, ...]:
+    def relations(self, through: RelationScope = PillarPosition.FLOW_MONTH) -> tuple[Relation, ...]:
         """查询至指定层级，包括原局与岁运、岁运之间的关系，排除纯原局组合。"""
-        through = PillarPosition(through)
-        if through in NATAL_POSITIONS:
-            raise ValueError("through must be MAJOR or a flow position")
+        through = relation_scope(through)
         if self.phase == LuckPhase.BEFORE_BIRTH:
             return ()
-        columns = dict(zip(NATAL_POSITIONS, self._natal, strict=True))
-        for pos, column in (
-            (PillarPosition.MAJOR, self.major_cycle.pillar if self.major_cycle else None),
-            (PillarPosition.FLOW_YEAR, self.year),
-            (PillarPosition.FLOW_MONTH, self.month),
-            (PillarPosition.FLOW_DAY, self.day),
-            (PillarPosition.FLOW_HOUR, self.hour),
-        ):
-            if column is not None:
-                columns[pos] = column.ganzhi
-            if pos == through:
-                break
-        events = find_relations(
-            {key: col.gan for key, col in columns.items()},
-            {key: col.zhi for key, col in columns.items()},
+        return dynamic_relations(
+            self._natal,
+            self.major_cycle.pillar.ganzhi if self.major_cycle else None,
+            self.year.ganzhi,
+            through=through,
+            month=self.month.ganzhi,
+            day=self.day.ganzhi,
+            hour=self.hour.ganzhi,
         )
-        return tuple(e for e in events if any(pos not in NATAL_POSITIONS for pos in e.positions))
 
 
 def calculate_flow(chart: BirthChart, target_dt: CalendarTime) -> TargetFlowDetails:
@@ -89,18 +120,18 @@ def calculate_flow(chart: BirthChart, target_dt: CalendarTime) -> TargetFlowDeta
     luck = chart.luck
     # 按实际瞬间比较。夏令时回拨的两次同名钟面仍可分处出生前后。
     phase, major, following = luck._cycle_at(context.instant_utc.astimezone(UTC8) if context else target_dt)
-    rules = chart.rules or BirthChartRules()
+    rules = chart.rules
     return TargetFlowDetails(
-        target_datetime=target_dt,
+        target_at=target_dt,
         time_context=context,
         lunar_date=str(solar.get_lunar_hour()),
-        pillars=pillars,
-        year=luck._describe(pillars.year),
-        month=luck._describe(pillars.month),
-        day=luck._describe(pillars.day),
-        hour=luck._describe(pillars.hour),
+        pillars=PillarGroup.describe(pillars, chart.pillars.day.gan, rules.life_stage),
         solar_month=solar_month(
-            solar, pillars.month.zhi, UTC8 if context else None, rules.month_commander, rules.season,
+            solar,
+            pillars.month.zhi,
+            UTC8 if context else None,
+            rules.month_commander,
+            rules.season,
             microsecond=target_dt.timetz().microsecond,
         ),
         flow_year=year_number,

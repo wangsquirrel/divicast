@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from divicast.birth_chart.birth import BirthChart
+from divicast.birth_chart import BirthChart, BirthChartRules
 from divicast.entities.misc import Gender
 from tests.bazi_calendar_audit import NEXT_DAY, witness_dates
 
@@ -19,7 +19,7 @@ class TestBirthCalendar(unittest.TestCase):
             ("2024-03-01T00:00", "甲辰 丙寅 甲子 甲子"),
         ):
             with self.subTest(timestamp=timestamp):
-                chart = BirthChart.create(datetime.fromisoformat(timestamp), Gender.Female)
+                chart = BirthChart.from_normalized_time(datetime.fromisoformat(timestamp), Gender.Female)
                 self.assertEqual(str(chart.pillars), expected)
 
     def test_all_clock_boundaries_on_hko_leap_day(self):
@@ -38,7 +38,9 @@ class TestBirthCalendar(unittest.TestCase):
                 at = midnight + timedelta(hours=hour)
                 for moment, expected in ((at - timedelta(seconds=1), previous), (at, (day, hour_name))):
                     with self.subTest(moment=moment, rules=rules):
-                        chart = BirthChart.create(moment, Gender.Female, calc_rules=rules)
+                        chart = BirthChart.from_normalized_time(
+                            moment, Gender.Female, rules=BirthChartRules(day_rollover="23:00") if rules else None
+                        )
                         self.assertEqual(str(chart.pillars), " ".join(("甲辰", "丙寅", *expected)))
                 previous = (day, hour_name)
 
@@ -56,7 +58,9 @@ class TestBirthCalendar(unittest.TestCase):
                 year = "甲辰" if moment >= datetime(2024, 2, 4, 16, 27) else "癸卯"
                 for rules in (None, NEXT_DAY):
                     with self.subTest(term=row["term"], moment=moment, rules=rules):
-                        chart = BirthChart.create(moment, Gender.Male, calc_rules=rules)
+                        chart = BirthChart.from_normalized_time(
+                            moment, Gender.Male, rules=BirthChartRules(day_rollover="23:00") if rules else None
+                        )
                         self.assertEqual((str(chart.pillars.year), str(chart.pillars.month)), (year, row[column]))
                         expected_term = rows[index - 1]["term"] if offset < 0 else row["term"]
                         self.assertEqual(chart.natal.solar_month.current_term.name, expected_term)
@@ -70,5 +74,5 @@ class TestBirthCalendar(unittest.TestCase):
     @unittest.expectedFailure
     def test_1898_bailu_after_transition_before_midnight(self):
         # Tyme 1.5.1 selects the Sep 8 calendar day despite a Sep 7 evening transition.
-        chart = BirthChart.create(datetime(1898, 9, 7, 23, 45), Gender.Male)
+        chart = BirthChart.from_normalized_time(datetime(1898, 9, 7, 23, 45), Gender.Male)
         self.assertEqual(str(chart.pillars), "戊戌 辛酉 癸酉 甲子")

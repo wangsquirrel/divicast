@@ -1,122 +1,265 @@
-# 八字排盘数据与 Python 接口
+# divicast 八字模块 · Python API 与输出 Schema 1.0
 
-## 使用边界
+[标准报告示例](../examples/bazi_example.py) · [领域查询示例](../examples/bazi_chart_api.py) · [输出 JSON Schema](../src/divicast/birth_chart/schema.json) · [覆盖范围](bazi_output_coverage.md)
 
-通用入口在 `divicast.birth_chart`。一个出生盘保存一套生效规则，原局、排运、流时查询共用它。原有 `BirthChart.pillars`、各柱 `ZhuInfo`、`chart_analysis` 和标准输出继续保留。下列读取入口不依赖标准输出模型，不需要读私有变量，也不要求调用者导入 Tyme。
+## 1. 最短调用路径
 
 ```python
 from datetime import datetime
-from divicast.birth_chart import BirthChart, BirthChartRules, Gender, LuckStartMethod, MonthCommanderMethod
+from divicast.birth_chart import (
+    BirthChart, BirthChartRules, Gender, MonthCommanderMethod, PillarPosition,
+)
 
 chart = BirthChart.from_normalized_time(
-    datetime(2024, 3, 6, 4, 30), Gender.Male,
-    rules=BirthChartRules(
-        luck_start_method=LuckStartMethod.TYME_SECONDS,
-        month_commander=MonthCommanderMethod.SAN_MING_TONG_HUI,
-    ),
+    datetime(1990, 8, 15, 14),
+    Gender.Male,
+    rules=BirthChartRules(month_commander=MonthCommanderMethod.SAN_MING_TONG_HUI),
 )
-natal = chart.natal
-luck = chart.luck
-flow = chart.at(datetime(2034, 1, 2, 12))
 
-print(natal.pillars)                              # 甲辰 丁卯 己巳 丙寅
-print(natal.month.main_stem.stem)                # 乙
-print(luck.selected_jie.name, luck.start_at)     # 清明 2033-12-28 21:04:00
-if flow.major_cycle:
-    print(flow.major_cycle.number, flow.major_cycle.pillar)  # 1 戊辰
+# 已有的领域查询
+month = chart.natal.month
+flow = chart.at(datetime(2008, 7, 3, 16, 56))
+current = flow.major_cycle
+events = flow.relations(through=PillarPosition.FLOW_YEAR)
+
+# 独立导出和组合报告
+month.to_dict(include={"ganzhi", "ten_god"})
+chart.report().to_json(indent=2)
+
+report = chart.report(
+    datetime(2008, 7, 3, 16, 56),
+    cycle_count=3,
+    flow_year=2008,
+    relations_through=PillarPosition.FLOW_YEAR,
+    include_analysis=True,
+)
+report.to_dict()
+report.to_json(indent=2)
 ```
 
-| 读取入口 | 覆盖范围 |
-| --- | --- |
-| `chart.natal` | 出生信息、原局四柱明细、节月与司令、五行统计、藏干位置、神煞及查法、旬空与关系 |
-| `chart.luck` | 顺逆、起运选节及间隔、交首运时刻、童限、分步大运、流年和流月 |
-| `chart.at(target_dt)` | 目标时刻的流年、流月、流日、流时、小运、所处阶段、当前与下一步大运、涉及岁运的关系 |
-| `to_standard_format(chart, target_dt)` | 原有序列化入口。保留参数、JSON Schema、字段含义和默认结果。新增明细通过 Python 读取，Schema 和展示布局另行设计。 |
+`chart` 负责计算和查询。单柱、关系、神煞、原局和岁运结果都能独立导出。`chart.report()` 负责组合带版本的标准文档。无需导入 Tyme 或为各个对象选择转换函数。
 
-[完整示例](../examples/bazi_chart_api.py)和[消费端类型检查](../tests/typecheck/birth_chart.py)只从公开模块导入。新结果为冻结的 Python 数据类，集合为元组。可直接比较 `SixtyJiazi`、`Tiangan`、`Dizhi` 等领域值，展示时再取 `str()`。公共名称以 [birth_chart.__all__](../src/divicast/birth_chart/__init__.py) 为准。原有 Pydantic 模型仍从 `divicast.birth_chart.output` 导入。两处的 `MajorCycle`、`FlowMonth` 和 `HiddenStem` 分属领域值和旧报告模型，导入时请明确模块。
+## 2. 公开命名空间
 
-## 一、读取哪些数据
+八字统一从 `divicast.birth_chart` 导入。包根不重复导出同名对象。业务调用者通常只需 `BirthChart`、`Gender` 和可选的 `BirthChartRules`。其他名称供配置、类型标注、组合、校验输出时使用。
 
-### 原局与单柱
+| 类别 | 公开名称 |
+|---|---|
+| 建盘与选项 | `BirthChart`、`Gender`、`BirthChartRules`、`DayHourBasis` 及第 4 节列出的 11 个规则枚举 |
+| 时间与节月 | `CalendarTime`、`JulianLeapTime`、`TimeContext`、`BirthInfo`、`TermInstant`、`SolarMonth`、`MonthCommander`、`SeasonalState` |
+| 原局与通用值 | `NatalDetails`、`PillarGroup`、`PillarDetails`、`HiddenStem`、`ElementCount`、`StemMatch`、`ShenshaHit` |
+| 关系 | `PillarPosition`、`RelationScope`、`RelationPattern`、`RelationQualifier`、`RelationParticipant`、`Relation`、`FlowRelations` |
+| 排运与查询 | `LuckTimeline`、`LuckStart`、`LuckOffset`、`LuckPhase`、`MajorCycle`、`ChildhoodYear`、`FlowYear`、`FlowMonth`、`TargetFlowDetails`、`PeriodSegment`、`PeriodDetails` |
+| 组合报告 | `BirthChartReport`、`LuckReport`、`FlowReport`、`HeuristicAnalysis` |
 
-`chart.natal` 和 `chart.luck` 是只读属性，各自首次访问时计算并缓存。`chart.natal` 返回 `NatalDetails`。只查原局不会创建大运列表。新旧工厂仍按原有契约完成基础装配及启发式分析。
+现有的共享值继续使用原定义，例如 `divicast.entities.ganzhi.SixtyJiazi`、`Tiangan`、`Dizhi`、`Shishen`、`Nayin`，以及 `divicast.entities.pillars.FourPillars`。`PillarGroup` 保存四个单柱明细，`FourPillars` 只保存四个干支。两者共用领域值。分析评分的子结构由 `HeuristicAnalysis` 的类型标注和字段字典描述，不增加同名的顶层调用入口。
 
-| 属性 | 含义 |
-| --- | --- |
-| `birth_datetime`、`time_context`、`lunar_date`、`gender`、`zodiac`、`constellation` | 输入对应的公历钟面、时间上下文、农历和基础资料。归一化盘的上下文为空。生肖随年柱，星座按民用日期。 |
-| `pillars`、`day_master` | 共用的 `FourPillars` 和日主天干 |
-| `year`、`month`、`day`、`hour` | 每柱都是 `PillarDetails`。大运、流年、流月、流日、流时和小运也使用该类型。 |
-| `taiyuan`、`taixi`、`shengong`、`minggong`、`minggua` | 前三者为干支。默认命宫为干支，简化命宫为地支，命卦为八卦。关闭命宫或命卦时返回 `None`，旧报告仍以空字符串表示。 |
-| `solar_month` | 月令起点 `start`、下一节 `end`、当前节气 `current_term` 均含名称和时刻。另有 `elapsed`、`remaining`、可选 `commander` 和当季旺行 `dominant_element`。 |
-| `elements` | 每个五行各一行。分别统计明干、地支、藏干；`visible` 为前两项之和。四干四支合计 8。季节状态见 `state`。 |
-| `roots`、`exposures` | 每一处同五行的明干与藏干匹配，记录干位、支位和藏干。用 `exact` 区分同字与异字。`exposures` 只取同字，包含日干。 |
-| `shensha`、`void_hits` | 每条 `ShenshaHit` 记录星名 `star`、命中柱 `target`、参照柱 `sources`、所查依据 `basis` 与命中内容 `matched`。同星可以有多条来源。`void_hits` 只筛选空亡命中。 |
-| `relations` | 原局的干支组合，详见下文 |
+`Serializable`、符号编码器、计算器、历史 `ZhuInfo`、内部缓存和装配步骤不列入公开 API。
 
-单柱的 `ganzhi` 是 `SixtyJiazi`。例如原局月柱用 `chart.natal.month.ganzhi`，第一步大运用 `chart.luck.major_cycle(1).pillar.ganzhi`。旧报告的 `pillar` 仍为字符串。
+## 3. 建盘和领域查询
 
-`gan`、`zhi` 是天干、地支，`ten_god` 为天干相对原局日主的十神。日干对自身仍为比肩。`hidden_stems` 中每个藏干都有天干、角色和十神，`main_stem` 为本气。另提供 `nayin`、`xun`、`xun_void`、`day_master_stage`（星运）、`self_stage`（自坐）。本柱旬空与按年柱、日柱查出的空亡命中分开读取。
+### 两个时间工厂
 
-### 排运与流时
+```python
+BirthChart.from_normalized_time(
+    dt: datetime,
+    gender: Gender,
+    *,
+    rules: BirthChartRules | None = None,
+) -> BirthChart
 
-`chart.luck` 返回 `LuckTimeline`，`forward` 表示顺逆。首运信息包括 `selected_jie`、`start_offset`、`start_at` 和 `start_age`，分别表示起运取节、折算间隔、实际交运时刻和表龄。表龄为公历年编号减历法钟面上的出生公历年再加一。
+BirthChart.from_local_time(
+    local_dt: datetime,
+    gender: Gender,
+    *,
+    timezone: str,
+    day_hour_basis: DayHourBasis | Literal["civil", "apparent_solar"] = "civil",
+    longitude: float | None = None,
+    fold: Literal[0, 1] | None = None,
+    rules: BirthChartRules | None = None,
+) -> BirthChart
+```
 
-| 调用 | 返回与边界 |
-| --- | --- |
-| `luck.major_cycle(number)` | 第几步大运，从 1 起。含运柱、起止时刻及旧表的年份与年龄编号。 |
-| `luck.major_cycles(count=10)` | 从首步起的指定步数，步数为正整数。按时刻查当前大运不受默认十步限制。 |
-| `luck.childhood_years()` | 逐段返回 `annual` 和真实的 `start_at`、`end_at`。出生即交运时为空元组。 |
-| `luck.annual(year)` | 查询指定立春年份的年柱、小运和表龄。最早可查 `luck.birth_flow_year`。 |
-| `luck.flow_months(year)` | 从指定年份立春开始的十二个流月。每月含 `pillar`、精确的 `start` 和 `end`，另有按 Tyme 历日取的 `calendar_start`。 |
-| `chart.at(target_dt)` | 返回 `TargetFlowDetails`。除目标时间、历法信息、四柱及节月外，包括 `flow_year`、`minor`、`phase`、`major_cycle`、`next_major_cycle`。 |
+归一化输入使用无时区钟面。出生地工厂接受当地记录或已知瞬间。夏令时回拨的歧义时间用 `fold` 或显式偏移消歧，跳过的当地时间报错。真太阳时需经度和 `divicast[solar-time]`。`timezone` 为 IANA 名称，`longitude` 东正西负，范围为 −180° 至 180°。
 
-`LuckPhase.BEFORE_BIRTH` 只查当时的历法和干支，无小运、大运和岁运关系。`CHILDHOOD` 时下一步是首运。`MAJOR` 时当前大运已生效。受 Python 日期范围限制，若最后一步的结束年份超过 9999，终点和下一步为 `None`。请求无法表示起点的运步会报错。旧报告继续保留目标小运距首运表年份不足 180 年的限制。
+### 查询清单
 
-### 关系的参与范围
+| 接口 | 类型 | 语义与变更 |
+|---|---|---|
+| `chart.birth` | `BirthInfo` | 归集出生时刻、性别、农历和时间上下文 |
+| `chart.rules` | `BirthChartRules` | 每盘实际使用的规则，两个工厂都可读取 |
+| `chart.pillars` | `FourPillars` | 现有共享四柱干支 |
+| `chart.natal` | `NatalDetails` | 原局由 `pillars` 持有四个明细，保留便捷属性 |
+| `chart.luck` | `LuckTimeline` | 现有排运查询入口，无隐含的导出范围 |
+| `chart.luck.start` | `LuckStart` | 返回首运的时间、选节和折算依据 |
+| `chart.luck.major_cycle(number)` | `MajorCycle` | 从第 1 步开始 |
+| `chart.luck.major_cycles(count=10)` | `tuple[MajorCycle, ...]` | 按正整数指定从首运开始的步数 |
+| `chart.luck.childhood_years()` | `tuple[ChildhoodYear, ...]` | 出生至交首运间按立春裁剪的区间，出生即交运时为空 |
+| `chart.luck.annual(year)` | `FlowYear` | 以立春年份查流年与小运，最早为出生所属立春年 |
+| `chart.luck.flow_months(year)` | `tuple[FlowMonth, ...]` | 本年立春至次年立春的十二节月，年份 1 至 9998 |
+| `chart.luck.period(year)` | `PeriodDetails` | 整年明细、交运分段和十二月表，按年查询时无需随意指定一天 |
+| `chart.at(target_dt)` | `TargetFlowDetails` | 现有时点查询，按实际瞬间确定阶段及当时生效的大运 |
+| `flow.relations(through=PillarPosition.FLOW_MONTH)` | `tuple[Relation, ...]` | 现有按层级重新求关系的接口，返回结构调整为参与者列表 |
+| `chart.heuristic_analysis` | `HeuristicAnalysis` | 按需计算并缓存原局的启发式分析结果 |
+| `chart.report(...)` | `BirthChartReport` | 唯一的标准报告组装入口 |
 
-`flow.relations(through=PillarPosition.FLOW_MONTH)` 按原局 → 大运 → 流年 → 流月 → 流日 → 流时顺序选择计算范围，去掉纯原局事件。可将终点换成 `MAJOR`、`FLOW_YEAR`、`FLOW_DAY` 或 `FLOW_HOUR`。每个事件保留 `pattern`、`positions` 和同顺序的 `values`。例如问流年时只选至流年，避免把当月补齐的三合算进全年。
+保留 `chart.birth_datetime`、`chart.gender`、`chart.time_context` 以及 `chart.luck.forward`、`birth_flow_year`、`selected_jie`、`start_offset`、`start_at`、`start_age` 等只读便捷访问。它们转发到同一份数据，不重复存储。`chart.at()` 不受报告所请求大运步数的限制。
 
-三合局仅有两支在场时，含子午卯酉中神记半合，缺中神记拱合，`missing_branch` 记录缺支。三支齐全时仅报三合。不同柱位即使同字也分别参与，`element` 只表示对应五行。[半合与拱合的取法](https://www.fateclick.com.tw/bazi/guanxi/banhe)
+归一化盘的 `target_dt` 使用无时区 `datetime`，也可接受无时区的 `JulianLeapTime`。出生地盘要求目标为带偏移的 `datetime`。`flow.target_at` 记录目标时刻。出生地盘按出生地时区展示，可以同时读取 `flow.time_context.instant_utc`。`chart.at()` 从不取系统当前时间。
 
-## 二、规则与兼容
+## 4. 逐盘规则
 
-新工厂接受不可变的 `BirthChartRules`。调用者可独立选择各项算法，只需传入想改变的选项。用 `BirthChartRules(**config)`、Pydantic 模型字段或 `TypeAdapter(BirthChartRules)` 读取部分配置和旧版四项配置时，缺省字段均取下表默认值。旧构造函数和 `create` 的参数、警告和迁移方式见[时间与起运方案](bazi_time_and_luck_design.md#旧调用及迁移)。
+`BirthChartRules` 是不可变、仅接受关键字参数的类型。构造时接受对应枚举或下表的字符串，读取已启用的选项得到枚举。只传需要改变的选项。报告始终列出全部 11 项实际取值，含显式关闭的 `null`。`DayHourBasis` 属于出生地工厂，放在时间上下文中。
 
-出生地工厂通过 `day_hour_basis` 选择时间基准，其余选项通过 `BirthChartRules(...)` 传入。构造时可用枚举或对应字符串，读回时启用的选项均为 `StrEnum`，可以用 `.value` 保存。例如 `chart.rules.day_rollover.value` 和出生地盘的 `chart.time_context.day_hour_basis.value`。显式关闭的选项为 `None`。无效值报 `ValueError`，拼错参数名报 `TypeError`。已弃用入口的 `rules` 保持为 `None`。旧报告序列化仍使用字符串。
+| 配置键 | 枚举 | 默认值 | 允许的取值 | 含义 |
+|---|---|---|---|---|
+| `day_rollover` | `DayRollover` | `00:00` | `00:00`、`23:00` | 日界 |
+| `luck_start_method` | `LuckStartMethod` | `tyme_seconds` | `tyme_seconds`、`traditional_double_hours`、`lunar_minutes` | 起运折算 |
+| `minggong` | `MinggongMethod` | `eightchar_own_sign` | `eightchar_own_sign`、`month_hour_simple`、`null` | 命宫 |
+| `minggua` | `MingguaMethod` | `bazhai` | `bazhai`、`bazhai_lichun`、`null` | 命卦 |
+| `minor_fortune` | `MinorFortuneMethod` | `child_limit` | `child_limit`、`hour_pillar`、`fixed_start` | 小运 |
+| `taiyuan` | `TaiyuanMethod` | `month_pillar` | `month_pillar`、`before_300_days` | 胎元 |
+| `life_stage` | `LifeStageMethod` | `ten_stems` | `ten_stems`、`five_elements` | 十二长生 |
+| `month_commander` | `MonthCommanderMethod` | `null` | `san_ming_tong_hui`、`zi_ping_zhen_quan_ping_zhu`、`null` | 人元司令 |
+| `season` | `SeasonMethod` | `four_seasons` | `four_seasons`、`earth_last_18_days` | 旺相休囚死 |
+| `tianyi` | `TianyiMethod` | `geng_chou_wei` | `geng_chou_wei`、`geng_yin_wu` | 天乙贵人 |
+| `sanqi` | `SanqiMethod` | `ordered_or_reversed` | `ordered_or_reversed`、`consecutive_forward` | 三奇贵人 |
 
-| 参数及枚举 | 默认 | 可选取法和影响 |
-| --- | --- | --- |
-| `day_hour_basis` · `DayHourBasis` | `CIVIL` | `APPARENT_SOLAR` 要求经度和可选太阳时依赖。只按所选钟面排日时柱。 |
-| `day_rollover` · `DayRollover` | `MIDNIGHT` | `ZI_HOUR` 在 23 点换日。两种规则晚子时均按次日日干起时。 |
-| `luck_start_method` · `LuckStartMethod` | `TYME_SECONDS` | `LUNAR_MINUTES` 和 `TRADITIONAL_DOUBLE_HOURS`，影响起运间隔、交接时间、童限和当前大运。 |
-| `minor_fortune` · `MinorFortuneMethod` | `CHILD_LIMIT` | `HOUR_PILLAR`、`FIXED_START`，详见下文。 |
-| `minggong` · `MinggongMethod` | `EIGHTCHAR_OWN_SIGN` | `MONTH_HOUR_SIMPLE` 用农历月序和最终时支取地支。闰月沿用同名月的月序，例如二月和闰二月均取 2。也可关闭。 |
-| `minggua` · `MingguaMethod` | `BAZHAI` | `BAZHAI_LICHUN` 用立春年替代农历年，沿用同一九宫算法。也可关闭。[立春年查法](https://knowyourbazi.com/zh-hans/bazhai/) |
-| `taiyuan` · `TaiyuanMethod` | `MONTH_PILLAR` | 默认月干进一、月支进三。`BEFORE_300_DAYS` 从历法日期回退 300 个历日，保留原时分秒，取该时刻的节月柱。出生地盘以固定东八区计算。[《三命通会》卷二论胎元](https://zh.wikisource.org/wiki/三命通會/卷二) |
-| `life_stage` · `LifeStageMethod` | `TEN_STEMS` | 默认十干阳顺阴逆，戊己随丙丁。`FIVE_ELEMENTS` 五行顺行，水土同生申。影响星运、自坐和读取星运的原有评分。禄神和日禄归时仍按十干临官。[水土同生申的记载](https://zh.wikisource.org/zh-hans/三命通會_(四庫全書本)/卷02) |
-| `month_commander` · `MonthCommanderMethod` | `None` | `SAN_MING_TONG_HUI` 和 `ZI_PING_ZHEN_QUAN_PING_ZHU`。分日取法见下文。 |
-| `season` · `SeasonMethod` | `FOUR_SEASONS` | 默认春木、夏火、秋金、冬水旺。`EARTH_LAST_18_DAYS` 在各季末 18 天改为土旺。旺行所生为相、生旺行为休、克旺行为囚、旺行所克为死。[《五行精纪》](https://zh.wikisource.org/zh-hans/五行精紀) |
-| `tianyi` · `TianyiMethod` | `GENG_CHOU_WEI` | 庚干取丑未，`GENG_YIN_WU` 取寅午。年干与日干各自查四支。[《选择纪要》记录的两种口诀](https://zh.wikisource.org/zh-hans/選擇紀要/上編) |
-| `sanqi` · `SanqiMethod` | `ORDERED_OR_REVERSED` | 保留顺逆隔柱取法，`CONSECUTIVE_FORWARD` 只取连续且顺排的三干。[三奇的顺逆差异](https://zh.wikisource.org/wiki/三命通會/卷三) |
+## 5. 标准报告入口
 
-小运均按立春换年。默认 `CHILD_LIMIT` 从时柱按表龄走，年初至立春之前出生的首个流年编号比出生公历年小一，故表龄为 0，取时柱本身。`HOUR_PILLAR` 从出生所属立春年计一岁，时柱顺逆走一位，每过一次立春再走一位。`FIXED_START` 在出生所属立春年男从丙寅顺行、女从壬申逆行。[《三命通会》卷二论小运](https://zh.wikisource.org/wiki/三命通會/卷二#论小运)记载了从时柱与固定干支起运两种取法。立春年编号是本库的边界约定。选项只改变小运，表龄字段不随之改动。
+```python
+chart.report(
+    target_dt: CalendarTime | None = None,
+    *,
+    cycle_count: int | None = None,
+    flow_year: int | None = None,
+    relations_through: RelationScope | None = None,
+    include_analysis: bool = False,
+) -> BirthChartReport
+```
 
-规则选择与结果相互独立时不绑定。例如选择立春年命卦不会改变农历日期。旧报告的 `calc_rules` 记录实际改变该报告内容的非默认算法。司令、季节状态只在新接口返回。暂不提供以整套流派命名的预设，不额外推导吉凶或合化结论。
+| 选择 | 生成内容 |
+|---|---|
+| 无参数 | `schema_version`、`library_version`、`birth`、`rules`、`natal` |
+| `cycle_count=n` | 加 `luck`，含首运、童限和前 n 步大运，n 为正整数 |
+| `target_dt=t` | 加 `flow`，含实际阶段、当前与下一步大运、小运、目标四柱、节月和限定范围的动态关系 |
+| `flow_year=y` | 加 `period`，含本立春流年、实际阶段分段和十二流月 |
+| `relations_through=...` | 只改变 `flow.relations` 的计算范围，省略时算至流月。显式指定时必须同时提供 `target_dt` |
+| `include_analysis=True` | 加 `heuristic_analysis`，仅提供原局分析 |
 
-## 三、计算边界
+四个章节可以自由组合。只要传入目标时间就可以查当前运，无需传 `cycle_count`。传入年份时也无需传目标时刻。两者一起传时，各自使用明确的参数，允许比较不同时期。`period.annual.year` 与 `flow.flow_year` 分别记录两个范围。`flow_year` 指立春年，不表示公历 1 月 1 日至 12 月 31 日。
 
-- 归一化工厂的输入和历法时刻均无时区。出生地工厂按固定东八区判断交节、排运，日时柱按所选钟面。生日和目标时刻保留当地时间。跨时区比较用实际瞬间，避免夏令时回拨把两个同名钟面合并。
-- 节月按十二节划分，区间含起点、不含终点。`elapsed` 和 `remaining` 保留出生或查询时刻的微秒。交节时刻按 Tyme 的整秒值确定。分日规则从交节时刻起以 24 小时为一天，最后一段延至下次交节，遇短月截断。月支本气、分日司令和季节状态分别计算，司令不替换月支，也不自动参与启发式打分。
-- 首次交运使用[起运折算](bazi_time_and_luck_design.md#3-起运折算及-tyme-的复用边界)的终点。零间隔从实际出生瞬间开始。旧报告的 `start_date` 仍只显示整秒。按实际时刻判断交接，原表公历年编号和表龄保留。
-- 后续第 n 步从首运时刻直接加 10 × (n − 1) 个公历年。2 月 29 日落在平年时取 2 月末。周年落在 Tyme 历法缺失的 1582 年 10 月 5 至 14 日时，统一顺延至 10 月 15 日同一钟点。这两种调整只影响当次交接。直接向建盘或查询接口传入缺失历日仍会报错。
-- 童限为出生至首次交运，按立春分段，两端裁剪。原局、运柱和各级流时的十神统一以原局日主为参照。原局各干和各支藏干之间保留同字及同五行异字的匹配，不推断根气强弱。
-- 所有神煞先记录命中依据，再生成旧接口的去重名称。原局关系和岁运关系共用规则表。只标记组合，成化、吉凶、旺衰和格局等解盘取舍留在分析层。
+报告类的未请求章节在 Python 上读取为 `None`，JSON 中省略其键。传入 0、负数、布尔值作为步数或年份，传入出生之前的完整流年查询小运，或请求超出可表达的起点和区间，均应报错并指明参数。`period` 要求年份在 `max(1, birth_flow_year)` 至 9998 范围内。最后一步大运起点可表示但终点超出 9999 时，保留该步，`end_at` 与下一步为空。
 
-### 历史日期
+### 时点与全年
 
-节气、司令和运程的时间边界使用 `CalendarTime`。通常返回 `datetime`。Tyme 按历史历法计算时，少数儒略历世纪闰日无法构造 Python `datetime`，例如 1000 年 2 月 29 日。此时返回 `JulianLeapTime`，用 `year`、`month`、`day` 和 `clock` 读取原历日和钟面。判断历法边界时不要自行替换成 2 月 28 日或 3 月 1 日。
+以 [完整样例](../examples/bazi_example.py) 为例，1990-08-15 14:00 男命，已归一化时间。2008 年立春流年是戊子。
 
-归一化盘的 `chart.at()` 也接受无时区的 `JulianLeapTime`，可以直接用上述首运时刻回查。出生地盘的目标仍须为带偏移的 `datetime`。建盘工厂与 `to_standard_format()` 只接受原有的 `datetime` 输入，旧报告中交节和交运时间按原历法保留中文字符串。[历法与交运边界测试](../tests/test_birth_boundaries.py)
+| 时段，含起点且不含终点 | 当前大运 | 对应字段 |
+|---|---|---|
+| 2008-02-04 19:00:24 到 2008-07-03 16:56:00 | 第一步乙酉 | `period.segments[0].major_cycle` |
+| 2008-07-03 16:56:00 到 2009-02-04 00:49:48 | 第二步丙戌 | `period.segments[1].major_cycle` |
+
+`period.segments[]` 是流年与实际排运阶段的交集。每段有裁剪后的 `start_at` 和 `end_at`，内部 `major_cycle` 始终保留这步大运的真实起止时间。`period.months[]` 是同一流年的独立节月表，月内也可能交运。月首历日 `calendar_start` 适合日期表，时刻归属读取 `start.at` 和 `end.at`。
+
+| `phase` | `major_cycle` | `next_major_cycle` | `minor` | 岁运关系 |
+|---|---|---|---|---|
+| `before_birth` | null | null | null | 空数组 |
+| `childhood` | null | 第一步 | 生效小运 | 不含大运柱 |
+| `major` | 当前步 | 下一步或表示上界的 null | 生效小运 | 可包含大运柱 |
+
+表龄等于立春年编号或大运表年编号减出生历法公历年再加一。首个立春年可能为表龄 0。`year_range` 和 `age_range` 为两个含端点的表格编号，不能据此推断交运。`period.annual.minor` 是该年的表中小运，仅在出生后有效。按实际时刻判断以 `flow.minor` 为准。
+
+### 关系范围
+
+`Relation.participants` 是参与者的唯一存储，每项绑定 `position` 和 `value`。`positions`、`values` 只作 Python 派生属性。同字不同柱各占一项。原局的 `natal.relations` 只有原局事件。`flow.relations.events` 与各 `segment.relations.events` 只保留含岁运参与者的事件。
+
+`RelationScope` 是 `PillarPosition` 中五个动态位置的类型别名。调用 `flow.relations(through=...)` 和 `chart.report(relations_through=...)` 时，用 `PillarPosition.MAJOR`、`FLOW_YEAR`、`FLOW_MONTH`、`FLOW_DAY` 或 `FLOW_HOUR` 指定截止位置。原局四柱可以参与关系，不能作为截止位置。计算按顺序加入各柱，跳过当时不生效的大运。小运不参与这条关系链。流年分段只算到 `FLOW_YEAR`。
+
+例如 2026-03-10 12:00 的样例中，原局未与大运亥在流年范围构成拱合，加入卯月后在流月范围构成三合。缩小范围时需要重新查询，直接过滤已有事件会漏掉拱合。
+
+通过 `chart.at(t).to_dict()` 导出一个时点时，只导出确定的时点字段，不自动执行 `relations()`。`report.flow` 复用同一组时点字段，在同级补入 `relations = {through, events}`。`TargetFlowDetails` 的 `relations()` 是查询方法，`FlowReport` 的 `relations` 是已经算好的数据。两者不共用一个同名方法和字段。
+
+## 6. 字段组织和序列化
+
+### 统一值对象
+
+- `PillarDetails` 适用于原局四柱、大运、小运、流年、流月和流日流时。在原局与流时的四柱组内，`year`、`month`、`day`、`hour` 直接是单柱。在大运、流年、节月行等有其他元数据的记录中，`pillar` 是单柱。小运位置 `minor` 直接是单柱。
+- `natal.pillars.month` 与 `natal.month` 指向同一对象。`flow.pillars.year` 与 `flow.year` 同理。JSON 只保留 `pillars` 下的一份。单柱含星运、自坐、纳音、旬及本柱旬空。`main_stem` 读取藏干首项，`xun_void` 与落在某柱的空亡神煞分别表达。
+- `natal.elements` 依次列出木火土金水。`visible` 是明干加地支，不含藏干。`natal.roots` 逐处记录明干与同五行藏干，`exact` 表示同字。`natal.exposures` 和 `natal.void_hits` 为 Python 筛选属性。`natal.shensha` 保留每次独立查法的依据和命中，拒绝按星名提前去重。
+- `Relation.element` 仅记录组合对应的五行。`missing_branch` 表示半合和拱合的缺支。候选格局、用神、旺衰和评分均在 `heuristic_analysis`，当前算法的 `geju.basis` 可能为空。`wuxing.items` 中的 `stem_and_hidden_count` 对应旧加权口径中的明干加藏干。
+- `chart.natal` 只含原局，出生记录由 `chart.birth` 提供。`birth.term_day` 按 Tyme 历日从 1 计，节气名称与交节时刻在 `natal.solar_month.current_term`。节月起止依据十二节，当前二十四节气可能处在节月中间。
+
+### 序列化能力
+
+```python
+value.to_dict(*, include=None, exclude=None) -> dict[str, object]
+value.to_json(*, include=None, exclude=None, indent=None) -> str
+type(value).json_schema() -> dict[str, object]
+BirthChartReport.json_schema() -> dict[str, object]
+```
+
+`to_dict()` 输出可直接编码的 JSON 数据，时间和领域符号都转换为约定形式。`include`、`exclude` 沿用 Pydantic 的嵌套选择规则，支持 `__all__`。JSON Schema 取 `mode="serialization"`，包括已声明的计算属性。`chart` 与 `chart.luck` 是计算和查询入口，不自动遍历它们的状态。复用原有的共享符号和干支，不向六爻公开值强行增加八字输出策略。
+
+```python
+selected = chart.natal.month.to_dict(
+    include={
+        "ganzhi": True,
+        "ten_god": True,
+        "hidden_stems": {"__all__": {"stem", "role"}},
+    }
+)
+first_three = [cycle.to_dict() for cycle in chart.luck.major_cycles(3)]
+```
+
+不可变的 dataclass 声明公开字段、符号编码和计算属性。组合报告由 Pydantic 选取和组织已有的值。以下划线开头的字段与计算属性在基类生成序列化规则时排除，嵌套时同样生效，`include` 不能重新启用。普通 `@property` 只提供 Python 读取，显式声明的计算属性才进入输出。需要遵守这些导出规则时使用 `to_dict()` 或 `to_json()`。
+
+同一张盘的 `chart.heuristic_analysis` 和报告共享只读的五行、十神及十神家族评分映射。需要编辑评分时可修改 `to_dict()` 返回的独立字典，不会影响后续查询。
+
+| 情况 | 数据语义 |
+|---|---|
+| 未请求的可选章节 | 省略该键，例如只查原局就没有 `flow` |
+| 已请求的字段当时不适用、明确关闭或不可表示 | 保留 `null`，例如童限时的 `major_cycle` |
+| 完成计算但没有匹配 | 使用 `[]`，例如出生即交运的童限表 |
+| 按选择器删除字段 | 结果是调用者选择的片段，不能用整份报告的 Schema 宣称完整性 |
+
+完整报告根固定写 `schema_version="1.0"` 和实际包版本。单柱等独立值不重复写版本。未来新增可选字段更新次版本，删除、改名、改变类型或语义更新主版本。每份严格校验文件只对应声明的版本。业务自定义报告自行管理版本。
+
+### 时间与精度
+
+时间字符串使用 ISO 8601，秒为必填，允许 1 至 6 位小数。归一化时间无偏移。出生地盘以具体瞬间、IANA 时区、固定东八区历法时刻和排日时柱钟面分别表达。历史偏移含秒时以等价 UTC 保存 `birth.at` 或 `flow.target_at`，对应的 `time_context` 保留 IANA 时区和实际瞬间。当地出生与查询可能有不同偏移量。`day_hour_basis` 为 `civil` 或 `apparent_solar`。
+
+`CalendarTime` 通常表现为时间字符串。儒略历有而 Python datetime 无法表达的世纪闰日使用 `JulianLeapTime` 对象，禁止以相邻日期替代。十年交运周年、1582 年缺失历日、9999 年上界沿用 [历法边界规则](#历法边界)。`solar_month.within_bounds` 为 false 时保留有符号间隔，司令为空，沿用[已确认的历史偏差](known_issues.md)。
+
+## 7. 与旧版的差异
+
+| 旧版写法 | 当前写法 |
+|---|---|
+| `StandardBirthChartOutput`、`to_standard_format(chart, target_dt)` | `BirthChartReport`、`chart.report(...)` |
+| `personal_info`、`natal_chart.calc_rules` | `birth`、`rules` |
+| `natal_chart.four_pillars.month.pillar` | `natal.pillars.month.ganzhi` |
+| `earthlyBranch.hiddenStems` | 单柱的 `hidden_stems` |
+| `luck_cycles.major_cycles[].annual_details[]` | 大运表 `luck.major_cycles` 与独立的流年查询 `chart.luck.annual(y)`、`period` |
+| `target_flow.year_pillar` 及同级派生字段 | `flow.pillars.year` |
+| `target_flow.flow_months` | `period.months` |
+| `heuristic_analysis.relations.events` 和 `by_pillar` | `natal.relations`，动态关系单列 |
+| 旧构造和 `create()`、`ZhuInfo`、`yearzhu` 等 | 两个时间工厂、`chart.natal` 和统一单柱类型 |
+
+不再并行维护旧版报告、旧 JSON 别名或兼容开关。裸构造、`get_eightchar_provider`、`calc_eightchar`、`assemble` 和 `analyze` 不属于目标公开接口。终端绘制不参与数据契约。调用方需按新字段迁移。旧命令和 Skill 未在本轮改动。
+
+## 8. 验证与计算依据
+
+运行 `uv run python -m unittest tests.test_birth_report` 可核对组合、字段、关系范围、区间和输出 Schema。使用以下命令从公开类型重新生成契约文件。
+
+```bash
+uv run python -c 'import json; from pathlib import Path; from divicast.birth_chart import BirthChartReport; Path("src/divicast/birth_chart/schema.json").write_text(json.dumps(BirthChartReport.json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")'
+```
+
+Schema 1.0 只约定数据导出。可以用 `BirthChartReport.json_schema()` 检查完整报告的 JSON 结构。库不支持从报告或独立片段反序列化出 Python 排盘对象。时点 JSON 省略了后续关系查询所需的原局状态。要查询其他时间、重新选择关系范围或更改计算规则，请保留原始出生记录和配置，通过时间工厂建盘。`BirthChartRules` 仍支持从配置构造。
+
+### 历法边界
+
+后续大运始终以首运时刻为基准，每步加十个公历年。闰日落在平年时取二月末，闰年恢复原日。周年落入 1582 年 10 月 5 至 14 日时顺延至 10 月 15 日同一钟点，不移动后续周年。直接传入缺失历日仍会报错。儒略历特有的世纪闰日用 `JulianLeapTime` 保留年月日和钟面。[边界测试](../tests/test_birth_boundaries.py)
 
 ### 分日与月令本气
 
@@ -124,9 +267,22 @@ if flow.major_cycle:
 
 例如归一化的 2024-02-16 12:00 为寅月，月支本气恒为甲。按第一个表取甲，按第二个表取丙。查当前段用 `solar_month.commander.start_at` 和 `end_at`。未选择算法时司令为 `None`。沿用项目[历史交节偏差](known_issues.md)的时刻若落在 Tyme 归属节月之外，`within_bounds` 为假，保留有符号的交节距离，司令也为空。日期型流月表仍按 Tyme 历日取月首，不能据此推断交节当天的时刻归属。
 
-### 对外契约的验证
+### 查表与公式
 
-- [消费端测试](../tests/test_birth_chart_api.py)从公开入口覆盖起运切换、首运前小运、闰日交接、三种折算、两套分日表的所有区间、同一时点跨时区、旧报告回读和并发隔离。旧构造入口仍读取自定义的 `ChildLimit.provider`，由[起运契约测试](../tests/test_birth_luck_contract.py)验证不会写全局日界。
+三合局仅有两支在场时，含子午卯酉中神记半合，缺中神记拱合，`missing_branch` 记录缺支。三支齐全时仅报三合。不同柱位即使同字也分别参与，`element` 只表示对应五行。[半合与拱合的取法](https://www.fateclick.com.tw/bazi/guanxi/banhe)
+
+小运均按立春换年。默认 `CHILD_LIMIT` 从时柱按表龄走，年初至立春之前出生的首个流年编号比出生公历年小一，故表龄为 0，取时柱本身。`HOUR_PILLAR` 从出生所属立春年计一岁，时柱顺逆走一位，每过一次立春再走一位。`FIXED_START` 在出生所属立春年男从丙寅顺行、女从壬申逆行。[《三命通会》卷二论小运](https://zh.wikisource.org/wiki/三命通會/卷二#论小运)记载了从时柱与固定干支起运两种取法。立春年编号是本库的边界约定。选项只改变小运，表龄字段不随之改动。
+
+- `minggua` · `MingguaMethod`。`BAZHAI_LICHUN` 用立春年替代农历年，沿用同一九宫算法。也可关闭。[立春年查法](https://knowyourbazi.com/zh-hans/bazhai/)
+
+- `taiyuan` · `TaiyuanMethod`。默认月干进一、月支进三。`BEFORE_300_DAYS` 从历法日期回退 300 个历日，保留原时分秒，取该时刻的节月柱。出生地盘以固定东八区计算。[《三命通会》卷二论胎元](https://zh.wikisource.org/wiki/三命通會/卷二)
+
+- `life_stage` · `LifeStageMethod`。默认十干阳顺阴逆，戊己随丙丁。`FIVE_ELEMENTS` 五行顺行，水土同生申。影响星运、自坐和读取星运的原有评分。禄神和日禄归时仍按十干临官。[水土同生申的记载](https://zh.wikisource.org/zh-hans/三命通會_(四庫全書本)/卷02)
+
+- `season` · `SeasonMethod`。默认春木、夏火、秋金、冬水旺。`EARTH_LAST_18_DAYS` 在各季末 18 天改为土旺。旺行所生为相、生旺行为休、克旺行为囚、旺行所克为死。[《五行精纪》](https://zh.wikisource.org/zh-hans/五行精紀)
+
+- `tianyi` · `TianyiMethod`。庚干取丑未，`GENG_YIN_WU` 取寅午。年干与日干各自查四支。[《选择纪要》记录的两种口诀](https://zh.wikisource.org/zh-hans/選擇紀要/上編)
+
+- `sanqi` · `SanqiMethod`。保留顺逆隔柱取法，`CONSECUTIVE_FORWARD` 只取连续且顺排的三干。[三奇的顺逆差异](https://zh.wikisource.org/wiki/三命通會/卷三)
 - [基础对照](../tests/test_birth_reference_tables.py)逐一核对天干十神、十二长生、藏干成员与本气、胎元胎息、命身宫和旬空。命宫按节月逆布后顺排生时至卯，身宫按节月顺布后逆排生时至酉，宫干按年干起月。参考[《渊海子平》](https://zh.wikisource.org/wiki/淵海子平大全)、[《三命通会》卷五](https://zh.wikisource.org/wiki/三命通會/卷五)及[身宫取法](https://xuebz.com/baike/gongwei/shen-gong)。
 - [神煞测试](../tests/test_birth_shensha_audit.py)逐柱检查名称与来源，详见[输出集合与回归范围](bazi_output_coverage.md)。部分规则可由三合局、禄位、干支位移和旬空独立推导，其余采用对照表。查法参考[《三命通会》卷三](https://zh.wikisource.org/wiki/三命通會/卷三)、[常用神煞出处与取法](https://baziseal.com/zh-hans/symbolic-stars)、[隔角](https://xuebz.com/baike/shensha/ge-jiao-sha)和[披头](https://www.cantian.asia/wiki/ja/shensha/pitou/)。年日并查时保留两个来源，学堂和词馆兼取年柱纳音与日干，天罗地网兼取年日支配对与年柱纳音查日支。天官贵人保留原表的庚见丑，另有[庚见亥](https://www.mingcharts.com/article/tianguan-guiren-chafa)等异说。覆盖全部已接入的神煞只表明当前取法可复现，尚无统一底本能证明所有版本都应相同。
-- 跑全库测试用 `uv run python -m unittest`。示例用 `uv run python examples/bazi_chart_api.py`。旧格式的示例和 JSON Schema 仍由 `examples/bazi_example.py` 提供。

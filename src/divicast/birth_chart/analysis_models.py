@@ -2,8 +2,7 @@ from __future__ import annotations
 
 from ..entities.ganzhi import CangganType, Dizhi, Shishen, Tiangan
 from ..entities.wuxing import Wuxing
-from .analysis_enums import Geju, Strength
-from .relation_models import RelationAnalysis
+from .analysis_enums import Geju, Strength, Zhu
 
 
 class WuxingScore:
@@ -20,13 +19,13 @@ class WuxingScore:
 class RootInfo:
     """通根分析主题: 日主在各柱地支中的根气明细。"""
 
-    pillar: str
+    pillar: Zhu
     branch: Dizhi
     gan: Tiangan
     role: CangganType
     score: float
 
-    def __init__(self, pillar: str, branch: Dizhi, gan: Tiangan, role: CangganType, score: float) -> None:
+    def __init__(self, pillar: Zhu, branch: Dizhi, gan: Tiangan, role: CangganType, score: float) -> None:
         self.pillar = pillar
         self.branch = branch
         self.gan = gan
@@ -127,7 +126,6 @@ class ChartAnalysis:
     ten_god: TenGodAnalysis
     favorability: FavorabilityAnalysis
     geju: GejuAnalysis
-    relations: RelationAnalysis
 
     def __init__(self) -> None:
         self.wuxing = WuxingAnalysis()
@@ -135,7 +133,6 @@ class ChartAnalysis:
         self.ten_god = TenGodAnalysis()
         self.favorability = FavorabilityAnalysis()
         self.geju = GejuAnalysis()
-        self.relations = RelationAnalysis()
 
     def __bool__(self) -> bool:
         return self.wuxing.strongest is not None or self.strength.day_master_wuxing is not None

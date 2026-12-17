@@ -1,4 +1,4 @@
-"""Public API regressions for calendar arithmetic, clock precision and legacy reports."""
+"""Public API regressions for calendar arithmetic, clock precision and reports."""
 
 import unittest
 from datetime import UTC, datetime, time, timedelta, timezone
@@ -15,7 +15,6 @@ from divicast.birth_chart import (
     MonthCommanderMethod,
     TaiyuanMethod,
 )
-from divicast.birth_chart.output import StandardBirthChartOutput, to_standard_format
 
 UTC8 = timezone(timedelta(hours=8))
 
@@ -40,7 +39,7 @@ class TestCalendarDayArithmetic(unittest.TestCase):
             ):
                 with self.subTest(birth=dt, local=target.tzinfo is not None):
                     self.assertEqual(str(chart.natal.taiyuan), expected)
-                    self.assertEqual(to_standard_format(chart, target).natal_chart.conception_pillar, expected)
+                    self.assertEqual(chart.report(target).to_dict()["natal"]["taiyuan"], expected)
 
     def test_300_days_over_a_leap_year(self):
         rules = BirthChartRules(taiyuan="before_300_days")
@@ -63,10 +62,7 @@ class TestCalendarDayArithmetic(unittest.TestCase):
             with self.subTest(birth=birth):
                 chart = BirthChart.from_normalized_time(birth, Gender.Male, rules=rules)
                 self.assertEqual(str(chart.natal.minggong), expected)
-                self.assertEqual(to_standard_format(chart, birth).natal_chart.life_pillar, expected)
-                with self.assertWarns(DeprecationWarning):
-                    legacy = BirthChart.create(birth, Gender.Male, {"minggong": "month_hour_simple"})
-                self.assertEqual(legacy.minggong, expected)
+                self.assertEqual(chart.report(birth).to_dict()["natal"]["minggong"], expected)
 
 
 class TestTransferPrecision(unittest.TestCase):
@@ -97,8 +93,8 @@ class TestTransferPrecision(unittest.TestCase):
                         before = chart.at(luck.start_at - timedelta(microseconds=1))
                         self.assertIs(before.phase, LuckPhase.CHILDHOOD if hours else LuckPhase.BEFORE_BIRTH)
                         self.assertIs(chart.at(luck.start_at).phase, LuckPhase.MAJOR)
-                        report = to_standard_format(chart, luck.birth_at)
-                        self.assertEqual(report.luck_cycles.start_offset.hours, hours)
+                        report = chart.report(luck.birth_at, cycle_count=1)
+                        self.assertEqual(report.luck.start.start_offset.hours, hours)
 
     def test_solar_month_elapsed_uses_the_fraction_of_each_query(self):
         chart = BirthChart.from_normalized_time(datetime(1990, 8, 15, 14, 0, 0, 123456), Gender.Male)
@@ -138,8 +134,8 @@ class TestTransferPrecision(unittest.TestCase):
                         flow = chart.at(cycle.start_at)
                         self.assertIs(flow.phase, LuckPhase.MAJOR)
                         self.assertEqual(flow.major_cycle, cycle)
-                    report = to_standard_format(chart, luck.birth_at)
-                    self.assertEqual(report.luck_cycles.start_date, f"2026年2月4日 {birth:%H:%M:%S}")
+                    report = chart.report(luck.birth_at, cycle_count=1)
+                    self.assertEqual(report.luck.start.start_at, luck.birth_at)
 
 
 class TestLuckCalendarBounds(unittest.TestCase):
@@ -189,9 +185,10 @@ class TestJulianLeapTime(unittest.TestCase):
         self.assertEqual(chart.at(datetime(1000, 2, 22)).solar_month.commander.end_at, jie.at)
         for c, t in ((chart, modern), (BirthChart.from_normalized_time(modern, Gender.Male), dt)):
             with self.subTest(birth=c.birth_datetime):
-                report = to_standard_format(c, t)
-                self.assertEqual(report.target_flow.target_datetime, t)
-                self.assertEqual(StandardBirthChartOutput.model_validate_json(report.model_dump_json()), report)
+                report = c.report(t)
+                self.assertEqual(report.flow.target_at, t)
+                section = "natal" if c is chart else "flow"
+                self.assertEqual(report.to_dict()[section]["solar_month"]["end"], jie.to_dict())
 
     def test_unrepresentable_transfer_and_later_anniversaries(self):
         chart = BirthChart.from_normalized_time(datetime(991, 10, 8, 12), Gender.Female)
@@ -204,9 +201,7 @@ class TestJulianLeapTime(unittest.TestCase):
         self.assertIs(chart.at(datetime(1000, 2, 28, 23, 59, 59)).phase, LuckPhase.CHILDHOOD)
         self.assertEqual(chart.at(first.start_at).major_cycle, first)
         self.assertEqual(chart.at(datetime(1000, 3, 1)).major_cycle, first)
-        self.assertEqual(
-            to_standard_format(chart, datetime(1000, 3, 1)).luck_cycles.start_date, "1000年2月29日 10:12:00"
-        )
+        self.assertEqual(chart.report(datetime(1000, 3, 1), cycle_count=1).luck.start.start_at, first.start_at)
 
     def test_julian_marker_is_limited_to_dates_unrepresentable_in_datetime(self):
         for year in (0, 999, 1200, 1600, 1700, 2024):
@@ -215,6 +210,6 @@ class TestJulianLeapTime(unittest.TestCase):
         birth = datetime(1000, 2, 1)
         chart = BirthChart.from_local_time(birth, Gender.Male, timezone="Etc/GMT-8")
         self.assertEqual(chart.luck.selected_jie.at, JulianLeapTime(1000, time(2, 54, 17, tzinfo=UTC8)))
-        self.assertEqual(to_standard_format(chart, birth.replace(tzinfo=UTC8)).target_flow.year_pillar, "庚子")
+        self.assertEqual(str(chart.report(birth.replace(tzinfo=UTC8)).flow.year), "庚子")
         with self.assertRaises(ValueError):
             chart.at(chart.luck.selected_jie.at)

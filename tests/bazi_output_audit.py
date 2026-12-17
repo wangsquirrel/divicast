@@ -13,15 +13,12 @@ from datetime import datetime
 from functools import lru_cache
 from itertools import product
 from pathlib import Path
-from types import SimpleNamespace
 
-from divicast.birth_chart import LifeStageMethod
+from divicast.birth_chart import HeuristicAnalysis, LifeStageMethod
 from divicast.birth_chart.analysis import BirthChartAnalyzer
 from divicast.birth_chart.analysis_enums import Geju
-from divicast.birth_chart.birth import ZhuInfo
-from divicast.birth_chart.output import _build_chart_analysis_output
+from divicast.birth_chart.details import PillarGroup, describe
 from divicast.entities.ganzhi import SixtyJiazi
-from divicast.entities.pillars import FourPillars
 from tests.bazi_calendar_audit import sexagenary, witness_dates
 
 FIXTURE = Path(__file__).parent / "fixtures" / "bazi_analysis_outputs.csv"
@@ -63,15 +60,15 @@ def coverage(rows):
 @lru_cache(maxsize=1200)
 def _column(index, master, method):
     # The analyzer only reads these columns. It does not consult shensha, gender or calendar data.
-    return ZhuInfo(CYCLE[index], day_master=master, shensha=(), stage_method=method)
+    return describe(CYCLE[index], master, method)
 
 
 def _collect_values(values, analysis):
     # Read the report precision, including rounding, rather than storing raw floats.
-    report = _build_chart_analysis_output(analysis)
+    report = HeuristicAnalysis.from_analysis(analysis)
     values["wuxing.total_score"].add(report.wuxing.total_score)
     for element, item in report.wuxing.items.items():
-        for field in ("count", "score", "percentage", "balance_label"):
+        for field in ("stem_and_hidden_count", "score", "percentage", "balance_label"):
             values[f"wuxing.items.{element}.{field}"].add(getattr(item, field))
     for field in (
         "support_score",
@@ -85,7 +82,7 @@ def _collect_values(values, analysis):
         values[f"strength.{field}"].add(getattr(report.strength, field))
     for root in report.strength.day_master_roots:
         values["strength.day_master_roots[].score"].add(root.score)
-    for field in ("ten_god_scores", "ten_god_family_scores"):
+    for field in ("scores", "family_scores"):
         for label, score in getattr(report.ten_god, field).items():
             values[f"ten_god.{field}.{label}"].add(score)
 
@@ -94,20 +91,18 @@ def _scan_year(job):
     y, collect_values = job
     values = defaultdict(set)
     analyzer = BirthChartAnalyzer()
-    chart = SimpleNamespace()
     first = {}
     for m in range(12):
         dates = witness_dates(y, m)
         month = (12 * y + 2 + m) % 60
         for day, method in product(range(60), LifeStageMethod):
             master = CYCLE[day].gan
-            chart.yearzhu, chart.monthzhu, chart.dayzhu = (_column(i, master, method) for i in (y, month, day))
+            year_col, month_col, day_col = (_column(i, master, method) for i in (y, month, day))
             # Midnight rollover admits 12 ordinary hour pillars plus late Zi.
             # The 23:00 rule adds no distinct four-pillar combinations to this set.
             for h in range(13):
                 hour = (day * 12 + h) % 60
-                chart.bihourzhu = _column(hour, master, method)
-                chart.pillars = FourPillars(CYCLE[y], CYCLE[month], CYCLE[day], CYCLE[hour])
+                chart = PillarGroup(year_col, month_col, day_col, _column(hour, master, method))
                 result = analyzer.analyze(chart)
                 if collect_values:
                     _collect_values(values, result)
@@ -121,7 +116,7 @@ def _scan_year(job):
                     row = (
                         birth.isoformat(timespec="hours"),
                         method.value,
-                        str(chart.pillars),
+                        str(chart),
                         pattern,
                         str(result.strength.day_master_strength),
                         result.strength.day_master_root_count,

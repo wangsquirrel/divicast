@@ -293,12 +293,12 @@ class TestShenshaAudit(unittest.TestCase):
     def check_hits(self, chart, rules):
         expected = _expected(tuple(map(str, chart.pillars)), chart.gender, rules)
         actual = [(str(h.star), h.sources, h.target, h.basis, h.matched) for h in chart.natal.shensha]
-        # 同星同柱按来源分别保留，漏报、重复和错配都应失败。旧接口才按名称去重。
+        # 同星同柱按来源分别保留，漏报、重复和错配都应失败。同时校验标准输出。
         self.assertCountEqual(actual, expected)
-        columns = (chart.yearzhu, chart.monthzhu, chart.dayzhu, chart.bihourzhu)
-        for pos, column in zip(COLUMNS, columns, strict=True):
-            names = {name for name, _, target, _, _ in expected if target == pos}
-            self.assertCountEqual([str(v) for v in column.shensha], names, pos)
+        exported = chart.natal.to_dict(include={"shensha"})["shensha"]
+        self.assertCountEqual(
+            [(e["star"], tuple(e["sources"]), e["target"], e["basis"], e["matched"]) for e in exported], expected
+        )
 
     def test_all_names_and_positions_on_real_birth_times(self):
         seen = set()

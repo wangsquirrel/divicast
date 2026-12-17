@@ -3,7 +3,8 @@ import unittest
 from dataclasses import FrozenInstanceError
 from itertools import product
 
-from divicast.birth_chart.birth import ZhuInfo
+from divicast.birth_chart import LifeStageMethod
+from divicast.birth_chart.details import describe
 from divicast.entities.ganzhi import Dizhi, Nayin, SixtyJiazi, Tiangan
 from divicast.entities.protocols import HasGanzhi
 
@@ -118,27 +119,27 @@ class TestSixtyJiazi(unittest.TestCase):
 
     def test_chart_pillar_reuses_a_validated_value(self) -> None:
         value = SixtyJiazi.parse("甲子")
-        zhu = ZhuInfo(value, day_master=Tiangan.Jia, shensha=())
-        self.assertIs(value, zhu.sixty_jiazi)
+        zhu = describe(value, Tiangan.Jia, LifeStageMethod.TEN_STEMS)
+        self.assertEqual(value, zhu.ganzhi)
         self.assertIs(Tiangan.Jia, zhu.gan)
         self.assertIs(Dizhi.Zi, zhu.zhi)
         self.assertIs(Nayin.HaiZhongJin, zhu.nayin)
-        self.assertEqual((Dizhi.Xu, Dizhi.Hai), zhu.kongwang)
+        self.assertEqual((Dizhi.Xu, Dizhi.Hai), zhu.xun_void)
         for invalid in ("甲子", "甲丑", (Tiangan.Jia, Dizhi.Zi), None):
             with self.subTest(value=invalid), self.assertRaises(TypeError):
-                ZhuInfo(invalid, day_master=Tiangan.Jia, shensha=())
+                describe(invalid, Tiangan.Jia, LifeStageMethod.TEN_STEMS)
 
     def test_chart_pillar_cannot_override_its_ganzhi_or_derived_values(self) -> None:
-        zhu = ZhuInfo(SixtyJiazi.parse("甲子"), day_master=Tiangan.Jia, shensha=())
+        zhu = describe(SixtyJiazi.parse("甲子"), Tiangan.Jia, LifeStageMethod.TEN_STEMS)
         for name, replacement in (
-            ("sixty_jiazi", SixtyJiazi.parse("乙丑")),
+            ("ganzhi", SixtyJiazi.parse("乙丑")),
             ("gan", Tiangan.Yi),
             ("zhi", Dizhi.Chou),
             ("nayin", Nayin.LuZhongHuo),
-            ("kongwang", (Dizhi.Zi, Dizhi.Chou)),
+            ("xun_void", (Dizhi.Zi, Dizhi.Chou)),
         ):
             with self.subTest(attribute=name):
-                with self.assertRaises(AttributeError):
+                with self.assertRaises((AttributeError, TypeError)):
                     setattr(zhu, name, replacement)
-                with self.assertRaises(AttributeError):
+                with self.assertRaises((AttributeError, TypeError)):
                     delattr(zhu, name)

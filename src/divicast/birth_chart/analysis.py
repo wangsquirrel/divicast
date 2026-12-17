@@ -15,51 +15,37 @@ from .analysis_models import (
     WuxingAnalysis,
 )
 from .geju import analyze_geju
-from .relation_models import (
-    RelationAnalysis,
-    RelationEvent,
-    RelationOutcome,
-    RelationOutcomeKind,
-    RelationParticipant,
-)
-from .relations import NATAL_POSITIONS, find_relations
 
 if TYPE_CHECKING:
-    from .birth import BirthChart
+    from .details import PillarGroup
 
 
 class BirthChartAnalyzer:
     """命盘分析器: 读取命盘并依次产出各分析主题结果。"""
 
-    def analyze(self, birth_chart: BirthChart, analysis: ChartAnalysis | None = None) -> ChartAnalysis:
+    def analyze(self, columns: PillarGroup) -> ChartAnalysis:
         """总分析入口: 按主题顺序填充统一分析结构。"""
 
-        target = analysis if analysis is not None else ChartAnalysis()
-        target.wuxing = self.analyze_wuxing(birth_chart)
-        target.ten_god = self.analyze_tengod(birth_chart)
-        target.strength = self.analyze_strength(birth_chart)
+        target = ChartAnalysis()
+        target.wuxing = self.analyze_wuxing(columns)
+        target.ten_god = self.analyze_tengod(columns)
+        target.strength = self.analyze_strength(columns)
         target.favorability = self.analyze_favorability(
-            birth_chart,
+            columns,
             target.wuxing,
             target.strength,
         )
-        target.relations = self.analyze_relations(birth_chart)
-        target.geju = self.analyze_geju(birth_chart, target)
+        target.geju = self.analyze_geju(columns, target)
         return target
 
-    def analyze_wuxing(self, birth_chart: BirthChart) -> WuxingAnalysis:
+    def analyze_wuxing(self, columns: PillarGroup) -> WuxingAnalysis:
         """五行分析主题: 读取命盘并填充五行数量、分值与月令信息。"""
 
         result = WuxingAnalysis()
-        day_master = birth_chart.dayzhu.gan
-        month_zhi_wuxing = birth_chart.monthzhu.zhi.wuxing
+        day_master = columns.day.gan
+        month_zhi_wuxing = columns.month.zhi.wuxing
 
-        pillars = [
-            (Zhu.YEAR, birth_chart.yearzhu),
-            (Zhu.MONTH, birth_chart.monthzhu),
-            (Zhu.DAY, birth_chart.dayzhu),
-            (Zhu.HOUR, birth_chart.bihourzhu),
-        ]
+        pillars = zip(Zhu, columns, strict=True)
 
         for pillar_name, zhu in pillars:
             stem_weight = PILLAR_STEM_WEIGHTS[pillar_name]
@@ -68,9 +54,9 @@ class BirthChartAnalyzer:
             result.items[stem_element].score += stem_weight
 
             branch_weight = PILLAR_BRANCH_WEIGHTS[pillar_name]
-            for canggan in zhu.canggan:
-                canggan_weight = branch_weight * CANGGAN_WEIGHTS[canggan.canggan_type]
-                canggan_element = canggan.gan.wuxing
+            for canggan in zhu.hidden_stems:
+                canggan_weight = branch_weight * CANGGAN_WEIGHTS[canggan.role]
+                canggan_element = canggan.stem.wuxing
                 result.items[canggan_element].count += 1
                 result.items[canggan_element].score += canggan_weight
         result.items[month_zhi_wuxing].score += abs(_month_ling_bonus(day_master.wuxing, month_zhi_wuxing))
@@ -80,41 +66,35 @@ class BirthChartAnalyzer:
         result.strongest = max(result.items, key=lambda wx: result.items[wx].score)
         return result
 
-    def analyze_tengod(self, birth_chart: BirthChart) -> TenGodAnalysis:
+    def analyze_tengod(self, columns: PillarGroup) -> TenGodAnalysis:
         """十神分析主题: 读取命盘并填充十神及十神家族分布。"""
 
         result = TenGodAnalysis()
-        day_master = birth_chart.dayzhu.gan
-        pillars = [
-            (Zhu.YEAR, birth_chart.yearzhu),
-            (Zhu.MONTH, birth_chart.monthzhu),
-            (Zhu.DAY, birth_chart.dayzhu),
-            (Zhu.HOUR, birth_chart.bihourzhu),
-        ]
+        pillars = zip(Zhu, columns, strict=True)
 
         for pillar_name, zhu in pillars:
             stem_weight = PILLAR_STEM_WEIGHTS[pillar_name]
-            stem_shishen = day_master.get_shishen(zhu.gan)
+            stem_shishen = zhu.ten_god
             result.scores[stem_shishen] += stem_weight
             result.family_scores[TEN_GOD_FAMILIES[stem_shishen]] += stem_weight
 
             branch_weight = PILLAR_BRANCH_WEIGHTS[pillar_name]
-            for canggan in zhu.canggan:
-                canggan_weight = branch_weight * CANGGAN_WEIGHTS[canggan.canggan_type]
-                canggan_shishen = day_master.get_shishen(canggan.gan)
+            for canggan in zhu.hidden_stems:
+                canggan_weight = branch_weight * CANGGAN_WEIGHTS[canggan.role]
+                canggan_shishen = canggan.ten_god
                 family = TEN_GOD_FAMILIES[canggan_shishen]
                 result.scores[canggan_shishen] += canggan_weight
                 result.family_scores[family] += canggan_weight
 
         return result
 
-    def analyze_strength(self, birth_chart: BirthChart) -> StrengthAnalysis:
+    def analyze_strength(self, columns: PillarGroup) -> StrengthAnalysis:
         """旺衰分析主题: 读取命盘并填充扶抑、通根和日主强弱。"""
 
         result = StrengthAnalysis()
-        day_master = birth_chart.dayzhu.gan
+        day_master = columns.day.gan
         day_master_wuxing = day_master.wuxing
-        month_zhi_wuxing = birth_chart.monthzhu.zhi.wuxing
+        month_zhi_wuxing = columns.month.zhi.wuxing
         month_ling_family = _family_for_element(day_master_wuxing, month_zhi_wuxing)
 
         roots: list[RootInfo] = []
@@ -122,22 +102,17 @@ class BirthChartAnalyzer:
         support_score = 0.0
         opposition_score = 0.0
 
-        pillars = [
-            (Zhu.YEAR, birth_chart.yearzhu),
-            (Zhu.MONTH, birth_chart.monthzhu),
-            (Zhu.DAY, birth_chart.dayzhu),
-            (Zhu.HOUR, birth_chart.bihourzhu),
-        ]
+        pillars = zip(Zhu, columns, strict=True)
 
         for pillar_name, zhu in pillars:
             stem_weight = PILLAR_STEM_WEIGHTS[pillar_name]
-            stem_shishen = day_master.get_shishen(zhu.gan)
+            stem_shishen = zhu.ten_god
             if TEN_GOD_FAMILIES[stem_shishen] in ("比劫", "印星"):
                 support_score += stem_weight
             else:
                 opposition_score += stem_weight
 
-            phase_weight = ZHANGSHENG_WEIGHTS.get(zhu.xingyun, 0.0)
+            phase_weight = ZHANGSHENG_WEIGHTS.get(zhu.day_master_stage, 0.0)
             if phase_weight:
                 if _is_supportive_element(day_master_wuxing, zhu.zhi.wuxing):
                     support_score += phase_weight * 0.6
@@ -145,10 +120,10 @@ class BirthChartAnalyzer:
                     opposition_score += phase_weight * 0.35
 
             branch_weight = PILLAR_BRANCH_WEIGHTS[pillar_name]
-            for canggan in zhu.canggan:
-                canggan_weight = branch_weight * CANGGAN_WEIGHTS[canggan.canggan_type]
-                canggan_element = canggan.gan.wuxing
-                canggan_shishen = day_master.get_shishen(canggan.gan)
+            for canggan in zhu.hidden_stems:
+                canggan_weight = branch_weight * CANGGAN_WEIGHTS[canggan.role]
+                canggan_element = canggan.stem.wuxing
+                canggan_shishen = canggan.ten_god
                 family = TEN_GOD_FAMILIES[canggan_shishen]
 
                 if family in ("比劫", "印星"):
@@ -162,8 +137,8 @@ class BirthChartAnalyzer:
                         RootInfo(
                             pillar=pillar_name,
                             branch=zhu.zhi,
-                            gan=canggan.gan,
-                            role=canggan.canggan_type,
+                            gan=canggan.stem,
+                            role=canggan.role,
                             score=root_value,
                         )
                     )
@@ -199,14 +174,14 @@ class BirthChartAnalyzer:
 
     def analyze_favorability(
         self,
-        birth_chart: BirthChart,
+        columns: PillarGroup,
         wuxing_analysis: WuxingAnalysis,
         strength_analysis: StrengthAnalysis,
     ) -> FavorabilityAnalysis:
         """喜忌分析主题: 根据旺衰和五行分布填充喜用忌神。"""
 
         result = FavorabilityAnalysis()
-        day_master_wuxing = birth_chart.dayzhu.gan.wuxing
+        day_master_wuxing = columns.day.gan.wuxing
         strength = strength_analysis.day_master_strength
         if strength is None:
             return result
@@ -223,38 +198,10 @@ class BirthChartAnalyzer:
         result.taboo_element = unfavorable_elements[0] if unfavorable_elements else None
         return result
 
-    def analyze_relations(self, birth_chart: BirthChart) -> RelationAnalysis:
-        """关系分析主题: 读取命盘并填充四柱之间的核心干支关系。"""
-
-        pillars = dict(zip(NATAL_POSITIONS, (
-            birth_chart.yearzhu, birth_chart.monthzhu, birth_chart.dayzhu, birth_chart.bihourzhu,
-        ), strict=True))
-        result = RelationAnalysis()
-        # 旧分析和标准输出只含原有关系类型。新查询另外提供半合和拱合。
-        for event in find_relations(
-            {pos: column.gan for pos, column in pillars.items()},
-            {pos: column.zhi for pos, column in pillars.items()},
-            include_partial=False,
-        ):
-            outcome = None
-            if event.element is not None:
-                kind = RelationOutcomeKind.HUA_CANDIDATE if len(event.positions) == 2 else RelationOutcomeKind.JU
-                outcome = RelationOutcome(kind, event.element)
-            result.add_event(RelationEvent(
-                pattern=event.pattern,
-                participants=[
-                    RelationParticipant(Zhu[pos.name], event.pattern.position_kind, value)
-                    for pos, value in zip(event.positions, event.values, strict=True)
-                ],
-                outcome=outcome,
-                qualifier=event.qualifier,
-            ))
-        return result
-
-    def analyze_geju(self, birth_chart: BirthChart, analysis: ChartAnalysis) -> GejuAnalysis:
+    def analyze_geju(self, columns: PillarGroup, analysis: ChartAnalysis) -> GejuAnalysis:
         """格局分析主题: 读取命盘并填充格局结果。"""
 
-        return analyze_geju(birth_chart, analysis)
+        return analyze_geju(columns, analysis)
 
 
 PILLAR_STEM_WEIGHTS = {
@@ -306,35 +253,8 @@ TEN_GOD_FAMILIES = {
 }
 
 
-def analyze_chart(birth_chart: BirthChart, analysis: ChartAnalysis | None = None) -> ChartAnalysis:
-    """总分析入口: 返回完整的统一分析结果。"""
-
-    return BirthChartAnalyzer().analyze(birth_chart, analysis)
-
-
-def analyze_wuxing(birth_chart: BirthChart, analysis: ChartAnalysis | None = None) -> WuxingAnalysis:
-    """五行分析主题: 读取命盘并返回五行结果。"""
-
-    result = BirthChartAnalyzer().analyze_wuxing(birth_chart)
-    if analysis is not None:
-        analysis.wuxing = result
-    return result
-
-
-def analyze_relations(
-    birth_chart: BirthChart,
-    analysis: ChartAnalysis | None = None,
-) -> RelationAnalysis:
-    """关系分析主题: 计算四柱之间的核心干支关系。"""
-
-    result = BirthChartAnalyzer().analyze_relations(birth_chart)
-    if analysis is not None:
-        analysis.relations = result
-    return result
-
-
-def determine_strength(analysis: ChartAnalysis) -> Strength | None:
-    return analysis.strength.day_master_strength
+def analyze_chart(columns: PillarGroup) -> ChartAnalysis:
+    return BirthChartAnalyzer().analyze(columns)
 
 
 def _resolve_strength(

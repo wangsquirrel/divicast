@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
+from .serialization import Serializable
+
 
 class DayRollover(StrEnum):
     MIDNIGHT = "00:00"
@@ -22,7 +24,7 @@ class LuckStartMethod(StrEnum):
 
 
 class MinorFortuneMethod(StrEnum):
-    """旧表龄推时柱、立春年一岁推时柱、男丙寅女壬申起一岁。"""
+    """按表龄推时柱、立春年一岁推时柱、男丙寅女壬申起一岁。"""
 
     CHILD_LIMIT = "child_limit"
     HOUR_PILLAR = "hour_pillar"
@@ -74,7 +76,7 @@ class SanqiMethod(StrEnum):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, init=False)
-class BirthChartRules:
+class BirthChartRules(Serializable):
     """构造时接受枚举或相应的配置字符串。读取属性始终得到枚举或显式关闭的 None。"""
 
     # Pydantic 从 dataclass 字段读取默认值，构造函数复用同一组定义。
@@ -130,23 +132,3 @@ class BirthChartRules:
         set_rule("season", SeasonMethod, season)
         set_rule("tianyi", TianyiMethod, tianyi)
         set_rule("sanqi", SanqiMethod, sanqi)
-
-    def as_calc_rules(self) -> dict[str, str]:
-        """Labels for the legacy report. The default set of keys stays unchanged."""
-        labels = {
-            "zi_hour": "default_next_day" if self.day_rollover == DayRollover.ZI_HOUR else "lunar_sect2_day_same",
-            "minggong": str(self.minggong or "disabled"),
-            "minggua": str(self.minggua or "disabled"),
-            "luck_start_method": str(self.luck_start_method),
-        }
-        for key, default in (
-            ("minor_fortune", MinorFortuneMethod.CHILD_LIMIT),
-            ("taiyuan", TaiyuanMethod.MONTH_PILLAR),
-            ("life_stage", LifeStageMethod.TEN_STEMS),
-            ("tianyi", TianyiMethod.GENG_CHOU_WEI),
-            ("sanqi", SanqiMethod.ORDERED_OR_REVERSED),
-        ):
-            value = getattr(self, key)
-            if value != default:
-                labels[key] = value.value
-        return labels

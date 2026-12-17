@@ -92,24 +92,25 @@ if flow.major_cycle:
     print(flow.major_cycle.pillar, flow.year, flow.month)
 ```
 
-详见[排盘数据与 Python 接口](docs/bazi_chart_api.md)和[完整示例](examples/bazi_chart_api.py)。原有 JSON 报告仍用 `to_standard_format`。
+详见[排盘数据与 Python 接口](docs/bazi_chart_api.md)和[完整示例](examples/bazi_chart_api.py)。无参数的 `chart.report()` 返回出生、规则和原局。可用 `chart.natal.month.to_dict(include={"ganzhi", "ten_god"})` 选择字段。
 
 出生记录使用当地民用时间时，传记录所在的 IANA 时区。出生地工厂按出生瞬间判交节，按民用钟面或当地真太阳时定日时柱。
 
 ```python
 from datetime import UTC, datetime
 from divicast.birth_chart import BirthChart, BirthChartRules, Gender
-from divicast.birth_chart.output import to_standard_format
 
 chart = BirthChart.from_local_time(
     datetime(1990, 8, 15, 14, 30), Gender.Male, timezone="Asia/Shanghai",
     rules=BirthChartRules(luck_start_method="traditional_double_hours"),
 )
-output = to_standard_format(chart, datetime(2026, 3, 21, 4, 30, tzinfo=UTC))
-print(output.model_dump_json(exclude_none=True))
+report = chart.report(datetime(2026, 3, 21, 4, 30, tzinfo=UTC), cycle_count=3, flow_year=2026)
+print(report.to_json(indent=2))
 ```
 
-使用真太阳时请安装 `pip install "divicast[solar-time]"`，并传入 `day_hour_basis="apparent_solar"` 及出生地经度 `longitude`（东正西负）。已有归一化钟面的业务使用 `BirthChart.from_normalized_time(dt, gender)`，时间与目标时间均为 naive。原构造函数及 `BirthChart.create()` 仍兼容原有参数，已标记弃用。完整规则和迁移对照见[出生地时间与起运](docs/bazi_time_and_luck_design.md)。
+使用真太阳时请安装 `pip install "divicast[solar-time]"`，并传入 `day_hour_basis="apparent_solar"` 及出生地经度 `longitude`（东正西负）。已有归一化钟面的业务使用 `BirthChart.from_normalized_time(dt, gender)`，时间与目标时间均为 naive。时间与选节见[出生地时间与起运](docs/bazi_time_and_luck_design.md)。
+
+**八字报告 1.0 是破坏性变更。** 原构造函数、`BirthChart.create()`、`to_standard_format()` 和旧 JSON 字段已移除。使用两个工厂和 `chart.report()`。见[字段迁移](docs/bazi_chart_api.md#7-与旧版的差异)、[JSON Schema](src/divicast/birth_chart/schema.json)和[完整报告示例](examples/bazi_example.py)。六爻接口不受影响。
 
 领域符号、干支、四柱及 Python API 的调整见[领域对象与迁移说明](docs/domain_values.md)。
 当前已确认的规则缺陷和后续改进项见[已知问题](docs/known_issues.md)。

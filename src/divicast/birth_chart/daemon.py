@@ -1,4 +1,5 @@
-"""命盘神煞。保留每条查法的来源，兼容输出按柱去重。"""
+"""命盘神煞。每条独立查法保留参照柱、落柱和依据。"""
+
 from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import combinations
@@ -9,28 +10,28 @@ from ..entities.pillars import FourPillars
 from ..entities.wuxing import YinYang
 from .relations import NATAL_POSITIONS, PillarPosition
 from .rules import SanqiMethod, TianyiMethod
+from .serialization import Serializable, Symbol
 
 _STARS = {star.chinese_name: star for star in Daemon}
 
 
 @dataclass(frozen=True, slots=True)
-class ShenshaHit:
+class ShenshaHit(Serializable):
     """一条命中。相同神煞的不同来源各占一条。"""
 
-    star: Daemon
+    star: Symbol[Daemon]
     target: PillarPosition
     sources: tuple[PillarPosition, ...]
     basis: str
     matched: str
 
 
-def build_pillar_shensha(pillars: FourPillars, gender: Gender) -> list[list[Daemon]]:
-    return collect_shensha(pillars, gender, TianyiMethod.GENG_CHOU_WEI)[0]
-
-
 def collect_shensha(
-    pillars: FourPillars, gender: Gender, tianyi: TianyiMethod, sanqi: SanqiMethod = SanqiMethod.ORDERED_OR_REVERSED,
-) -> tuple[list[list[Daemon]], tuple[ShenshaHit, ...]]:
+    pillars: FourPillars,
+    gender: Gender,
+    tianyi: TianyiMethod,
+    sanqi: SanqiMethod = SanqiMethod.ORDERED_OR_REVERSED,
+) -> tuple[ShenshaHit, ...]:
     """沿用各规则原有的查询范围。年日均可起查时分别保留命中。"""
     columns = tuple(map(str, pillars))
     year, month, day, hour = columns
@@ -42,14 +43,12 @@ def collect_shensha(
     day_basis = f"日干{day_stem}"
     sound_basis = f"年柱纳音{pillars.year.get_nayin()}"
     hits: list[ShenshaHit] = []
-    names: list[set[str]] = [set() for _ in columns]
 
     def add(i: int, name: str | None, source: int | tuple[int, ...], basis: str, matched: str) -> None:
         if name:
             indices = (source,) if isinstance(source, int) else source
             sources = tuple(NATAL_POSITIONS[index] for index in indices)
             hits.append(ShenshaHit(_STARS[name], NATAL_POSITIONS[i], sources, basis, matched))
-            names[i].add(name)
 
     def by_stem(i: int, name: str, table: dict[str, str]) -> None:
         zhi = columns[i][1]
@@ -59,7 +58,6 @@ def collect_shensha(
                 add(i, name, j, f"{'年' if j == 0 else '日'}干{stem}", zhi)
 
     tianyi_table = TIANYIGUIREN_MAP if tianyi == TianyiMethod.GENG_CHOU_WEI else {**TIANYIGUIREN_MAP, "庚": "寅午"}
-    # 保留旧实现向按柱集合写入名称的顺序，避免同一进程内改变已有快照。
     for i, gz in enumerate(columns):
         gan, zhi = gz[0], gz[1]
         by_stem(i, "天乙贵人", tianyi_table)
@@ -91,7 +89,12 @@ def collect_shensha(
             if table[day_stem] == gz:
                 add(i, name, 2, day_basis, gz)
         for rule in (
-            grab_zaisha, grab_guchen, grab_guasu, grab_hongluan, grab_tianxi, grab_goujiaosha,
+            grab_zaisha,
+            grab_guchen,
+            grab_guasu,
+            grab_hongluan,
+            grab_tianxi,
+            grab_goujiaosha,
         ):
             add(i, rule(year[1], zhi), 0, year_basis, zhi)
         yuanchen = grab_yuanchen(pillars.year.gan.yinyang, year[1], gender.yinyang, zhi)
@@ -141,7 +144,7 @@ def collect_shensha(
     add(2, grab_gonglu(day, hour), (2, 3), f"日柱{day}、时柱{hour}", day)
     add(2, grab_jinshenx(day), 2, f"日柱{day}", day)
     add(3, grab_gejiaosha(day_branch, hour[1]), 2, f"日支{day_branch}", hour[1])
-    return [[_STARS[name] for name in row] for row in names], tuple(hits)
+    return tuple(hits)
 
 
 NAYIN_WUXING = {

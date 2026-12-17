@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
-from tyme4py.eightchar import ChildLimit, ChildLimitInfo
+from pydantic import Field
+from tyme4py.eightchar import ChildLimitInfo
 from tyme4py.eightchar.provider.impl import (
     DefaultChildLimitProvider,
     LunarSect1ChildLimitProvider,
@@ -21,8 +22,11 @@ from ..entities.misc import Gender
 from ..entities.pillars import FourPillars
 from .details import PillarDetails, describe
 from .local_time import UTC8
-from .rules import BirthChartRules, LifeStageMethod, LuckStartMethod, MinorFortuneMethod
+from .relations import FlowRelations, PillarPosition, Relation, RelationScope, dynamic_relations
+from .rules import BirthChartRules, LuckStartMethod, MinorFortuneMethod
+from .serialization import Serializable, value_config, when
 from .terms import (
+    CalendarInstant,
     CalendarTime,
     TermInstant,
     calendar_clock,
@@ -71,7 +75,7 @@ class LuckSchedule:
         birth: SolarTime,
         pillars: FourPillars,
         gender: Gender,
-        method: LuckStartMethod | None,
+        method: LuckStartMethod,
         *,
         microsecond: int,
     ) -> LuckSchedule:
@@ -81,14 +85,10 @@ class LuckSchedule:
             jie = jie.next(2)
         if method == LuckStartMethod.LUNAR_MINUTES:
             return cls(forward, _minute_timing(birth, jie, microsecond), jie)
-        if method is None:
-            # 旧构造入口仍允许外部定制起运器，无需为 ChildLimit 重新排盘或写入全局日界。
-            provider = ChildLimit.provider
-        else:
-            provider = {
-                LuckStartMethod.TYME_SECONDS: DefaultChildLimitProvider,
-                LuckStartMethod.TRADITIONAL_DOUBLE_HOURS: LunarSect1ChildLimitProvider,
-            }[method]()
+        provider = {
+            LuckStartMethod.TYME_SECONDS: DefaultChildLimitProvider,
+            LuckStartMethod.TRADITIONAL_DOUBLE_HOURS: LunarSect1ChildLimitProvider,
+        }[method]()
         return cls(forward, provider.get_info(birth, jie), jie)
 
 
@@ -99,7 +99,7 @@ class LuckPhase(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class LuckOffset:
+class LuckOffset(Serializable):
     years: int
     months: int
     days: int
@@ -108,19 +108,21 @@ class LuckOffset:
 
 
 @dataclass(frozen=True, slots=True)
-class MajorCycle:
+class MajorCycle(Serializable):
     """第 number 步为 [start_at, end_at)。表内年份和年龄为首末编号，均含端点。"""
 
-    number: int
+    number: Annotated[int, Field(ge=1)]
     pillar: PillarDetails
-    start_at: CalendarTime
-    end_at: CalendarTime | None
+    start_at: CalendarInstant
+    end_at: CalendarInstant | None
     year_range: tuple[int, int]
     age_range: tuple[int, int]
 
 
 @dataclass(frozen=True, slots=True)
-class FlowYear:
+class FlowYear(Serializable):
+    """按立春年编号的流年柱、小运与表龄。出生当年的小运只在出生后生效。"""
+
     year: int
     pillar: PillarDetails
     minor: PillarDetails
@@ -128,19 +130,63 @@ class FlowYear:
 
 
 @dataclass(frozen=True, slots=True)
-class ChildhoodYear:
+class ChildhoodYear(Serializable):
+    """出生至首运间按立春切分的一个区间。"""
+
     annual: FlowYear
-    start_at: CalendarTime
-    end_at: CalendarTime
+    start_at: CalendarInstant
+    end_at: CalendarInstant
 
 
 @dataclass(frozen=True, slots=True)
-class FlowMonth:
-    index: int
+class FlowMonth(Serializable):
+    """十二节月之一。按 start.at 至 end.at 判断归属，calendar_start 是历日。"""
+
+    index: Annotated[int, Field(ge=1, le=12)]
     pillar: PillarDetails
     start: TermInstant
     end: TermInstant
     calendar_start: date
+
+
+@dataclass(frozen=True, slots=True)
+class LuckStart(Serializable):
+    """起运顺逆、所选节令、折算间隔、实际交首运时刻与表龄。"""
+
+    forward: bool
+    birth_flow_year: int
+    selected_jie: TermInstant
+    start_offset: LuckOffset
+    start_at: CalendarInstant
+    start_age: int
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodSegment(Serializable):
+    """左闭右开的流年分段，major_cycle 保留该步大运的真实交运边界。"""
+
+    __pydantic_config__ = value_config(
+        when("phase", "before_birth", major_cycle={"type": "null"}),
+        when("phase", "childhood", major_cycle={"type": "null"}),
+        when("phase", "major", major_cycle={"type": "object"}),
+        {"properties": {"relations": {"properties": {"through": {"const": "flow_year"}}}}},
+    )
+    start_at: CalendarInstant
+    end_at: CalendarInstant
+    phase: LuckPhase
+    major_cycle: MajorCycle | None
+    relations: FlowRelations
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodDetails(Serializable):
+    """从本年立春到下年立春的全年排盘，按出生和交运时刻分段，并列十二流月。"""
+
+    annual: FlowYear
+    start_at: CalendarInstant
+    end_at: CalendarInstant
+    segments: Annotated[tuple[PeriodSegment, ...], Field(min_length=1)]
+    months: Annotated[tuple[FlowMonth, ...], Field(min_length=12, max_length=12)]
 
 
 def _clock_key(value: CalendarTime) -> tuple[int, int, int, time]:
@@ -172,20 +218,26 @@ class LuckTimeline:
     birth_flow_year: int
     forward: bool
     selected_jie: TermInstant
-    start_at: CalendarTime
+    start_at: CalendarInstant
     start_offset: LuckOffset
     gender: Gender
     pillars: FourPillars
-    rules: BirthChartRules | None = field(repr=False)
+    rules: BirthChartRules = field(repr=False)
 
     @classmethod
     def _from_chart(cls, chart: BirthChart) -> LuckTimeline:
-        schedule = chart._luck
+        schedule = LuckSchedule.calculate(
+            chart._solar_time,
+            chart.pillars,
+            chart.gender,
+            chart.rules.luck_start_method,
+            microsecond=chart.birth_datetime.microsecond,
+        )
         timing = schedule.timing
         zone = UTC8 if chart.time_context else None
-        birth = chart.time_context.instant_utc.astimezone(UTC8) if chart.time_context else chart.birth_datetime
+        birth = chart.time_context.calendar_at if chart.time_context else chart.birth_datetime
         # 分钟法折算的是整小时偏移，叠加后出生时刻的微秒保持不变。
-        by_minutes = chart.rules is not None and chart.rules.luck_start_method == LuckStartMethod.LUNAR_MINUTES
+        by_minutes = chart.rules.luck_start_method == LuckStartMethod.LUNAR_MINUTES
         start = calendar_datetime(timing.get_end_time(), zone, microsecond=birth.microsecond if by_minutes else 0)
         # 其他折算法的零间隔也从实际出生瞬间起算。
         if start == birth.replace(microsecond=0):
@@ -213,9 +265,14 @@ class LuckTimeline:
         """表龄。实际折算间隔见 start_offset。"""
         return self.start_at.year - self.birth_at.year + 1
 
+    @property
+    def start(self) -> LuckStart:
+        return LuckStart(
+            self.forward, self.birth_flow_year, self.selected_jie, self.start_offset, self.start_at, self.start_age
+        )
+
     def _describe(self, pillar: SixtyJiazi) -> PillarDetails:
-        method = self.rules.life_stage if self.rules else LifeStageMethod.TEN_STEMS
-        return describe(pillar, self.pillars.day.gan, method)
+        return describe(pillar, self.pillars.day.gan, self.rules.life_stage)
 
     def _step(self, pillar: SixtyJiazi, step: int) -> PillarDetails:
         step = step if self.forward else -step
@@ -256,7 +313,7 @@ class LuckTimeline:
         return LuckPhase.MAJOR, current, following
 
     def _minor(self, year: int) -> PillarDetails:
-        method = self.rules.minor_fortune if self.rules else MinorFortuneMethod.CHILD_LIMIT
+        method = self.rules.minor_fortune
         if method == MinorFortuneMethod.CHILD_LIMIT:
             return self._step(self.pillars.hour, year - self.birth_at.year + 1)
         elapsed = year - self.birth_flow_year
@@ -317,3 +374,31 @@ class LuckTimeline:
             )
             start = end
         return tuple(results)
+
+    def period(self, year: int) -> PeriodDetails:
+        """按立春取全年，按出生、交运时刻分段。每段的关系只计算至流年。"""
+        if type(year) is not int or not max(1, self.birth_flow_year) <= year < datetime.max.year:
+            raise ValueError("flow_year must be between max(1, birth_flow_year) and 9998")
+        annual = self.annual(year)
+        months = self.flow_months(year)
+        begin, end = months[0].start.at, months[-1].end.at
+        segments = []
+        left = begin
+        through: RelationScope = PillarPosition.FLOW_YEAR
+        while _clock_key(left) < _clock_key(end):
+            phase, active, _ = self._cycle_at(left)
+            if phase == LuckPhase.BEFORE_BIRTH:
+                boundary: CalendarTime | None = self.birth_at
+                events: tuple[Relation, ...] = ()
+            else:
+                boundary = active.end_at if active else self.start_at
+                events = dynamic_relations(
+                    self.pillars,
+                    active.pillar.ganzhi if active else None,
+                    annual.pillar.ganzhi,
+                    through=through,
+                )
+            right = min(boundary, end, key=_clock_key) if boundary is not None else end
+            segments.append(PeriodSegment(left, right, phase, active, FlowRelations(through, events)))
+            left = right
+        return PeriodDetails(annual, begin, end, tuple(segments), months)

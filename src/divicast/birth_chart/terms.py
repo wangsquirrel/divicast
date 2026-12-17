@@ -3,13 +3,16 @@
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from enum import StrEnum
-from typing import ClassVar
+from typing import Annotated, Literal
 
+from pydantic import PlainSerializer
 from tyme4py.solar import SolarTerm, SolarTime
 
 from ..entities.ganzhi import Dizhi, Tiangan
 from ..entities.wuxing import Wuxing
+from .local_time import CivilDateTime
 from .rules import MonthCommanderMethod, SeasonMethod
+from .serialization import Serializable, Symbol, computed_property
 
 
 def _julian_only_leap_year(year: int) -> bool:
@@ -17,16 +20,17 @@ def _julian_only_leap_year(year: int) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
-class JulianLeapTime:
+class JulianLeapTime(Serializable):
     """儒略历有、Python datetime 无法表示的世纪闰日。保留原日期和钟面，不移到相邻日期。"""
 
     year: int
-    clock: time
-    month: ClassVar[int] = 2
-    day: ClassVar[int] = 29
+    clock: Annotated[time, PlainSerializer(time.isoformat, return_type=str, when_used="json")]
+    calendar: Literal["julian"] = "julian"
+    month: Literal[2] = 2
+    day: Literal[29] = 29
 
     def __post_init__(self) -> None:
-        if not _julian_only_leap_year(self.year):
+        if not _julian_only_leap_year(self.year) or (self.calendar, self.month, self.day) != ("julian", 2, 29):
             raise ValueError("expected a Julian-only leap day")
 
     def timetz(self) -> time:
@@ -37,6 +41,7 @@ class JulianLeapTime:
 
 
 CalendarTime = datetime | JulianLeapTime
+CalendarInstant = CivilDateTime | JulianLeapTime
 
 
 def calendar_clock(year: int, month: int, day: int, clock: time) -> CalendarTime:
@@ -46,21 +51,21 @@ def calendar_clock(year: int, month: int, day: int, clock: time) -> CalendarTime
 
 
 @dataclass(frozen=True, slots=True)
-class TermInstant:
+class TermInstant(Serializable):
     name: str
-    at: CalendarTime
+    at: CalendarInstant
 
 
 @dataclass(frozen=True, slots=True)
-class MonthCommander:
+class MonthCommander(Serializable):
     """原表的用事段。艮土、坤土只定五行，戊己土同时保留两干。"""
 
     method: MonthCommanderMethod
     name: str
-    element: Wuxing
-    stems: tuple[Tiangan, ...]
-    start_at: CalendarTime
-    end_at: CalendarTime
+    element: Symbol[Wuxing]
+    stems: tuple[Symbol[Tiangan], ...]
+    start_at: CalendarInstant
+    end_at: CalendarInstant
 
 
 class SeasonalState(StrEnum):
@@ -72,18 +77,26 @@ class SeasonalState(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class SolarMonth:
+class SolarMonth(Serializable):
     """十二节划分的月令及查询时刻在其中的位置。end 为下月起点。"""
 
     start: TermInstant
     end: TermInstant
     current_term: TermInstant
-    elapsed: timedelta
-    remaining: timedelta
+    elapsed_seconds: float
+    remaining_seconds: float
     commander: MonthCommander | None
-    dominant_element: Wuxing
+    dominant_element: Symbol[Wuxing]
 
     @property
+    def elapsed(self) -> timedelta:
+        return timedelta(seconds=self.elapsed_seconds)
+
+    @property
+    def remaining(self) -> timedelta:
+        return timedelta(seconds=self.remaining_seconds)
+
+    @computed_property
     def within_bounds(self) -> bool:
         """历史历日和交节秒偶有偏差，此时不将司令强行归入某一段。"""
         return self.elapsed >= timedelta() and self.remaining > timedelta()
@@ -213,8 +226,8 @@ def solar_month(
         TermInstant(jie.get_name(), calendar_datetime(start, zone)),
         TermInstant(next_jie.get_name(), calendar_datetime(end, zone)),
         term_instant(term, zone),
-        elapsed,
-        remaining,
+        elapsed.total_seconds(),
+        remaining.total_seconds(),
         segment,
         dominant,
     )
