@@ -5,6 +5,14 @@ from enum import StrEnum
 from itertools import combinations
 from typing import Literal, cast, get_args
 
+from ..entities.branch_relations import (
+    DIZHI_HAI,
+    DIZHI_LIUHE,
+    DIZHI_PO,
+    DIZHI_SANHE,
+    DIZHI_SELF_XING,
+    PARTIAL_SANHE,
+)
 from ..entities.ganzhi import Dizhi, SixtyJiazi, Tiangan
 from ..entities.pillars import FourPillars
 from ..entities.wuxing import Wuxing
@@ -184,14 +192,14 @@ def find_relations(
             )
         if values[0].is_chong(values[1]):
             events.append(Relation(RelationPattern.DIZHI_LIU_CHONG, _participants(pair, values)))
-        if key in _DIZHI_LIUHE:
-            events.append(Relation(RelationPattern.DIZHI_LIU_HE, _participants(pair, values), _DIZHI_LIUHE[key]))
-        if key in _DIZHI_HAI:
+        if key in DIZHI_LIUHE:
+            events.append(Relation(RelationPattern.DIZHI_LIU_HE, _participants(pair, values), DIZHI_LIUHE[key]))
+        if key in DIZHI_HAI:
             events.append(Relation(RelationPattern.DIZHI_LIU_HAI, _participants(pair, values)))
-        if key in _DIZHI_PO:
+        if key in DIZHI_PO:
             events.append(Relation(RelationPattern.DIZHI_LIU_PO, _participants(pair, values)))
-        if key in _PARTIAL_SANHE:
-            missing, element = _PARTIAL_SANHE[key]
+        if key in PARTIAL_SANHE:
+            missing, element = PARTIAL_SANHE[key]
             if missing not in present:
                 # 子午卯酉为三合的中神。缺中神为拱合，含中神为半合。
                 kind = RelationPattern.DIZHI_GONG_HE if missing.num % 3 == 0 else RelationPattern.DIZHI_BAN_HE
@@ -200,15 +208,15 @@ def find_relations(
     for triple in combinations(branches, 3):
         group = tuple(branches[pos] for pos in triple)
         key = frozenset(group)
-        if key in _DIZHI_SANHE:
-            events.append(Relation(RelationPattern.DIZHI_SAN_HE, _participants(triple, group), _DIZHI_SANHE[key]))
+        if key in DIZHI_SANHE:
+            events.append(Relation(RelationPattern.DIZHI_SAN_HE, _participants(triple, group), DIZHI_SANHE[key]))
         if key in _DIZHI_SANHUI:
             events.append(Relation(RelationPattern.DIZHI_SAN_HUI, _participants(triple, group), _DIZHI_SANHUI[key]))
         if key in _DIZHI_SANXING:
             events.append(
                 Relation(RelationPattern.DIZHI_SAN_XING, _participants(triple, group), qualifier=_DIZHI_SANXING[key])
             )
-    for target in _DIZHI_SELF_XING:
+    for target in DIZHI_SELF_XING:
         matched = tuple(pos for pos, branch in branches.items() if branch == target)
         if len(matched) >= 2:
             events.append(
@@ -236,40 +244,6 @@ _TIANGAN_HE = {
     frozenset((Tiangan.Wu, Tiangan.Gui)): Wuxing.Fire,
 }
 
-_DIZHI_LIUHE = {
-    frozenset((Dizhi.Zi, Dizhi.Chou)): Wuxing.Earth,
-    frozenset((Dizhi.Yin, Dizhi.Hai)): Wuxing.Wood,
-    frozenset((Dizhi.Mou, Dizhi.Xu)): Wuxing.Fire,
-    frozenset((Dizhi.Chen, Dizhi.You)): Wuxing.Metal,
-    frozenset((Dizhi.Si, Dizhi.Shen)): Wuxing.Water,
-    frozenset((Dizhi.Wu, Dizhi.Wei)): Wuxing.Earth,
-}
-
-_DIZHI_HAI = {
-    frozenset((Dizhi.Zi, Dizhi.Wei)),
-    frozenset((Dizhi.Chou, Dizhi.Wu)),
-    frozenset((Dizhi.Yin, Dizhi.Si)),
-    frozenset((Dizhi.Mou, Dizhi.Chen)),
-    frozenset((Dizhi.Shen, Dizhi.Hai)),
-    frozenset((Dizhi.You, Dizhi.Xu)),
-}
-
-_DIZHI_PO = {
-    frozenset((Dizhi.Zi, Dizhi.You)),
-    frozenset((Dizhi.Mou, Dizhi.Wu)),
-    frozenset((Dizhi.Chen, Dizhi.Chou)),
-    frozenset((Dizhi.Wei, Dizhi.Xu)),
-    frozenset((Dizhi.Yin, Dizhi.Hai)),
-    frozenset((Dizhi.Si, Dizhi.Shen)),
-}
-
-_DIZHI_SANHE = {
-    frozenset((Dizhi.Shen, Dizhi.Zi, Dizhi.Chen)): Wuxing.Water,
-    frozenset((Dizhi.Hai, Dizhi.Mou, Dizhi.Wei)): Wuxing.Wood,
-    frozenset((Dizhi.Yin, Dizhi.Wu, Dizhi.Xu)): Wuxing.Fire,
-    frozenset((Dizhi.Si, Dizhi.You, Dizhi.Chou)): Wuxing.Metal,
-}
-
 _DIZHI_SANHUI = {
     frozenset((Dizhi.Hai, Dizhi.Zi, Dizhi.Chou)): Wuxing.Water,
     frozenset((Dizhi.Yin, Dizhi.Mou, Dizhi.Chen)): Wuxing.Wood,
@@ -285,12 +259,3 @@ _DIZHI_SANXING = {
 _DIZHI_PAIR_XING = {
     frozenset((Dizhi.Zi, Dizhi.Mou)): RelationQualifier.WU_LI_ZHI_XING,
 }
-
-_DIZHI_SELF_XING = {
-    Dizhi.Chen,
-    Dizhi.Wu,
-    Dizhi.You,
-    Dizhi.Hai,
-}
-
-_PARTIAL_SANHE = {group - {missing}: (missing, element) for group, element in _DIZHI_SANHE.items() for missing in group}
