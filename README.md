@@ -29,9 +29,11 @@ pip install .
 
 ## 快速上手
 
-以下是一个简单的六爻排盘示例：
+[示例导览](examples/README.md)按八字、六爻分别演示 Python 查询和完整 JSON 导出。
 
-[传统盘面示例](examples/sixline_example.py)与[六爻 Python 查询示例](examples/sixline_chart_api.py)分别演示整盘显示和按爻读取。
+### 六爻
+
+以下示例模拟三枚铜钱起卦，显示整盘并导出 JSON。
 
 ```python
 from divicast.sixline import DivinatorySymbol, rich_draw_divination, to_standard_format

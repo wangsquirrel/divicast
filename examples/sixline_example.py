@@ -1,20 +1,18 @@
-import datetime
+"""导出有完整时间和四柱的六爻标准报告。标准输出只有一份 JSON。"""
 
-from divicast.sixline import DivinatorySymbol, plain_draw_divination, rich_draw_divination, to_standard_format
+from datetime import datetime
 
-# 显式传入起卦时间。
-# 传入时间必须是调用方已经归一化好的排盘时间，并且必须是 naive datetime。
-d = DivinatorySymbol.from_line_values(
-    [7, 9, 6, 7, 6, 6],
-    now=datetime.datetime(2024, 6, 11, 14, 5, 0),
-    calc_rules={"zi_hour": "default_next_day"},
-)
+from divicast.sixline import DivinatorySymbol, to_standard_format
 
-# 用字面枚数录入同一组爻值可调用 DivinatorySymbol.from_coin_counts([2, 0, 3, 2, 3, 3], coin_side="text")。
-# 需要随机起卦时调用 DivinatorySymbol.cast_random()。省略 now 时使用当前北京时间（UTC+08:00）。
 
-rich_draw_divination(d)
-print(plain_draw_divination(d))
+def main() -> None:
+    # 已换算为北京时间。六次铜钱的字面数对应标准爻值 6、7、8、9、6、7。
+    chart = DivinatorySymbol.from_coin_counts([3, 2, 1, 0, 3, 2], coin_side="text", now=datetime(2026, 6, 8, 23, 30))
 
-print(to_standard_format(d).model_dump_json(exclude_none=True))
-# print(to_standard_format(d).model_json_schema())
+    # 现行六爻报告使用 Pydantic。程序内取字典用 report.model_dump(mode="json")。
+    report = to_standard_format(chart)
+    print(report.model_dump_json(indent=2))
+
+
+if __name__ == "__main__":
+    main()
