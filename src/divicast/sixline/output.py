@@ -1,4 +1,4 @@
-from typing import Annotated, Any, List, Literal, Optional, Self
+from typing import Annotated, Any, Literal, Self, cast
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 from rich.columns import Columns
@@ -7,17 +7,25 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from divicast.entities.trigram import Hexagram
-from divicast.time_utils import CalendarConvention
-from divicast.sixline.casting import CastingInput, _json_integer_array, _legacy_codes, check_legacy_code
+from divicast.sixline.casting import (
+    CastingInput,
+    GregorianTime,
+    HexagramCast,
+    NumberCast,
+    YarrowCast,
+    _json_integer_array,
+    _legacy_codes,
+    check_legacy_code,
+)
 from divicast.sixline.divinatory_symbol import DivinatorySymbol
+from divicast.time_utils import CalendarConvention
 
 
 class ShenSha(BaseModel):
     """神煞信息"""
 
     name: str = Field(description="神煞名称，如天乙贵人、驿马、桃花等")
-    zhi: List[str] = Field(description="该神煞对应的地支列表")
+    zhi: list[str] = Field(description="该神煞对应的地支列表")
 
 
 class Fushen(BaseModel):
@@ -37,10 +45,10 @@ class HexagramYao(BaseModel):
     zhi: str = Field(description="地支")
     wuxing: str = Field(description="五行属性（金、木、水、火、土）")
     line: str = Field(description="爻象（⚊阳爻，⚋阴爻）")
-    is_subject: Optional[bool] = Field(None, description="是否为世爻")
-    is_object: Optional[bool] = Field(None, description="是否为应爻")
-    is_changed: Optional[bool] = Field(None, description="是否为摇卦所得的明动爻；不表示日冲暗动，变卦同位不设置此值")
-    fushen: Optional[Fushen] = Field(None, description="该爻下的伏神；无则为null，exclude_none序列化时省略")
+    is_subject: bool | None = Field(None, description="是否为世爻")
+    is_object: bool | None = Field(None, description="是否为应爻")
+    is_changed: bool | None = Field(None, description="是否为摇卦所得的明动爻；不表示日冲暗动，变卦同位不设置此值")
+    fushen: Fushen | None = Field(None, description="该爻下的伏神；无则为null，exclude_none序列化时省略")
 
 
 class YaoDetail(BaseModel):
@@ -56,9 +64,9 @@ def _sixline_output_schema() -> dict[str, Any]:
     matches = []
     for position in range(6):
         for code in range(4):
-            legacy = {"prefixItems": [{}] * position + [{"const": code}]}
-            standard = {"prefixItems": [{}] * position + [{"const": code + 6}]}
-            text_count = {"prefixItems": [{}] * position + [{"const": 3 - code}]}
+            legacy: dict[str, Any] = {"prefixItems": [{}] * position + [{"const": code}]}
+            standard: dict[str, Any] = {"prefixItems": [{}] * position + [{"const": code + 6}]}
+            text_count: dict[str, Any] = {"prefixItems": [{}] * position + [{"const": 3 - code}]}
             matches.append({
                 "if": {"properties": {"yaogua": legacy}},
                 "then": {"properties": {
@@ -85,13 +93,13 @@ class StandardDivinatorySymbolOutput(BaseModel):
 
     model_config = ConfigDict(json_schema_extra=_sixline_output_schema())
 
-    yaogua: Annotated[List[Annotated[int, Field(strict=True, ge=0, le=3)]], BeforeValidator(_json_integer_array)] = Field(
+    yaogua: Annotated[list[Annotated[int, Field(strict=True, ge=0, le=3)]], BeforeValidator(_json_integer_array)] = Field(
         min_length=6,
         max_length=6,
         description="旧版 divicast 编码，初爻到上爻：0老阴、1少阳、2少阴、3老阳；不是传统字面枚数",
     )
     # Optional when reading old JSON; new factory output always fills these fields.
-    line_values: List[Literal[6, 7, 8, 9]] | None = Field(
+    line_values: list[Literal[6, 7, 8, 9]] | None = Field(
         default=None, min_length=6, max_length=6, description="标准爻值，初爻到上爻：6老阴、7少阳、8少阴、9老阳"
     )
     casting: CastingInput | None = Field(default=None, description="输入口径与原始记录；旧JSON缺失时不推断来源")
@@ -102,9 +110,9 @@ class StandardDivinatorySymbolOutput(BaseModel):
     richen: str = Field(description="日辰, 日柱的地支")
     kongwang: str = Field(description="日柱对应的旬中空亡")
     guashen: str = Field(description="卦身")
-    chuangzhang: List[str] = Field(description="床帐")
-    xianggui: List[str] = Field(description="香闺")
-    shensha: List[ShenSha] = Field(description="卦象中的神煞信息数组")
+    chuangzhang: list[str] = Field(description="床帐")
+    xianggui: list[str] = Field(description="香闺")
+    shensha: list[ShenSha] = Field(description="卦象中的神煞信息数组")
     benguaming: str = Field(description="本卦卦名")
     guagong: str = Field(description="本卦所属的卦宫")
     bengua_type: list[str] = Field(description="本卦的特殊类型")
@@ -123,10 +131,23 @@ class StandardDivinatorySymbolOutput(BaseModel):
         if self.line_values is not None and _legacy_codes(self.line_values, "line_values") != codes:
             raise ValueError("line_values must match yaogua at all six positions")
         casting = self.casting
-        if casting is not None and casting.values is not None:
-            if _legacy_codes(casting.values, casting.input_format, casting.coin_side) != codes:
-                raise ValueError(f"{casting.input_format} casting.values must match yaogua at all six positions")
+        if (
+            casting is not None
+            and casting.values is not None
+            and _legacy_codes(casting.values, casting.input_format, casting.coin_side) != codes
+        ):
+            raise ValueError(f"{casting.input_format} casting.values must match yaogua at all six positions")
         return self
+
+
+def _cast_time(ds: DivinatorySymbol) -> str:
+    if ds.cast_at is None:
+        return "未知"
+    return ds.cast_at.isoformat(sep=" ", timespec="seconds")
+
+
+def _pillars(ds: DivinatorySymbol) -> str:
+    return str(ds.bazi) if ds.bazi is not None else f"{ds.month_branch}月 {ds.day}日"
 
 
 def rich_draw_divination(ds: DivinatorySymbol) -> None:
@@ -143,7 +164,7 @@ def rich_draw_divination(ds: DivinatorySymbol) -> None:
     info_text.append(f"[{coin_result_str}]\n")
 
     daemon_str = " ".join(
-        f"{d.chinese_name}-{''.join(str(z) for z in ds.daemons[d])}" for d in ds.daemons
+        f"{d.chinese_name}-{''.join(str(z) for z in branches)}" for d, branches in ds.daemons.items()
     )
     guashen_str = f"{ds.guashen} 香闺-{''.join(str(z) for z in ds.xianggui)} 床帐-{''.join(str(z) for z in ds.chuangzhang)}"
     info_text.append("卦    身: ", style="bold")
@@ -152,10 +173,10 @@ def rich_draw_divination(ds: DivinatorySymbol) -> None:
     info_text.append(f"{daemon_str}\n")
 
     info_text.append("时    间: ", style="bold")
-    info_text.append(f"{ds._time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+    info_text.append(f"{_cast_time(ds)}\n")
 
     info_text.append("干    支: ", style="bold")
-    info_text.append(f"{ds.bazi} ", style="bold green")
+    info_text.append(f"{_pillars(ds)} ", style="bold green")
     info_text.append(
         f"(空亡: {ds.kongwang[0]}{ds.kongwang[1]})", style="bold red dim")
 
@@ -265,18 +286,18 @@ def plain_draw_divination(ds: DivinatorySymbol) -> str:
         + "[" + casting_to_str(ds) + "]\n"
     )
     a = "神煞: " + " ".join(
-        f"{i}-{''.join(str(x) for x in ds.daemons[i])}" for i in ds.daemons
+        f"{i}-{''.join(str(x) for x in branches)}" for i, branches in ds.daemons.items()
     )
 
-    b = "时间: " + str(ds._time)
-    c = "干支: " + str(ds.bazi) + \
+    b = "时间: " + _cast_time(ds)
+    c = "干支: " + _pillars(ds) + \
         f" (空亡: {ds.kongwang[0]}{ds.kongwang[1]})"
     d = f"       {ds.origin_hexagram.belongs_to_trigram()}:{ds.origin_hexagram}                      {ds.variant_hexagram}"
 
     x = ""
 
     for i in reversed(range(6)):
-
+        hidden = ds.lines[i].origin.fushen
         x = (
             x
             + str(ds.lines[i].liushen)
@@ -304,8 +325,8 @@ def plain_draw_divination(ds: DivinatorySymbol) -> str:
             + str(ds.lines[i].variant.line)
             + (
                 " "
-                if ds.lines[i].origin.fushen is None
-                else f"\n(伏：{ds.lines[i].origin.fushen.relative} {ds.lines[i].origin.fushen.gan}{ds.lines[i].origin.fushen.zhi}{ds.lines[i].origin.fushen.wuxing})"
+                if hidden is None
+                else f"\n(伏：{hidden.relative} {hidden.gan}{hidden.zhi}{hidden.wuxing})"
             )
             + "\n"
         )
@@ -323,9 +344,17 @@ def casting_to_str(ds: DivinatorySymbol) -> str:
     """Render recorded input semantics without guessing physical coin faces for legacy codes."""
     casting = ds.casting
     standard = " ".join(f"{value}({('老阴', '少阳', '少阴', '老阳')[value - 6]})" for value in ds.line_values)
+    if isinstance(casting, YarrowCast):
+        return f"蓍草模拟: {standard}"
+    if isinstance(casting, GregorianTime):
+        return f"公历数字法: {standard}"
+    if isinstance(casting, HexagramCast):
+        return f"{casting.origin}之{casting.variant}" if casting.variant else f"{casting.origin} 动位 {casting.moving_lines}"
+    if isinstance(casting, NumberCast):
+        return f"报数 {casting.upper_number}、{casting.lower_number} 动数 {casting.moving_total}"
     if casting.input_format == "legacy_yaogua":
         return "旧版编码: " + " ".join(cnt_to_str(value) for value in ds._cnts)
-    if casting.input_format == "coin_counts":
+    if casting.input_format == "coin_counts" and casting.values is not None:
         side = "字面" if casting.coin_side == "text" else "背面"
         return f"{side}枚数: " + " ".join(map(str, casting.values)) + "; 标准爻值: " + standard
     label = {"random_three_coins": "模拟三枚硬币", "meihua_time": "梅花年月日时"}.get(
@@ -338,6 +367,8 @@ def to_standard_format(ds: DivinatorySymbol) -> StandardDivinatorySymbolOutput:
     """
     将 DivinatorySymbol 对象转换为标准Pydantic格式。
     """
+    if ds.bazi is None or ds.cast_at is None:
+        raise ValueError("the legacy six-line report requires a timestamp and full pillars")
     yao_objects = {}
     for i, data in enumerate(ds.lines, 1):
         yao_objects[f"yao_{i}"] = YaoDetail(
@@ -368,24 +399,13 @@ def to_standard_format(ds: DivinatorySymbol) -> StandardDivinatorySymbolOutput:
             )
         )
 
-    def hex_special_types(hex: Hexagram) -> list[str]:
-        types = []
-        if hex.is_liuhe():
-            types.append("六合卦")
-        if hex.is_liuchong():
-            types.append("六冲卦")
-        if hex.belongs_to_trigram_seq() == 7:
-            types.append("游魂卦")
-        if hex.belongs_to_trigram_seq() == 8:
-            types.append("归魂卦")
-        return types
-
     sds = StandardDivinatorySymbolOutput(
-        yaogua=ds._cnts,
-        line_values=ds.line_values,
-        casting=ds.casting,
+        yaogua=list(ds._cnts),
+        line_values=cast(list[Literal[6, 7, 8, 9]], list(ds.line_values)),
+        # 新起卦方式不能冒充旧报告支持的手动爻值来源。
+        casting=ds.casting if isinstance(ds.casting, CastingInput) else None,
         calendar=ds.calendar,
-        time=ds._time.strftime("%Y-%m-%d %H:%M:%S"),
+        time=ds.cast_at.strftime("%Y-%m-%d %H:%M:%S"),
         bazi=str(ds.bazi),
         yuejian=str(ds.bazi.month.zhi),
         richen=str(ds.bazi.day.zhi),
@@ -399,9 +419,9 @@ def to_standard_format(ds: DivinatorySymbol) -> StandardDivinatorySymbolOutput:
 
         benguaming=str(ds.origin_hexagram),
         guagong=str(ds.origin_hexagram.belongs_to_trigram()),
-        bengua_type=hex_special_types(ds.origin_hexagram),
+        bengua_type=list(ds.origin.types),
         bianguaming=str(ds.variant_hexagram),
-        biangua_type=hex_special_types(ds.variant_hexagram),
+        biangua_type=list(ds.variant.types),
         **yao_objects
     )
     return sds

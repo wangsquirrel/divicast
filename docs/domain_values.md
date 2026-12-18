@@ -105,13 +105,13 @@ assert sixline.calendar.pillar_source == "provided"
 | `create_four_pillars()`、六爻时间起盘 | `default_next_day`：23 点换日 |
 | 八字工厂 | 零点换日，晚子时日柱仍属当天（旧标识 `lunar_sect2_day_same`） |
 
-两个系统使用相同时间和明确的相同规则时，得到相等的四柱值。
+两个系统的常规日期在相同时间和相同规则下使用一致的四柱取法。十九世纪深夜交节的例外见[历法边界](known_issues.md)。
 六爻显式传入 `bazi=FourPillars(...)` 时，不能同时传入 `calc_rules`；
 其来源仍标记为 `provided`，不声称它由显示时间推算。
 
 ## 命盘信息与输出
 
-`birth_chart.pillars` 和六爻的 `bazi` 共享不可变的 `FourPillars`。八字 `birth_chart.natal.pillars` 是含四个 `PillarDetails` 的 `PillarGroup`。每一柱的 `ganzhi` 对应原始四柱里的 `SixtyJiazi`，同时提供相对原局日主的十神、藏干和十二长生。原局、大运、小运、流年和各级流时均使用同一类型。参见[八字标准输出](bazi_chart_api.md)。
+完整排盘时，`birth_chart.pillars` 和六爻的 `bazi` 共享不可变的 `FourPillars`。六爻仅传 `month_day` 时 `bazi` 为 `None`，月支和日柱可直接读 `chart.month_branch` 和 `chart.day`。八字 `birth_chart.natal.pillars` 是含四个 `PillarDetails` 的 `PillarGroup`。每一柱的 `ganzhi` 对应原始四柱里的 `SixtyJiazi`，同时提供相对原局日主的十神、藏干和十二长生。原局、大运、小运、流年和各级流时均使用同一类型。参见[八字标准输出](bazi_chart_api.md)。
 
 ## Python API 迁移
 

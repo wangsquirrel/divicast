@@ -5,9 +5,9 @@
 ## 功能简介
 
 ### 六爻排盘
-- 支持六爻排盘的基本流程
+- 支持手动爻值、铜钱、蓍草模拟、指定本变卦或动位、报数、农历梅花与公历数字起卦
 - 内置天干、地支、五行、六神、卦象等基础数据
-- 提供六爻相关实体和符号的操作
+- 提供月日关系、旬空、飞伏、实际动化、进退、反伏吟、神煞和卦身落位
 
 ### 八字排盘
 - 支持八字排盘的基本流程
@@ -29,9 +29,11 @@ pip install .
 
 ## 快速上手
 
-以下是一个简单的六爻排盘示例：
+[示例导览](examples/README.md)按八字、六爻分别演示 Python 查询和完整 JSON 导出。
 
-更多用法请参考 examples/sixline_example.py。
+### 六爻
+
+以下示例模拟三枚铜钱起卦，显示整盘并导出 JSON。
 
 ```python
 from divicast.sixline import DivinatorySymbol, rich_draw_divination, to_standard_format
@@ -70,8 +72,18 @@ d = DivinatorySymbol.from_coin_counts(
 
 `DivinatorySymbol.create(...)` 已标记为弃用，仍接受原有参数，调用时发出 `DeprecationWarning`。
 旧 `cnts` 和 JSON `yaogua` 的 0–3 依次表示老阴、少阳、少阴、老阳。要把旧编码转为标准爻值，每项加 6 即可。
-输出包含 `line_values`、`casting` 和 `calendar`，供 CLI、MCP 和 Python 调用统一消费。
-详见[六爻模块说明](docs/sixline_module.md)。
+
+复核只给月建、日柱和卦名的古例时，可以直接查询卦爻。以下两条妻财分别来自本宫伏神和实际化爻。
+
+```python
+from divicast.sixline import DivinatorySymbol, MonthDay
+
+chart = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=MonthDay("卯", "丙辰"))
+print(chart.line(2).origin.fushen.ganzhi)  # 甲寅
+print(chart.changes[0].transformed.ganzhi)  # 己卯
+```
+
+新增数据通过 Python 对象读取。既有标准报告仍要求完整四柱及时间。起卦方法、取法和字段边界见[六爻模块说明](docs/sixline_module.md)。
 
 ### 八字
 
@@ -110,27 +122,14 @@ print(report.to_json(indent=2))
 
 使用真太阳时请安装 `pip install "divicast[solar-time]"`，并传入 `day_hour_basis="apparent_solar"` 及出生地经度 `longitude`（东正西负）。已有归一化钟面的业务使用 `BirthChart.from_normalized_time(dt, gender)`，时间与目标时间均为 naive。时间与选节见[出生地时间与起运](docs/bazi_time_and_luck_design.md)。
 
-**八字报告 1.0 是破坏性变更。** 原构造函数、`BirthChart.create()`、`to_standard_format()` 和旧 JSON 字段已移除。使用两个工厂和 `chart.report()`。见[字段迁移](docs/bazi_chart_api.md#7-与旧版的差异)、[JSON Schema](src/divicast/birth_chart/schema.json)和[完整报告示例](examples/bazi_example.py)。六爻接口不受影响。
+**八字报告 1.0 是破坏性变更。** 原构造函数、`BirthChart.create()`、`to_standard_format()` 和旧 JSON 字段已移除。使用两个工厂和 `chart.report()`。见[字段迁移](docs/bazi_chart_api.md#7-与旧版的差异)、[JSON Schema](src/divicast/birth_chart/schema.json)和[完整报告示例](examples/bazi_example.py)。该八字变更不涉及六爻标准报告。
 
 领域符号、干支、四柱及 Python API 的调整见[领域对象与迁移说明](docs/domain_values.md)。
 当前已确认的规则缺陷和后续改进项见[已知问题](docs/known_issues.md)。
 
-### 用时间起卦（可选）
-
-`DivinatorySymbol.from_meihua_time(now)` 按《梅花易数》年月日时法起一卦，
-再按六爻规则排盘。`now` 是已换算为 UTC+08:00 的无时区时间；取农历年月日，
-午夜换日期，23:00 进入子时，闰月按本月序号。原 `create(now=...)` 仍是随机
-模拟三枚硬币，不会变成按时间起卦。详见[独立回归基准](tests/fixtures/sixline_reference.md#只给时间梅花年月日时法)。
-
 ## 时间约定
 
-- 六爻和共享四柱函数接收调用方已归一化的无时区时间。八字按上文两个工厂各自的输入约定处理。
-- 六爻随机起卦和手动起卦省略 `now` 时读取当前北京时间（UTC+08:00），在 JSON 中标为 `calendar.time_basis="system_clock_utc8"`。显式传入的时间标为 `caller_normalized_naive`。
-- 六爻和共享四柱函数完整保留分秒，默认立春换年、十二节换月、23 点换日；
-  `calc_rules={"zi_hour": "lunar_sect2_day_same"}` 可选择 Tyme 流派 2 的日界，
-  不依赖全局 provider。八字现有默认流派不变。
-- 公农历转换、时支、四柱、交节和干支年月统一取自 `tyme4py`。六爻、梅花起卦和八字共用这套历法。
-  交节采用北京时间（UTC+08:00）。若要用当地钟表时间判断是否已交节，须先换算到 UTC+08:00。
-  Tyme 1.5.1 的 2026 年十二节与 JPL DE421 的整秒对照见[交节核验记录](tests/fixtures/sixline_reference.md#de421-solar-terms)。
-
-如有问题或建议，欢迎提交 issue 或 PR
+- 六爻直接传入 `now=datetime(...)` 时使用归一化无时区时间。需要时区和真太阳时可传 `now=TimeContext.from_local_time(dt, timezone="Asia/Shanghai")`。六爻省略 `now` 时默认使用当前北京时间，月日古例无须时钟。
+- 六爻默认 23 点换日，八字默认零点换日。六爻可以用 `rules=SixLineRules(day_rollover="00:00")` 改变日界，两种术数均独立选择历法规则。
+- 六爻 `from_meihua_time` 用东八区农历年月日时起卦，`from_gregorian_time` 按公历钟面数字起卦。两者都须明确传入时间。只传时间给旧入口 `create` 仍然是随机模拟三枚铜钱。
+- 年月柱按东八区交节瞬间切换。Tyme 1.5.1 的 2026 年十二节与 JPL DE421 的整秒对照见[交节核验记录](tests/fixtures/sixline_reference.md#de421-solar-terms)。历史交节和远期农历差异见[已知问题](docs/known_issues.md)。

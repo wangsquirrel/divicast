@@ -4,16 +4,25 @@ from __future__ import annotations
 
 import random
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_serializer, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_serializer,
+    field_validator,
+)
 
+from divicast.entities.ganzhi import Dizhi
+from divicast.entities.trigram import Hexagram, Trigram
 from divicast.time_utils import to_solar_time
 
-
 CoinSide = Literal["text", "back"]
-_STATIC_LINE = {"enum": [7, 8]}
+_STATIC_LINE: dict[str, Any] = {"enum": [7, 8]}
 _MANUAL_RANGES = {"legacy_yaogua": (0, 3), "line_values": (6, 9), "coin_counts": (0, 3)}
 
 
@@ -23,7 +32,9 @@ def _manual_record_schema(name: str, minimum: int, maximum: int) -> dict[str, An
         "properties": {
             "input_format": {"const": name},
             "values": {
-                "type": "array", "minItems": 6, "maxItems": 6,
+                "type": "array",
+                "minItems": 6,
+                "maxItems": 6,
                 "items": {"type": "integer", "minimum": minimum, "maximum": maximum},
             },
             "coin_side": {"type": "string" if counts_coins else "null"},
@@ -68,11 +79,13 @@ class CastingInput(BaseModel):
             "else": {
                 "oneOf": [
                     *(_manual_record_schema(name, *bounds) for name, bounds in _MANUAL_RANGES.items()),
-                    {"properties": {
-                        "input_format": {"const": "random_three_coins"},
-                        "values": {"type": "null"},
-                        "coin_side": {"type": "null"},
-                    }},
+                    {
+                        "properties": {
+                            "input_format": {"const": "random_three_coins"},
+                            "values": {"type": "null"},
+                            "coin_side": {"type": "null"},
+                        }
+                    },
                 ],
             },
         },
@@ -82,7 +95,10 @@ class CastingInput(BaseModel):
         description="输入协议：旧版0–3编码、标准6–9爻值、传统铜钱计数、模拟三硬币或梅花年月日时"
     )
     values: tuple[int, ...] | None = Field(
-        default=None, validate_default=True, min_length=6, max_length=6,
+        default=None,
+        validate_default=True,
+        min_length=6,
+        max_length=6,
         description="手动输入的原始六值或梅花时间法导出的六爻值，初爻到上爻；随机起卦不伪造此记录",
     )
     coin_side: CoinSide | None = Field(
@@ -133,7 +149,7 @@ def check_legacy_code(value: int) -> None:
 
 def _six_values(values: Sequence[int], minimum: int, maximum: int) -> tuple[int, ...]:
     if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
-        raise ValueError("casting input must be a sequence of six integers, initial line first")
+        raise ValueError("casting input must be a sequence of six integers, initial line first")  # noqa: TRY004
     snapshot = tuple(values)
     if len(snapshot) != 6 or any(type(value) is not int or not minimum <= value <= maximum for value in snapshot):
         raise ValueError(f"casting input must contain exactly six integers in {minimum}..{maximum}")
@@ -177,27 +193,213 @@ def normalize_casting(
     return codes, CastingInput(input_format="random_three_coins")
 
 
-# 先天卦数: 乾兑离震巽坎艮坤. In each trigram, read initial to top.
-_TRIGRAMS = ("111", "110", "101", "100", "011", "010", "001", "000")
+# 先天卦数与仓库的阴阳位编码不同。乾一、兑二，余零作坤八。
+_EARLY_HEAVEN = (
+    Trigram.Qian,
+    Trigram.Dui,
+    Trigram.Li,
+    Trigram.Zhen,
+    Trigram.Xun,
+    Trigram.Kan,
+    Trigram.Gen,
+    Trigram.Kun,
+)
+
+
+_BY_BITS = {h.num: h for h in Hexagram}
+
+
+def full_name(h: Hexagram) -> str:
+    upper, lower = h.outside_trigram(), h.inside_trigram()
+    if upper == lower:
+        return f"{h}为{upper.primary_image}"
+    return f"{upper.primary_image}{lower.primary_image}{h}"
+
+
+_BY_NAME = {name: h for h in Hexagram for name in (str(h), full_name(h))}
+
+
+def hexagram_from_bits(bits: int) -> Hexagram:
+    return _BY_BITS[bits]
+
+
+def parse_hexagram(value: Hexagram | str) -> Hexagram:
+    if isinstance(value, Hexagram):
+        return value
+    if isinstance(value, str):
+        try:
+            return _BY_NAME[value]
+        except KeyError as exc:
+            raise ValueError(f"unknown hexagram: {value}") from exc
+    raise TypeError("expected a Hexagram or its name")
+
+
+def _position(value: int) -> int:
+    if type(value) is not int or not 1 <= value <= 6:
+        raise ValueError("line position must be an integer from 1 to 6")
+    return value
+
+
+def values_from_hexagram(origin: Hexagram, moving_lines: Sequence[int]) -> tuple[int, ...]:
+    """动位从一开始，初爻在前，阴动为六、阳动为九。"""
+    if not isinstance(moving_lines, Sequence) or isinstance(moving_lines, (bytes, str)):
+        raise TypeError("moving_lines must be a sequence of positions")
+    positions = tuple(_position(i) for i in moving_lines)
+    moving = set(positions)
+    if len(moving) != len(positions):
+        raise ValueError("duplicate moving line position")
+    return tuple(
+        (9 if i + 1 in moving else 7) if origin.num & (1 << i) else (6 if i + 1 in moving else 8) for i in range(6)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class HexagramCast:
+    input_format: Literal["hexagram", "hexagrams"]
+    origin: Hexagram
+    moving_lines: tuple[int, ...]
+    variant: Hexagram | None
+
+
+@dataclass(frozen=True, slots=True)
+class NumberCast:
+    """报数起卦的原始取数和实际采用的动爻总数。"""
+
+    upper_number: int
+    lower_number: int
+    moving_number: int | None
+    hour_branch: Dizhi | None
+    input_format: Literal["numbers"] = "numbers"
+
+    def __post_init__(self) -> None:
+        numbers = [self.upper_number, self.lower_number]
+        if self.moving_number is not None:
+            numbers.append(self.moving_number)
+        for value in numbers:
+            if type(value) is not int or value <= 0:
+                raise ValueError("casting numbers must be positive integers")
+        if self.hour_branch is not None and self.moving_number is not None:
+            raise ValueError("choose either a third number or adding the hour")
+
+    @property
+    def moving_total(self) -> int:
+        if self.moving_number is not None:
+            return self.moving_number
+        hour = self.hour_branch.num + 1 if self.hour_branch is not None else 0
+        return self.upper_number + self.lower_number + hour
+
+    @property
+    def moving_position(self) -> int:
+        return (self.moving_total - 1) % 6 + 1
+
+    @property
+    def line_values(self) -> tuple[int, ...]:
+        return numbered_lines(self.upper_number, self.lower_number, self.moving_total)
+
+
+def numbered_lines(upper: int, lower: int, moving: int) -> tuple[int, ...]:
+    outer = _EARLY_HEAVEN[(upper - 1) % 8]
+    inner = _EARLY_HEAVEN[(lower - 1) % 8]
+    return values_from_hexagram(hexagram_from_bits(outer.num * 8 + inner.num), ((moving - 1) % 6 + 1,))
+
+
+@dataclass(frozen=True, slots=True)
+class MeihuaTime:
+    year_branch: Dizhi
+    lunar_month: int
+    leap_month: bool
+    lunar_day: int
+    hour_branch: Dizhi
+
+    @property
+    def year_number(self) -> int:
+        return self.year_branch.num + 1
+
+    @property
+    def hour_number(self) -> int:
+        return self.hour_branch.num + 1
+
+    @property
+    def upper_number(self) -> int:
+        return self.year_number + self.lunar_month + self.lunar_day
+
+    @property
+    def lower_number(self) -> int:
+        return self.upper_number + self.hour_number
+
+    @property
+    def moving_position(self) -> int:
+        return (self.lower_number - 1) % 6 + 1
+
+    @property
+    def line_values(self) -> tuple[int, ...]:
+        return numbered_lines(self.upper_number, self.lower_number, self.lower_number)
+
+
+def meihua_time(now: datetime) -> MeihuaTime:
+    """东八区民用时间。农历午夜换日，子时从 23 点起，闰月沿本月编号。"""
+    hour = to_solar_time(now).get_lunar_hour()
+    day = hour.get_lunar_day()
+    month = day.get_lunar_month()
+    return MeihuaTime(
+        Dizhi[month.get_lunar_year().get_sixty_cycle().get_earth_branch().get_name()],
+        month.get_month(),
+        month.is_leap(),
+        day.get_day(),
+        Dizhi[hour.get_sixty_cycle().get_earth_branch().get_name()],
+    )
 
 
 def meihua_time_line_values(now: datetime) -> tuple[int, ...]:
-    """Return a one-moving-line cast from caller-normalized UTC+08:00 civil time.
+    return meihua_time(now).line_values
 
-    Lunar date changes at civil midnight. The 子 double-hour begins at 23:00.
-    A leap month uses its nominal month number, not its ordinal in that year.
-    """
-    lunar_hour = to_solar_time(now).get_lunar_hour()
-    lunar_day = lunar_hour.get_lunar_day()
-    month = lunar_day.get_lunar_month()
-    year_branch = month.get_lunar_year().get_sixty_cycle().get_earth_branch().get_index() + 1
-    hour_branch = lunar_hour.get_sixty_cycle().get_earth_branch().get_index() + 1
-    upper_total = year_branch + month.get_month() + lunar_day.get_day()
-    total = upper_total + hour_branch
-    upper = _TRIGRAMS[(upper_total - 1) % 8]
-    lower = _TRIGRAMS[(total - 1) % 8]
-    moving = (total - 1) % 6
-    return tuple(
-        (9 if bit == "1" else 6) if i == moving else (7 if bit == "1" else 8)
-        for i, bit in enumerate(lower + upper)
+
+@dataclass(frozen=True, slots=True)
+class GregorianTime:
+    """现代公历数字法。用当地民用钟面的完整年数、月、日、小时和分钟。"""
+
+    at: datetime
+    input_format: Literal["gregorian_time"] = "gregorian_time"
+
+    @property
+    def upper_number(self) -> int:
+        return self.at.year + self.at.month + self.at.day + self.at.hour
+
+    @property
+    def lower_number(self) -> int:
+        return self.upper_number + self.at.minute
+
+    @property
+    def moving_position(self) -> int:
+        return (self.lower_number - 1) % 6 + 1
+
+    @property
+    def line_values(self) -> tuple[int, ...]:
+        return numbered_lines(self.upper_number, self.lower_number, self.lower_number)
+
+
+@dataclass(frozen=True, slots=True)
+class YarrowCast:
+    """逐爻记录三变移出的策数。采用余数等可能的概率模型。"""
+
+    removals: tuple[tuple[int, int, int], ...]
+    input_format: Literal["random_yarrow"] = "random_yarrow"
+
+    @property
+    def line_values(self) -> tuple[int, ...]:
+        return tuple((49 - sum(row)) // 4 for row in self.removals)
+
+
+def draw_yarrow() -> YarrowCast:
+    # 首变去九占 1/4，其余去五。二、三变各去八或四，概率各半。
+    # 老阴、少阳、少阴、老阳分别占 1、5、7、3 份。
+    return YarrowCast(
+        tuple(
+            (
+                9 if random.randrange(4) == 0 else 5,
+                8 if random.randrange(2) == 0 else 4,
+                8 if random.randrange(2) == 0 else 4,
+            )
+            for _ in range(6)
+        )
     )

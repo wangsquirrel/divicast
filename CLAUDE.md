@@ -10,6 +10,15 @@ Divicast is a Chinese metaphysics(玄学) library that provides programmatic cha
 
 Goal: Provide all mainstream Chinese divination systems as a library, published to PyPI.
 
+## Chart design principles
+
+- Prioritize accuracy and complete, system-specific data. Use consistent conventions for creating charts, selecting rules, querying typed results and exporting reports. Each system keeps its own inputs, defaults, terminology and algorithms.
+- Use named factories and validate inputs and rules per chart. Record input provenance and effective rules. Preserve the outcome of any random step, such as the six line values in a random cast.
+- Separate chart facts from optional heuristics. A heuristic must follow explicit, testable rules and be reproducible from the same inputs and method. Identify the method and document the basis for its results. Leave context-dependent interpretation and judgment to agents and skills.
+- Build structured reports from the same results available to Python callers. Preserve full details and meaningful nulls. Omit unrequested sections. Consumers can select fields and control presentation.
+- Follow the BaZi export-only contract for new reports, including the six-line redesign. Include `schema_version` and `library_version` so the schema and package can evolve independently. Callers save and inspect the exported JSON directly. Do not reconstruct report or chart objects or rerun calculations to view a saved result. Use chart factories for new calculations.
+- Validate generated JSON against the serialization schema. Check saved values using ordinary JSON readers. Keep input validation and rule configuration separate from report export.
+
 ## Commands
 
 ```bash
@@ -33,6 +42,7 @@ uv run python -m tests.bazi_output_audit
 
 # Run examples
 uv run python examples/sixline_example.py
+uv run python examples/sixline_chart_api.py
 uv run python examples/bazi_example.py
 uv run python examples/bazi_chart_api.py
 
@@ -59,7 +69,10 @@ uv build # build source distribution and wheel, outputs to dist/
 ```
 src/divicast/
 ├── base/
-│   └── symbol.py         # MetaphysicalSymbol enum base with integer codes and Chinese names
+│   ├── symbol.py         # MetaphysicalSymbol enum base with integer codes and Chinese names
+│   └── serialization.py  # Shared serialization helpers
+├── local_time.py         # Civil, UTC+08 calendar and apparent solar clocks
+├── rules.py              # Shared choices, with defaults defined by each system
 ├── entities/             # Core data models and logic for all divination systems
 │   ├── ganzhi.py         # Heavenly Stems (天干), Earthly Branches (地支), Ten Gods (十神), Nayin (纳音), Twelve Zhangsheng
 │   ├── pillars.py        # Shared immutable FourPillars of validated SixtyJiazi values
@@ -71,7 +84,12 @@ src/divicast/
 │   └── relative.py       # Relative terms（六亲）
 ├── sixline/              # Six-line divination（六爻排盘）
 │   ├── casting.py           # Casting protocols, validation and provenance
-│   ├── divinatory_symbol.py  # Divination symbol logic
+│   ├── divinatory_symbol.py  # DivinatorySymbol factories and queries
+│   ├── calendar.py           # MonthDay and solar term boundaries
+│   ├── details.py            # Frozen line and hexagram values
+│   ├── relations.py          # Month, day, movement, hidden and branch relationships
+│   ├── stars.py              # Shen Sha targets and actual hits
+│   ├── rules.py              # SixLineRules
 │   └── output.py             # Six-line output formatting
 └── birth_chart/              # Eight-character birth chart (八字排盘)
     ├── birth.py              # BirthChart factories, queries & report assembly
@@ -83,26 +101,26 @@ src/divicast/
 ### Key Patterns
 
 - **MetaphysicalSymbol**: Enum base in `base/symbol.py` with read-only codes and Chinese names; `next()` follows declaration order
-- **Six-line factories**: Use `DivinatorySymbol.cast_random()`, `from_line_values()`, `from_coin_counts()` or `from_meihua_time()`. `DivinatorySymbol.create()` is deprecated. Use `BirthChart.from_normalized_time()` or `BirthChart.from_local_time()` for birth charts. New paths select Tyme providers per chart.
+- Use the named `DivinatorySymbol` factories in `docs/sixline_module.md`. `DivinatorySymbol.create()` is deprecated. Use `BirthChart.from_normalized_time()` or `BirthChart.from_local_time()` for birth charts. New paths select Tyme providers per chart.
 - Entity symbol classes must keep a single canonical implementation. Do not keep duplicate `MetaphysicalSymbol` subclasses in multiple modules.
 - Use typed relationship properties (`wuxing`, `yinyang`) and structural protocols instead of a generic `belongs_to` registry.
 - Share `SixtyJiazi` and domain `FourPillars` between chart systems. Keep Pydantic output models separate from these domain values.
 - Use frozen dataclasses for birth-chart results. Reuse full `PillarDetails` and `Relation.participants` throughout. The shared serialization base hides underscore-prefixed fields, including nested values and computed properties. Only opt in computed fields that belong in the output.
-- For Python consumers, use `chart.natal`, `chart.luck` and `chart.at(target_dt)` from `divicast.birth_chart`. Keep rule selection per chart. Build `chart.report()` from the same results. Load cycles, annual periods, target flows and scoring only when requested. Keep unrequested sections absent and meaningful nulls intact. Use actual transfer instants for active cycles, not calendar year labels.
+- For Python consumers, use `chart.natal`, `chart.luck` and `chart.at(target_dt)` from `divicast.birth_chart`. In `chart.report()`, load cycles, annual periods, target flows and scoring only when requested. Use actual transfer instants for active cycles.
 
-- Six-line casting conversion/validation belongs to `sixline/casting.py`; CLI/MCP adapters must consume
-  `StandardDivinatorySymbolOutput` directly instead of duplicating input or calendar models.
+- Six-line queries use `SixLineRules` and immutable results. `MonthDay` records have no timestamp or full pillars. Never invent historical values. Keep actual transformed lines separate from static positions in the full variant. Use the original palace for both sides' relatives. Hidden lines retain their source hexagram without its subject/object flags.
+- Six-line casting conversion and validation belong to `sixline/casting.py`. CLI/MCP adapters consume the library's structured output directly and reuse its input and calendar models.
 - Preserve `cnts`/`yaogua` as legacy 0–3 codes. New input uses `line_values` or `coin_counts` with an
   explicit `coin_side`. Do not describe legacy codes as traditional text-side counts or mutate caller input.
 - `time_utils.create_four_pillars` uses validated per-call rules, defaults to 23:00 day rollover, and
   must not consult or change Tyme's global provider. Caller-supplied FourPillars must not be labeled time-derived.
-- Keep `sixline/schema.json` synchronized with its Pydantic model and test both legacy JSON input
-  and new output. Maintain the source-based 64-hexagram fixtures and 4096-cast regression in this library.
+  For the historical late-night jie exception, see `docs/known_issues.md`. Keep the six-line correction isolated from BaZi luck calculation.
+- Keep `sixline/schema.json` synchronized with the six-line output model. Legacy JSON read tests apply only to the existing `StandardDivinatorySymbolOutput`. Maintain the source-based 64-hexagram fixtures and 4,096-cast regression in this library.
 
 ### Data Models
 
 - `BirthChartReport` includes schema_version, library_version, birth, rules and natal. Optional sections are luck, flow, period and heuristic_analysis. Keep `birth_chart/schema.json` in sync with `BirthChartReport.json_schema()` and tests/test_birth_report.py.
-- The BaZi contract covers export only. Test generated JSON against the serialization schema. Keep rule configuration inputs separate from reports, and keep cached scoring maps read-only.
+- Keep cached BaZi scoring maps read-only.
 - Uses Pydantic for validation
 - Use tyme4py's public APIs for calendar conversions, the current solar term, hour pillars and sexagenary years and months. Use its calendar days for date-only output and its solar times for chart instants. Independent ephemerides belong in test audits.
 

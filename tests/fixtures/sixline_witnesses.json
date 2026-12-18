@@ -2,6 +2,37 @@
   "ordering": "initial_to_top",
   "cases": [
     {
+      "id": "zengshan-kun-dui",
+      "locator": "增删卜易·婚姻章，戌月庚申日，世爻、变爻与日辰共作三刑",
+      "source": "https://www.yanyilundao.com/b7/538",
+      "month": "戌",
+      "day": "庚申",
+      "empty": "子丑",
+      "origin": "困",
+      "variant": "兑",
+      "palace": "兑",
+      "shi": 1,
+      "values": [6, 7, 8, 7, 7, 8],
+      "lines": ["寅财", "辰父", "午官", "亥子", "酉兄", "未父"],
+      "changed": {"1": "巳官"},
+      "spirits": ["白虎", "玄武", "青龙", "朱雀", "勾陈", "腾蛇"]
+    },
+    {
+      "id": "yimao-qian-tai",
+      "locator": "易冒·卷四·局会章，戌建己酉日，午变寅，寅值空",
+      "source": "https://ctext.org/wiki.pl?chapter=363466&if=gb&remap=gb",
+      "month": "戌",
+      "day": "己酉",
+      "empty": "寅卯",
+      "origin": "谦",
+      "variant": "泰",
+      "palace": "兑",
+      "shi": 5,
+      "values": [6, 6, 7, 8, 8, 8],
+      "lines": ["辰父", "午官", "申兄", "丑父", "亥子", "酉兄"],
+      "changed": {"1": "子子", "2": "寅财"}
+    },
+    {
       "id": "zengshan-kuai-gou",
       "locator": "增删卜易·八宫图第三",
       "source": "https://upload.wikimedia.org/wikipedia/commons/4/42/NLC416-12jh005345-45344_%E5%A2%9E%E5%88%AA%E5%8D%9C%E6%98%93.pdf#page=44",
