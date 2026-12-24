@@ -6,7 +6,14 @@ from typing import assert_type
 
 from divicast.birth_chart import BirthChart, HiddenStem, LifeStageMethod
 from divicast.birth_chart.details import describe
-from divicast.entities.ganzhi import Dizhi, Nayin, Shishen, SixtyJiazi, Tiangan, TwelveZhangsheng
+from divicast.entities.ganzhi import (
+    Dizhi,
+    Nayin,
+    Shishen,
+    SixtyJiazi,
+    Tiangan,
+    TwelveZhangsheng,
+)
 from divicast.entities.pillars import FourPillars
 from divicast.entities.protocols import HasGanzhi
 from divicast.sixline import DivinatorySymbol
@@ -19,7 +26,10 @@ def stem_of(value: HasGanzhi) -> Tiangan:
 
 def inspect_charts(birth_chart: BirthChart, sixline: DivinatorySymbol) -> None:
     assert_type(birth_chart.pillars, FourPillars)
-    assert_type(sixline.bazi, FourPillars)
+    assert_type(sixline.bazi, FourPillars | None)
+    assert_type(sixline.day, SixtyJiazi)
+    if sixline.bazi is not None:
+        assert_type(sixline.bazi, FourPillars)
     assert_type(birth_chart.pillars.hour, SixtyJiazi)
     assert_type(birth_chart.natal.day.gan, Tiangan)
     assert_type(stem_of(birth_chart.natal.day), Tiangan)

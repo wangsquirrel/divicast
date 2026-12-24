@@ -4,17 +4,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
+from ..rules import DayHourBasis as DayHourBasis  # noqa: PLC0414
+from ..rules import DayRollover, TianyiMethod
 from .serialization import Serializable
-
-
-class DayRollover(StrEnum):
-    MIDNIGHT = "00:00"
-    ZI_HOUR = "23:00"
-
-
-class DayHourBasis(StrEnum):
-    CIVIL = "civil"
-    APPARENT_SOLAR = "apparent_solar"
 
 
 class LuckStartMethod(StrEnum):
@@ -59,13 +51,6 @@ class MonthCommanderMethod(StrEnum):
 class SeasonMethod(StrEnum):
     FOUR_SEASONS = "four_seasons"
     EARTH_LAST_18_DAYS = "earth_last_18_days"
-
-
-class TianyiMethod(StrEnum):
-    """天乙贵人口诀的庚干分歧。"""
-
-    GENG_CHOU_WEI = "geng_chou_wei"
-    GENG_YIN_WU = "geng_yin_wu"
 
 
 class SanqiMethod(StrEnum):

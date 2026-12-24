@@ -8,7 +8,7 @@
 2. [原局](../src/divicast/birth_chart/details.py)和[时点](../src/divicast/birth_chart/flow.py)共用完整的单柱模型。每一柱都以出生盘日主为参照。八字和六爻共享原始四柱值。
 3. [排运](../src/divicast/birth_chart/luck.py)用真实交运时刻判断阶段。立春流年分别与童限和每一步大运求交集，十二流月另按交节时间排列。
 4. [报告](../src/divicast/birth_chart/output.py)组合已请求的章节。原局、排运和评分首次读取时各自计算。单独查原局不会展开大运和流月。
-5. [序列化](../src/divicast/birth_chart/serialization.py)将八字值中的干支与符号编码为中文，排除下划线开头的字段。调用者可以裁剪独立对象或报告。
+5. [序列化](../src/divicast/base/serialization.py)将八字值中的干支与符号编码为中文，排除下划线开头的字段。调用者可以裁剪独立对象或报告。
 
 ## 结构事实
 

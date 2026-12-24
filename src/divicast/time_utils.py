@@ -5,11 +5,20 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any, Literal, TypedDict, cast
 
-from pydantic import ConfigDict, SerializationInfo, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import (
+    ConfigDict,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 from pydantic_core import to_jsonable_python
 from tyme4py import eightchar, solar  # type: ignore
 from tyme4py.eightchar.provider import EightCharProvider
-from tyme4py.eightchar.provider.impl import DefaultEightCharProvider, LunarSect2EightCharProvider
+from tyme4py.eightchar.provider.impl import (
+    DefaultEightCharProvider,
+    LunarSect2EightCharProvider,
+)
 
 from divicast.entities.ganzhi import Dizhi, SixtyJiazi
 from divicast.entities.pillars import FourPillars
@@ -55,10 +64,12 @@ class CalendarConvention:
 
     time_basis: TimeBasis = field(
         default="caller_normalized_naive",
-        metadata={"description": (
-            "caller_normalized_naive 表示调用方传入的无时区时间，"
-            "system_clock_utc8 表示库读取的北京时间（UTC+08:00）"
-        )},
+        metadata={
+            "description": (
+                "caller_normalized_naive 表示调用方传入的无时区时间，"
+                "system_clock_utc8 表示库读取的北京时间（UTC+08:00）"
+            )
+        },
     )
     solar_terms: Literal["tyme_UTC+08:00"] | None = field(
         default="tyme_UTC+08:00", metadata={"description": "节气时刻采用tyme的UTC+08:00基准；显式四柱时未知"}
@@ -93,10 +104,13 @@ class CalendarConvention:
         if info.exclude_defaults and self.pillar_source == "provided":
             # Time-derived defaults are meaningful evidence when supplied by an external record.
             known_rules = {
-                name: value for name, value in asdict(self).items()
+                name: value
+                for name, value in asdict(self).items()
                 if name in _CALENDAR_RULE_FIELDS and value is not None
             }
-            result.update(to_jsonable_python(known_rules, include=info.include, exclude=info.exclude))
+            result.update(
+                to_jsonable_python(known_rules, include=cast(Any, info.include), exclude=cast(Any, info.exclude))
+            )
         return result
 
     @classmethod
@@ -122,7 +136,7 @@ class CalendarConvention:
 
 def check_naive_datetime(dt: datetime) -> datetime:
     if not isinstance(dt, datetime):
-        raise ValueError("chart time must be a datetime")
+        raise ValueError("chart time must be a datetime")  # noqa: TRY004 - 保持输入校验约定。
     if dt.tzinfo is not None:
         raise ValueError(f"{dt} must be a naive datetime that has already been normalized ")
     return dt
@@ -148,13 +162,36 @@ def four_pillars_from_tyme(eight_char: eightchar.EightChar) -> FourPillars:
     )
 
 
-def create_four_pillars(dt: datetime, *, calc_rules: Mapping[str, str] | None = None) -> FourPillars:
-    """Calculate at second precision using an explicit provider; default day rollover is 23:00."""
+def current_solar_term(time: solar.SolarTime) -> solar.SolarTerm:
+    """Use Tyme's transition instant even if its date lookup still returns the preceding term."""
+    term = time.get_term()
+    following = term.next(1)
+    if not following.get_julian_day().get_solar_time().is_after(time):
+        return following
+    return term
+
+
+def create_four_pillars(
+    dt: datetime, *, calc_rules: Mapping[str, str] | None = None, pillar_clock: datetime | None = None
+) -> FourPillars:
+    """按东八区瞬间取年月，按指定钟面取日时。默认 23 点换日。"""
     time = to_solar_time(dt)
     rule = normalize_calc_rules(calc_rules)["zi_hour"]
     provider = eight_char_provider(rule)
-    eight_char = provider.get_eight_char(time.get_lunar_hour())
-    return four_pillars_from_tyme(eight_char)
+    calendar = provider.get_eight_char(time.get_lunar_hour())
+    local = calendar
+    if pillar_clock is not None and pillar_clock != dt:
+        local = provider.get_eight_char(to_solar_time(pillar_clock).get_lunar_hour())
+    # Tyme 1.5.1 can assign a late-night jie to the following civil day.
+    # Take only year and month from the first day recognized by its provider.
+    term = current_solar_term(time)
+    if term.is_jie() and term.get_solar_day().is_after(time.get_solar_day()):
+        next_day = term.get_solar_day()
+        midnight = solar.SolarTime.from_ymd_hms(next_day.get_year(), next_day.get_month(), next_day.get_day(), 0, 0, 0)
+        calendar = provider.get_eight_char(midnight.get_lunar_hour())
+    if calendar is not local:
+        calendar = eightchar.EightChar(calendar.get_year(), calendar.get_month(), local.get_day(), local.get_hour())
+    return four_pillars_from_tyme(calendar)
 
 
 def create_kongwang(day_ganzhi: HasGanzhi) -> tuple[Dizhi, Dizhi]:
