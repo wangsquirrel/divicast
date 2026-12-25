@@ -6,22 +6,32 @@ import random
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     ValidationInfo,
     field_serializer,
     field_validator,
 )
 
+from divicast.base.serialization import (
+    Exportable,
+    Serializable,
+    Symbol,
+    computed_property,
+)
 from divicast.entities.ganzhi import Dizhi
 from divicast.entities.trigram import Hexagram, Trigram
+from divicast.local_time import CivilDateTime
 from divicast.time_utils import to_solar_time
 
 CoinSide = Literal["text", "back"]
+Position = Annotated[int, Field(ge=1, le=6)]
+Positions = Annotated[tuple[Position, ...], Field(max_length=6, json_schema_extra={"uniqueItems": True})]
 _STATIC_LINE: dict[str, Any] = {"enum": [7, 8]}
 _MANUAL_RANGES = {"legacy_yaogua": (0, 3), "line_values": (6, 9), "coin_counts": (0, 3)}
 
@@ -50,7 +60,7 @@ def _json_integer_array(values: Any, info: ValidationInfo) -> Any:
     return [int(v) if isinstance(v, float) and v.is_integer() else v for v in values]
 
 
-class CastingInput(BaseModel):
+class CastingInput(Exportable, BaseModel):
     """Immutable input provenance; JSON values preserve initial-to-top ordering."""
 
     model_config = ConfigDict(
@@ -136,10 +146,10 @@ class CastingInput(BaseModel):
             raise ValueError(f"{input_format} has no coin_side")
         return side
 
-    @field_serializer("values")
-    def serialize_values(self, values: tuple[int, ...] | None) -> list[int] | None:
-        # Keep model_dump() compatible with JSON Schema, while storing an immutable tuple.
-        return list(values) if values is not None else None
+    @field_serializer("values", mode="wrap")
+    def serialize_values(self, values: tuple[int, ...] | None, handler: SerializerFunctionWrapHandler):
+        # Keep the legacy list in model_dump() and let Pydantic select indices first.
+        return list(handler(values)) if values is not None else None
 
 
 def check_legacy_code(value: int) -> None:
@@ -254,21 +264,21 @@ def values_from_hexagram(origin: Hexagram, moving_lines: Sequence[int]) -> tuple
 
 
 @dataclass(frozen=True, slots=True)
-class HexagramCast:
+class HexagramCast(Serializable):
     input_format: Literal["hexagram", "hexagrams"]
-    origin: Hexagram
-    moving_lines: tuple[int, ...]
-    variant: Hexagram | None
+    origin: Symbol[Hexagram]
+    moving_lines: Positions
+    variant: Symbol[Hexagram] | None
 
 
 @dataclass(frozen=True, slots=True)
-class NumberCast:
+class NumberCast(Serializable):
     """报数起卦的原始取数和实际采用的动爻总数。"""
 
-    upper_number: int
-    lower_number: int
-    moving_number: int | None
-    hour_branch: Dizhi | None
+    upper_number: Annotated[int, Field(gt=0)]
+    lower_number: Annotated[int, Field(gt=0)]
+    moving_number: Annotated[int, Field(gt=0)] | None
+    hour_branch: Symbol[Dizhi] | None
     input_format: Literal["numbers"] = "numbers"
 
     def __post_init__(self) -> None:
@@ -281,15 +291,15 @@ class NumberCast:
         if self.hour_branch is not None and self.moving_number is not None:
             raise ValueError("choose either a third number or adding the hour")
 
-    @property
+    @computed_property
     def moving_total(self) -> int:
         if self.moving_number is not None:
             return self.moving_number
         hour = self.hour_branch.num + 1 if self.hour_branch is not None else 0
         return self.upper_number + self.lower_number + hour
 
-    @property
-    def moving_position(self) -> int:
+    @computed_property
+    def moving_position(self) -> Position:
         return (self.moving_total - 1) % 6 + 1
 
     @property
@@ -304,31 +314,31 @@ def numbered_lines(upper: int, lower: int, moving: int) -> tuple[int, ...]:
 
 
 @dataclass(frozen=True, slots=True)
-class MeihuaTime:
-    year_branch: Dizhi
-    lunar_month: int
+class MeihuaTime(Serializable):
+    year_branch: Symbol[Dizhi]
+    lunar_month: Annotated[int, Field(ge=1, le=12)]
     leap_month: bool
-    lunar_day: int
-    hour_branch: Dizhi
+    lunar_day: Annotated[int, Field(ge=1, le=30)]
+    hour_branch: Symbol[Dizhi]
 
-    @property
+    @computed_property
     def year_number(self) -> int:
         return self.year_branch.num + 1
 
-    @property
+    @computed_property
     def hour_number(self) -> int:
         return self.hour_branch.num + 1
 
-    @property
+    @computed_property
     def upper_number(self) -> int:
         return self.year_number + self.lunar_month + self.lunar_day
 
-    @property
+    @computed_property
     def lower_number(self) -> int:
         return self.upper_number + self.hour_number
 
-    @property
-    def moving_position(self) -> int:
+    @computed_property
+    def moving_position(self) -> Position:
         return (self.lower_number - 1) % 6 + 1
 
     @property
@@ -355,22 +365,22 @@ def meihua_time_line_values(now: datetime) -> tuple[int, ...]:
 
 
 @dataclass(frozen=True, slots=True)
-class GregorianTime:
+class GregorianTime(Serializable):
     """现代公历数字法。用当地民用钟面的完整年数、月、日、小时和分钟。"""
 
-    at: datetime
+    at: CivilDateTime
     input_format: Literal["gregorian_time"] = "gregorian_time"
 
-    @property
+    @computed_property
     def upper_number(self) -> int:
         return self.at.year + self.at.month + self.at.day + self.at.hour
 
-    @property
+    @computed_property
     def lower_number(self) -> int:
         return self.upper_number + self.at.minute
 
-    @property
-    def moving_position(self) -> int:
+    @computed_property
+    def moving_position(self) -> Position:
         return (self.lower_number - 1) % 6 + 1
 
     @property
@@ -379,15 +389,21 @@ class GregorianTime:
 
 
 @dataclass(frozen=True, slots=True)
-class YarrowCast:
+class YarrowCast(Serializable):
     """逐爻记录三变移出的策数。采用余数等可能的概率模型。"""
 
-    removals: tuple[tuple[int, int, int], ...]
+    removals: Annotated[
+        tuple[tuple[Literal[5, 9], Literal[4, 8], Literal[4, 8]], ...],
+        Field(min_length=6, max_length=6),
+    ]
     input_format: Literal["random_yarrow"] = "random_yarrow"
 
     @property
     def line_values(self) -> tuple[int, ...]:
         return tuple((49 - sum(row)) // 4 for row in self.removals)
+
+
+CastingRecord = CastingInput | HexagramCast | NumberCast | GregorianTime | YarrowCast
 
 
 def draw_yarrow() -> YarrowCast:

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
+from ..base.serialization import Serializable
 from ..rules import DayRollover, TianyiMethod
 from ..time_utils import ZiHourRule, normalize_calc_rules
 
@@ -22,7 +23,7 @@ class EarthGrowthMethod(StrEnum):
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class SixLineRules:
+class SixLineRules(Serializable):
     day_rollover: DayRollover = DayRollover.ZI_HOUR
     tianyi: TianyiMethod = TianyiMethod.GENG_YIN_WU
     yangren: YangrenMethod = YangrenMethod.DIWANG

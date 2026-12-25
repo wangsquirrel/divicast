@@ -12,7 +12,7 @@ from pydantic_core import CoreSchema, core_schema
 from ..entities.ganzhi import Dizhi, SixtyJiazi, Tiangan
 from .symbol import MetaphysicalSymbol
 
-__all__ = ["Exportable", "Serializable", "Symbol", "computed_property", "value_config", "when"]
+__all__ = ["Exportable", "Serializable", "Symbol", "computed_property", "optional_section", "value_config", "when"]
 
 # computed_field 把 getter 包装成只读属性。向静态检查器暴露同样的访问方式。
 if TYPE_CHECKING:
@@ -40,6 +40,13 @@ class Exportable:
     @classmethod
     def json_schema(cls) -> dict[str, Any]:
         return cls._adapter().json_schema(mode="serialization")
+
+
+def optional_section(schema: JsonSchemaValue) -> None:
+    # Python 端用 None 表示未请求。输出时整个键省略，出现的章节一定是对象。
+    schema.pop("default", None)
+    choices = schema.pop("anyOf")
+    schema.update(next(s for s in choices if s.get("type") != "null"))
 
 
 def when(field: str, value: object, **constraints: Any) -> dict[str, Any]:

@@ -29,23 +29,23 @@ pip install .
 
 ## 快速上手
 
-[示例导览](examples/README.md)按八字、六爻分别演示 Python 查询和完整 JSON 导出。
+[示例导览](examples/README.md)按八字、六爻分别演示 Python 查询和完整 JSON 导出。以下接口以当前仓库为准。两种排盘都用 `chart.report()` 取得报告，用 `.to_dict()` 或 `.to_json()` 导出。保存的 JSON 可直接查看，无需重新排盘。
 
 ### 六爻
 
 以下示例模拟三枚铜钱起卦，显示整盘并导出 JSON。
 
 ```python
-from divicast.sixline import DivinatorySymbol, rich_draw_divination, to_standard_format
+from divicast.sixline import DivinatorySymbol, rich_draw_divination
 
 # 模拟摇三枚铜钱，共摇六次
-d = DivinatorySymbol.cast_random()
+chart = DivinatorySymbol.cast_random()
 
 # 输出文本排版格式的卦象
-rich_draw_divination(d)
+rich_draw_divination(chart)
 
-# 输出卦象标准化json格式
-print(to_standard_format(d).model_dump_json(exclude_none=True))
+# 报告包含本次随机所得的六个爻值
+print(chart.report().to_json(indent=2))
 ```
 
 手动录入时，可用标准爻值或铜钱计数。两者都从初爻排到上爻。
@@ -53,15 +53,15 @@ print(to_standard_format(d).model_dump_json(exclude_none=True))
 ```python
 from datetime import datetime
 
-from divicast.sixline import DivinatorySymbol
+from divicast.sixline import DivinatorySymbol, SixLineRules
 
-d = DivinatorySymbol.from_line_values(
+chart = DivinatorySymbol.from_line_values(
     [6, 7, 8, 9, 6, 7],
     now=datetime(2026, 2, 4, 4, 30, 0),
-    calc_rules={"zi_hour": "default_next_day"},
+    rules=SixLineRules(day_rollover="23:00"),
 )
 # 同一盘也可以用传统铜钱的字面枚数录入
-d = DivinatorySymbol.from_coin_counts(
+chart = DivinatorySymbol.from_coin_counts(
     [3, 2, 1, 0, 3, 2], coin_side="text",
     now=datetime(2026, 2, 4, 4, 30, 0),
 )
@@ -81,9 +81,12 @@ from divicast.sixline import DivinatorySymbol, MonthDay
 chart = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=MonthDay("卯", "丙辰"))
 print(chart.line(2).origin.fushen.ganzhi)  # 甲寅
 print(chart.changes[0].transformed.ganzhi)  # 己卯
+print(chart.line(2).origin.to_dict(include={"ganzhi", "relative"}))
+report = chart.report(yongshen=chart.changes[0].transformed)
+print(report.to_dict(include={"moving_positions", "yongshen"}))
 ```
 
-新增数据通过 Python 对象读取。既有标准报告仍要求完整四柱及时间。起卦方法、取法和字段边界见[六爻模块说明](docs/sixline_module.md)。
+月日古例也可导出。未知时间和柱保留为 `null`，省略 `yongshen` 参数时报告不含用神章节。见[六爻报告与字段选择](docs/sixline_module.md#六爻报告-10)、[JSON Schema](src/divicast/sixline/schema.json)和[完整导出示例](examples/sixline_example.py)。
 
 ### 八字
 
@@ -122,7 +125,7 @@ print(report.to_json(indent=2))
 
 使用真太阳时请安装 `pip install "divicast[solar-time]"`，并传入 `day_hour_basis="apparent_solar"` 及出生地经度 `longitude`（东正西负）。已有归一化钟面的业务使用 `BirthChart.from_normalized_time(dt, gender)`，时间与目标时间均为 naive。时间与选节见[出生地时间与起运](docs/bazi_time_and_luck_design.md)。
 
-**八字报告 1.0 是破坏性变更。** 原构造函数、`BirthChart.create()`、`to_standard_format()` 和旧 JSON 字段已移除。使用两个工厂和 `chart.report()`。见[字段迁移](docs/bazi_chart_api.md#7-与旧版的差异)、[JSON Schema](src/divicast/birth_chart/schema.json)和[完整报告示例](examples/bazi_example.py)。该八字变更不涉及六爻标准报告。
+**八字报告 1.0 是破坏性变更。** 原构造函数、`BirthChart.create()`、八字的 `to_standard_format()` 和旧 JSON 字段已移除。使用两个工厂和 `chart.report()`。见[字段迁移](docs/bazi_chart_api.md#7-与旧版的差异)、[JSON Schema](src/divicast/birth_chart/schema.json)和[完整报告示例](examples/bazi_example.py)。
 
 领域符号、干支、四柱及 Python API 的调整见[领域对象与迁移说明](docs/domain_values.md)。
 当前已确认的规则缺陷和后续改进项见[已知问题](docs/known_issues.md)。

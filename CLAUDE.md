@@ -37,6 +37,9 @@ uv sync --group test && uv run python -m unittest
 # Run a specific test file
 uv run python -m unittest tests.test_geju
 
+# Regenerate bundled schemas after changing report models
+uv run python scripts/generate_schemas.py
+
 # Optional: check reachable BaZi patterns and ordered preferences against the reviewed examples
 uv run python -m tests.bazi_output_audit
 
@@ -90,7 +93,8 @@ src/divicast/
 │   ├── relations.py          # Month, day, movement, hidden and branch relationships
 │   ├── stars.py              # Shen Sha targets and actual hits
 │   ├── rules.py              # SixLineRules
-│   └── output.py             # Six-line output formatting
+│   ├── report.py             # SixLineReport 1.0 and export sections
+│   └── output.py             # Terminal rendering and legacy output
 └── birth_chart/              # Eight-character birth chart (八字排盘)
     ├── birth.py              # BirthChart factories, queries & report assembly
     ├── output.py             # BirthChartReport 1.0 and optional sections
@@ -115,10 +119,11 @@ src/divicast/
 - `time_utils.create_four_pillars` uses validated per-call rules, defaults to 23:00 day rollover, and
   must not consult or change Tyme's global provider. Caller-supplied FourPillars must not be labeled time-derived.
   For the historical late-night jie exception, see `docs/known_issues.md`. Keep the six-line correction isolated from BaZi luck calculation.
-- Keep `sixline/schema.json` synchronized with the six-line output model. Legacy JSON read tests apply only to the existing `StandardDivinatorySymbolOutput`. Maintain the source-based 64-hexagram fixtures and 4,096-cast regression in this library.
+- Maintain the source-based 64-hexagram fixtures and 4,096-cast regression in this library.
 
 ### Data Models
 
+- `DivinatorySymbol.report()` builds `SixLineReport` from the chart's typed results. Preserve the full variant at all six positions. Only actual moving lines contribute to `changes`. Include `meihua` for lunar time casts and `yongshen` only on explicit selection. Keep `sixline/schema.json` in sync with `SixLineReport.json_schema()` and tests/test_sixline_report.py. Only `StandardDivinatorySymbolOutput` uses `sixline/legacy_schema.json` and the legacy JSON read tests.
 - `BirthChartReport` includes schema_version, library_version, birth, rules and natal. Optional sections are luck, flow, period and heuristic_analysis. Keep `birth_chart/schema.json` in sync with `BirthChartReport.json_schema()` and tests/test_birth_report.py.
 - Keep cached BaZi scoring maps read-only.
 - Uses Pydantic for validation

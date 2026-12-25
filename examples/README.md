@@ -23,4 +23,6 @@ uv run python examples/sixline_example.py > sixline.json
 
 ## 在程序里取数据
 
-八字用 `chart.report().to_dict()` 取默认报告，也可以直接从一柱、一年或一步大运导出所需字段。六爻用 `to_standard_format(chart).model_dump(mode="json")` 取既有标准报告。只有月支和日柱的古例没有完整时间和四柱，直接查询 Python 对象即可。
+两种排盘都用 `chart.report().to_dict()` 取整盘字典，用 `chart.report().to_json()` 保存 JSON。单柱、单爻和关系也能直接导出，例如 `chart.line(2).origin.to_dict(include={"ganzhi", "relative"})`。
+
+六爻的月日古例也能导出，未记载的时间和柱保留为 `null`。已选好用神时可用 `chart.report(yongshen=hit)` 记录命中的具体爻，见[六爻示例](sixline_chart_api.py)。

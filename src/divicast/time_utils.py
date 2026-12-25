@@ -51,6 +51,8 @@ def normalize_calc_rules(calc_rules: Mapping[str, str] | None = None) -> Calenda
 
 
 def _calendar_schema(schema: dict[str, Any]) -> None:
+    # Older Pydantic releases omit the dataclass docstring here. Keep the legacy contract stable.
+    schema.pop("description", None)
     # A rule with an unknown default for supplied pillars has no universal JSON default.
     for name in _CALENDAR_RULE_FIELDS:
         schema["properties"][name].pop("default", None)

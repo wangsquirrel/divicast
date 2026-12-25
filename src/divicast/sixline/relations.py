@@ -6,8 +6,17 @@ from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from itertools import combinations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
+from pydantic import Field
+
+from ..base.serialization import (
+    Serializable,
+    Symbol,
+    computed_property,
+    value_config,
+    when,
+)
 from ..entities.branch_relations import (
     DIZHI_HAI,
     DIZHI_LIUHE,
@@ -19,6 +28,7 @@ from ..entities.branch_relations import (
 from ..entities.ganzhi import Dizhi, TwelveZhangsheng
 from ..entities.trigram import Trigram
 from ..entities.wuxing import Wuxing
+from .casting import Position
 from .rules import EarthGrowthMethod
 
 if TYPE_CHECKING:
@@ -55,20 +65,28 @@ class GroupKind(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class BranchPoint:
+class BranchPoint(Serializable):
+    """月、日没有爻位。本爻、实际化爻和伏神即使同位同支，也按来源区分。"""
+
+    __pydantic_config__ = value_config(
+        *(
+            when("source", src, position={"type": "null" if src in (Source.MONTH, Source.DAY) else "integer"})
+            for src in Source
+        ),
+    )
     source: Source
-    branch: Dizhi
-    position: int | None = None
+    branch: Symbol[Dizhi]
+    position: Position | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class BranchRelation:
+class BranchRelation(Serializable):
     """五行方向从 source 到 target。长生阶段取 target 五行在 source 地支上的位置。"""
 
-    source: Dizhi
-    target: Dizhi
+    source: Symbol[Dizhi]
+    target: Symbol[Dizhi]
     element: ElementRelation
-    stage: TwelveZhangsheng
+    stage: Symbol[TwelveZhangsheng]
     same: bool
     clash: bool
     combine: bool
@@ -133,18 +151,18 @@ def branch_relation(source: Dizhi, target: Dizhi, earth: EarthGrowthMethod) -> B
 
 
 @dataclass(frozen=True, slots=True)
-class LinePair:
+class LinePair(Serializable):
     first: BranchPoint
     second: BranchPoint
     relation: BranchRelation
 
 
 @dataclass(frozen=True, slots=True)
-class BranchGroup:
+class BranchGroup(Serializable):
     kind: GroupKind
-    participants: tuple[BranchPoint, ...]
-    element: Wuxing | None = None
-    missing: Dizhi | None = None
+    participants: Annotated[tuple[BranchPoint, ...], Field(min_length=2, max_length=3)]
+    element: Symbol[Wuxing] | None = None
+    missing: Symbol[Dizhi] | None = None
 
 
 _OPPOSITE_TRIGRAMS = {
@@ -156,33 +174,33 @@ _OPPOSITE_TRIGRAMS = {
 
 
 @dataclass(frozen=True, slots=True)
-class TrigramChange:
-    origin: Trigram
-    variant: Trigram
+class TrigramChange(Serializable):
+    origin: Symbol[Trigram]
+    variant: Symbol[Trigram]
 
-    @property
+    @computed_property
     def fanyin(self) -> bool:
         """卦反吟取后天方位相对，另看实际动爻的支冲。"""
         return frozenset((self.origin, self.variant)) in _OPPOSITE_TRIGRAMS
 
-    @property
+    @computed_property
     def fuyin(self) -> bool:
         """乾震互变，同位纳支相同。未变的内外卦不算伏吟。"""
         return {self.origin, self.variant} == {Trigram.Qian, Trigram.Zhen}
 
 
 @dataclass(frozen=True, slots=True)
-class ChartRelations:
-    pairs: tuple[LinePair, ...]
+class ChartRelations(Serializable):
+    pairs: Annotated[tuple[LinePair, ...], Field(min_length=15, max_length=15)]
     groups: tuple[BranchGroup, ...]
     lower: TrigramChange
     upper: TrigramChange
 
-    @property
+    @computed_property
     def fanyin(self) -> bool:
         return self.lower.fanyin and self.upper.fanyin
 
-    @property
+    @computed_property
     def fuyin(self) -> bool:
         return self.lower.fuyin and self.upper.fuyin
 
@@ -251,13 +269,13 @@ def branch_groups(lines: tuple[LinePosition, ...], month: Dizhi, day: Dizhi) -> 
 
 
 @dataclass(frozen=True, slots=True)
-class ElementMatches:
-    element: Wuxing
+class ElementMatches(Serializable):
+    element: Symbol[Wuxing]
     hits: tuple[BranchPoint, ...]
 
 
 @dataclass(frozen=True, slots=True)
-class YongshenRelations:
+class YongshenRelations(Serializable):
     """调用者指定用神五行后，按五行生克寻找各类对应爻。"""
 
     yongshen: ElementMatches

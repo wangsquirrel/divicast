@@ -41,7 +41,7 @@ class TestSixLineFacts(unittest.TestCase):
 
     def test_kun_to_dui_subject_change_and_day_form_punishment(self):
         # 《增删卜易·婚姻章》戌月庚申日，世爻寅化巳，日申。
-        c = self._witness("zengshan-kun-dui")
+        c = self._witness("zengshan-kun-dui-marriage")
         self.assertEqual(c.subject.position, 1)
         groups = [g for g in c.relations.groups if g.kind == GroupKind.PUNISHMENT]
         self.assertEqual(len(groups), 1)

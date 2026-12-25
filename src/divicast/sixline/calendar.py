@@ -5,19 +5,20 @@ from datetime import datetime
 
 from tyme4py.solar import SolarTerm
 
+from ..base.serialization import Serializable, Symbol
 from ..entities.ganzhi import Dizhi, SixtyJiazi
-from ..local_time import UTC8, TimeContext
+from ..local_time import UTC8, CivilDateTime, TimeContext
 from ..time_utils import current_solar_term, to_solar_time
 
 type CastTime = datetime | TimeContext
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class MonthDay:
+class MonthDay(Serializable):
     """月建和日柱。不推断年、月干、时柱或公历日期。"""
 
-    month_branch: Dizhi
-    day: SixtyJiazi
+    month_branch: Symbol[Dizhi]
+    day: Symbol[SixtyJiazi]
 
     def __init__(self, month_branch: Dizhi | str, day: SixtyJiazi | str):
         if isinstance(month_branch, str):
@@ -34,13 +35,13 @@ class MonthDay:
 
 
 @dataclass(frozen=True, slots=True)
-class TermBoundary:
+class TermBoundary(Serializable):
     name: str
-    at: datetime
+    at: CivilDateTime
 
 
 @dataclass(frozen=True, slots=True)
-class SolarMonth:
+class SolarMonth(Serializable):
     """本月起节至下月起节，左闭右开。当地时间起卦时采用带偏移量的东八区时间。"""
 
     start: TermBoundary

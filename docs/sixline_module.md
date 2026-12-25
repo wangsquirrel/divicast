@@ -112,53 +112,78 @@ assert str(chart.for_yongshen(changed).yongshen.element) == "木"
 - 每个伏神和实际化爻分别与月日查。完整之卦的静爻同位不参与。
 - 内卦初三或外卦四上同时发动时，另查相应两处本支、化支四者中三支齐备的三合组合，逐条保留出处。参考[《增删卜易》三合章](https://zh.wikisource.org/wiki/增刪卜易)。
 
-## 既有标准报告与显示
+## 六爻报告 1.0
 
-Python 查询包含的内容比现有 `StandardDivinatorySymbolOutput` 丰富。完整四柱和时间仍是 `to_standard_format()` 的前提。仅有月日的古例请直接使用 Python 查询或 `plain_draw_divination()`、`rich_draw_divination()`，转换为旧报告会明确报错。
-
-既有报告无法准确表达的新输入来源（卦名、报数、公历数字、蓍草）将 `casting` 留空。当地时间上下文无法用旧 `calendar` 表达时该项留空，旧报告只显示民用钟面，未携带时区、真太阳时及新增规则。请保留原始起卦记录、时间依据、随机结果和所选规则。
-
-`yaogua` 使用旧引擎编码。旧报告中的 `casting.input_format` 有五个取值。
-`legacy_yaogua`、`line_values` 和 `coin_counts` 在 `casting.values` 保存手动输入的六值。
-`random_three_coins` 的 `casting.values` 为空，顶层 `line_values` 可用于复现。
-`meihua_time` 的 `casting.values` 必须包含六个 6–9 的整数，初爻在前，恰有一个动爻（6 或 9）。
-同一个总数按八取余定下卦，按六取余定动爻，余零分别取八和六。因此下卦卦数与动爻位同奇偶，梅花盘共有 192 种可达爻值组合。
-梅花盘的 `casting.coin_side` 为空，使用 `exclude_none=True` 时省略。
-使用旧版四项枚举的客户端需要更新 Schema 才能读取梅花盘。
-
-`calendar` 含 `time_basis`、`solar_terms`、`year_boundary`、`month_boundary`、
-`day_boundary`、`zi_hour`、`pillar_source`。显式四柱的未知口径为 `None`，
-使用 `exclude_none=True` 序列化时省略。回读 `pillar_source="provided"` 的记录时，缺省的历法规则仍为 `None`，已记录的规则保留原值。
-用 `exclude_defaults=True` 精简保存时，也会保留外部四柱中明确注明的规则，例如 `day_boundary="23:00"`。
-`pillar_source` 记录四柱来源，`time_basis` 单独记录盘面时间来源。
-显式传入 `now` 对应 `caller_normalized_naive`，省略 `now` 对应 `system_clock_utc8`。固定旧枚举的客户端需更新 Schema 才能校验后一种盘。
-旧 JSON 整体缺少 `calendar` 时读回为空。已有 `calendar` 对象但缺少 `time_basis` 时沿用旧默认值 `caller_normalized_naive`。历史记录无法据此还原生成机器的时区。
-
-模型与随包的 `schema.json` 都要求 `yaogua` 恰好有六项合法编码。
-回读 `casting` 时也按记录方式校验。例如铜钱记录必须含六个 0–3 的整数，并注明 `coin_side` 为 `text` 或 `back`。
-对每个爻位 `i`，标准爻值是 `yaogua[i] + 6`。若来源是传统铜钱计数，
-背面枚数应等于 `yaogua[i]`，字面枚数应等于 `3 - yaogua[i]`。旧存档可以只提供 `yaogua` 这一组爻值。
-
-以下是既有报告的存档读取示例。
+`chart.report()` 返回不可变的 `SixLineReport`。报告复用本盘的卦爻、规则和关系，导出时不会再次摇卦。按需取单爻、动化或关系时，也可直接调用相应对象的 `.to_dict()` 或 `.to_json()`。
 
 ```python
-from datetime import datetime
-from divicast.sixline import DivinatorySymbol, StandardDivinatorySymbolOutput, to_standard_format
+import json
+from divicast.sixline import DivinatorySymbol, MonthDay, SixLineReport
 
-chart = DivinatorySymbol.from_line_values([9, 7, 7, 7, 7, 7], now=datetime(2026, 6, 8, 23, 30))
+chart = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=MonthDay("卯", "丙辰"))
+report = chart.report()
+data = report.to_dict()
+assert data["calendar"]["year"] is None
+assert data["lines"][1]["origin"]["fushen"]["ganzhi"] == "甲寅"
+assert "yongshen" not in data
 
-payload = to_standard_format(chart).model_dump_json(exclude_none=True)
-restored = StandardDivinatorySymbolOutput.model_validate_json(payload)
+# JSON 可直接保存，以后用普通 JSON 工具查看。
+saved = report.to_json(indent=2)
+assert json.loads(saved) == data
+schema = SixLineReport.json_schema()
 ```
 
-`model_validate_json()` 读取并校验记录中的字段，遇到相互矛盾的爻值会抛出 `ValidationError`。
-随包的 `schema.json` 声明 JSON Schema Draft 2020-12，第三方可以依此执行相同的爻值检查。
+### 报告内容
 
-完整既有字段见 [JSON Schema](../src/divicast/sixline/schema.json)。JSON 整数按数值校验，允许 `1.0`，拒绝 `1.5`、字符串和布尔值。Python 手动起卦只接受整数。
+| 字段 | 含义 |
+|---|---|
+| `schema_version`、`library_version` | 报告版本为 `"1.0"`，库版本来自安装包元数据，两者分别演进。 |
+| `casting`、`line_values` | `casting.input_format` 区分起卦方式，保留对应的计数与币面、卦名与动位、报数、时间取数或蓍草三变记录。所有方法都在 `line_values` 给出从初至上的六个标准爻值，包括随机三钱。 |
+| `meihua` | 仅农历梅花时间法输出。给出年支、农历月日、是否闰月、时支及取数过程。 |
+| `rules`、`calendar` | 逐盘配置和实际历法依据。含起卦时间及来源、已知干支、月建、日辰、旬首、旬空及可确定的节月信息。 |
+| `origin`、`variant` | 本卦与之卦，含全名、上下卦、宫、五行、世序、卦型和装六亲所用的宫。 |
+| `subject_position`、`object_position`、`intervening_positions`、`moving_positions` | 世、应、间爻和明动位置。爻位从 1 起算。静卦的动位和 `changes` 都是空数组。 |
+| `lines` | 从初至上六项。每项含爻值、老少阴阳、六神、明动标志、本爻、完整之卦同位及飞伏关系。伏神见 `origin.fushen`。 |
+| `changes` | 每个明动爻一项。保留位置、两端的 `origin_point` 和 `transformed_point`、回头生克、进退、反伏吟及长生阶段。两端的完整爻见同一位置的 `lines`。 |
+| `missing_relatives`、`transformed_missing_relatives` | 本卦缺少的六亲，以及其中由明动化出的六亲。 |
+| `body`、`shensha`、`relations` | 卦身、世身、床帐与香闺，神煞依据与命中，爻间关系、地支组合及内外卦和整卦的反伏吟。 |
+| `yongshen` | 仅显式指定用神时输出。按具体爻选择时，`selected` 保留来源、爻位和地支。按五行选择时 `selected` 为 `null`。`relations` 与 `chart.for_yongshen(...)` 一致。 |
+
+`calendar.pillar_source` 区分三种情况。
+
+- `time` 表示按时间计算。归一化钟面和系统北京时间分别用 `time_basis="caller_normalized_naive"` 和 `"system_clock_utc8"`。当地时间使用 `"local"`，`time_context` 保留时区、UTC 瞬间与实际排日时柱的钟面。夏令时回拨时，两次相同钟面可以通过 `instant_utc` 区分。
+- `provided` 表示外部四柱。`cast_at` 仅记录显示时间。四柱的换日法、交节依据和节月起止均为 `null`。
+- `month_day` 表示月日古例。保留 `month_branch`、`day` 和由此可求的字段。未知的年柱、月柱、时柱、时间和历法依据均为 `null`。后两种来源都不会用 `rules.day_rollover` 改写已知日柱。
+
+### 选择字段和用神
+
+```python
+# 接上例。调用者选择初爻化出的卯木。
+report = chart.report(yongshen=chart.changes[0].transformed)
+assert report.to_dict()["yongshen"]["selected"] == {"source": "化爻", "position": 1, "branch": "卯"}
+
+# 取单爻，或从整盘选取每一爻的本爻干支和六亲。
+second = chart.line(2).origin.to_dict(include={"ganzhi", "relative", "is_void"})
+fields = {"lines": {"__all__": {"position": True, "origin": {"ganzhi", "relative"}}}}
+rows = report.to_dict(include=fields)["lines"]
+assert rows[1]["origin"]["ganzhi"] == "丙午"
+without_stars = report.to_json(exclude={"shensha"})
+```
+
+`include` 和 `exclude` 使用 Pydantic 的字段选择规则，数组下标从 0 开始。静爻的 `variant.source` 为“之卦静爻同位”，明动时为“化爻”。Python 中的 `line.change` 和 `change.transformed` 便于直接查询。导出整盘时动化集中在 `changes`，完整爻只在 `lines` 中展开。可单独导出 `chart.changes[0].to_dict()`。
+
+[随包 Schema](../src/divicast/sixline/schema.json) 由 Pydantic 根据 `SixLineReport` 的序列化模型生成，等价于 `SixLineReport.model_json_schema(mode="serialization")`。完整报告可按此校验，裁剪或重组后的结构由调用方定义。新报告只负责导出。重新计算时用起卦工厂，查看存档时直接读取已保存的 JSON。
+
+### 旧版接口
+
+`to_standard_format(chart)` 与 `StandardDivinatorySymbolOutput` 仍对应[旧版 Schema](../src/divicast/sixline/legacy_schema.json)，需要完整四柱和显示时间。旧版对部分起卦方法、当地时间和逐盘规则的记录不完整。校验历史存档时请使用 `legacy_schema.json`。
+
+迁移到 `chart.report()` 后，用 `line_values` 读取标准爻值，用 `lines[0]` 至 `lines[5]` 替代 `yao_1` 至 `yao_6`。整盘不再输出 `yaogua`。文本显示仍可用 `plain_draw_divination()` 或 `rich_draw_divination()`。
 
 ## 验证范围
 
 - [起卦与月日古例](../tests/test_sixline_methods.py)对照 64 × 64 组本变卦的阴阳，核对由卦名、动位和卦对重建的爻值，另测报数、时间与蓍草权重。
 - [盘面和关系](../tests/test_sixline_relations.py)覆盖 64 卦、12,288 条明动、两种土长生取法、六十甲子日与十二月支的神煞取值和实际命中。还核对飞伏、双现和不上卦、反伏吟、三合与指定用神。
 - [历法口径](../tests/test_sixline_calendar.py)检验深夜交节、晚子时、闰月、当地时间、夏令时和真太阳时。[历法分区回归](../tests/test_sixline_partition.py)核对 2026 年时辰边界和两种换日法，并交叉重放铜钱输入。
-- [独立基准及其来源](../tests/fixtures/sixline_reference.md)说明 64 卦、4,096 组合、古例、梅花法和天文历表的证据边界。[报告测试](../tests/test_sixline_json.py)保护现有标准报告与历史存档。
+- [独立基准及其来源](../tests/fixtures/sixline_reference.md)说明 64 卦、4,096 组合、古例、梅花法和天文历表的证据边界。
+- [报告测试](../tests/test_sixline_report.py)核对公开导出接口、所有起卦来源、月日古例、4,096 组本变卦、裁剪和随包 Schema。[旧报告测试](../tests/test_sixline_json.py)保护历史存档。修改模型后，在仓库根目录运行 `uv run python scripts/generate_schemas.py` 重新生成随包 Schema。

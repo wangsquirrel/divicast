@@ -1,100 +1,454 @@
 {
   "$defs": {
-    "CalendarConvention": {
+    "BodyDetails": {
+      "additionalProperties": false,
+      "description": "月卦身、床帐、香闺的候选支及其在本卦中的实际落位。世身单独取位。",
       "properties": {
-        "time_basis": {
-          "default": "caller_normalized_naive",
-          "description": "caller_normalized_naive 表示调用方传入的无时区时间，system_clock_utc8 表示库读取的北京时间（UTC+08:00）",
+        "guashen": {
           "enum": [
-            "caller_normalized_naive",
-            "system_clock_utc8"
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
           ],
-          "title": "Time Basis",
+          "title": "Guashen",
           "type": "string"
         },
-        "solar_terms": {
-          "anyOf": [
-            {
-              "const": "tyme_UTC+08:00",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "节气时刻采用tyme的UTC+08:00基准；显式四柱时未知",
-          "title": "Solar Terms"
+        "guashen_positions": {
+          "items": {
+            "maximum": 6,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 6,
+          "title": "Guashen Positions",
+          "type": "array",
+          "uniqueItems": true
         },
-        "year_boundary": {
-          "anyOf": [
-            {
-              "const": "lichun",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "按立春交接时刻换年；显式四柱时未知",
-          "title": "Year Boundary"
+        "shi_body_position": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Shi Body Position",
+          "type": "integer"
         },
-        "month_boundary": {
-          "anyOf": [
-            {
-              "const": "jie",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "按十二节交接时刻换月，不按公历或农历月初；显式四柱时未知",
-          "title": "Month Boundary"
+        "chuangzhang": {
+          "items": {
+            "enum": [
+              "子",
+              "丑",
+              "寅",
+              "卯",
+              "辰",
+              "巳",
+              "午",
+              "未",
+              "申",
+              "酉",
+              "戌",
+              "亥"
+            ],
+            "type": "string"
+          },
+          "title": "Chuangzhang",
+          "type": "array"
         },
-        "day_boundary": {
-          "anyOf": [
-            {
-              "enum": [
-                "23:00",
-                "00:00"
-              ],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "本次日柱换日时刻；时柱算法由zi_hour标识；显式四柱时未知",
-          "title": "Day Boundary"
+        "chuangzhang_positions": {
+          "items": {
+            "maximum": 6,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 6,
+          "title": "Chuangzhang Positions",
+          "type": "array",
+          "uniqueItems": true
         },
-        "zi_hour": {
-          "anyOf": [
-            {
-              "enum": [
-                "default_next_day",
-                "lunar_sect2_day_same"
-              ],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "本次实际采用的Tyme晚子时算法；显式四柱时未知",
-          "title": "Zi Hour"
+        "xianggui": {
+          "items": {
+            "enum": [
+              "子",
+              "丑",
+              "寅",
+              "卯",
+              "辰",
+              "巳",
+              "午",
+              "未",
+              "申",
+              "酉",
+              "戌",
+              "亥"
+            ],
+            "type": "string"
+          },
+          "title": "Xianggui",
+          "type": "array"
         },
-        "pillar_source": {
-          "default": "time",
-          "description": "time=按显示时间推算；provided=调用方提供，不保证与显示时间一致",
-          "enum": [
-            "time",
-            "provided"
-          ],
-          "title": "Pillar Source",
-          "type": "string"
+        "xianggui_positions": {
+          "items": {
+            "maximum": 6,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 6,
+          "title": "Xianggui Positions",
+          "type": "array",
+          "uniqueItems": true
         }
       },
-      "title": "CalendarConvention",
+      "required": [
+        "guashen",
+        "guashen_positions",
+        "shi_body_position",
+        "chuangzhang",
+        "chuangzhang_positions",
+        "xianggui",
+        "xianggui_positions"
+      ],
+      "title": "BodyDetails",
+      "type": "object"
+    },
+    "BranchGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/GroupKind"
+        },
+        "participants": {
+          "items": {
+            "$ref": "#/$defs/BranchPoint"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "title": "Participants",
+          "type": "array"
+        },
+        "element": {
+          "anyOf": [
+            {
+              "enum": [
+                "木",
+                "火",
+                "土",
+                "金",
+                "水"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Element"
+        },
+        "missing": {
+          "anyOf": [
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Missing"
+        }
+      },
+      "required": [
+        "kind",
+        "participants",
+        "element",
+        "missing"
+      ],
+      "title": "BranchGroup",
+      "type": "object"
+    },
+    "BranchPoint": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "月建"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "position": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "日辰"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "position": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "本爻"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "position": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "化爻"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "position": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "伏神"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "position": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "之卦静爻同位"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "position": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      ],
+      "description": "月、日没有爻位。本爻、实际化爻和伏神即使同位同支，也按来源区分。",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "branch": {
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "title": "Branch",
+          "type": "string"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "maximum": 6,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position"
+        }
+      },
+      "required": [
+        "source",
+        "branch",
+        "position"
+      ],
+      "title": "BranchPoint",
+      "type": "object"
+    },
+    "BranchRelation": {
+      "additionalProperties": false,
+      "description": "五行方向从 source 到 target。长生阶段取 target 五行在 source 地支上的位置。",
+      "properties": {
+        "source": {
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "title": "Target",
+          "type": "string"
+        },
+        "element": {
+          "$ref": "#/$defs/ElementRelation"
+        },
+        "stage": {
+          "enum": [
+            "长生",
+            "沐浴",
+            "冠带",
+            "临官",
+            "帝旺",
+            "衰",
+            "病",
+            "死",
+            "墓",
+            "绝",
+            "胎",
+            "养"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "same": {
+          "title": "Same",
+          "type": "boolean"
+        },
+        "clash": {
+          "title": "Clash",
+          "type": "boolean"
+        },
+        "combine": {
+          "title": "Combine",
+          "type": "boolean"
+        },
+        "harm": {
+          "title": "Harm",
+          "type": "boolean"
+        },
+        "break_pair": {
+          "title": "Break Pair",
+          "type": "boolean"
+        },
+        "punishment": {
+          "title": "Punishment",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "element",
+        "stage",
+        "same",
+        "clash",
+        "combine",
+        "harm",
+        "break_pair",
+        "punishment"
+      ],
+      "title": "BranchRelation",
       "type": "object"
     },
     "CastingInput": {
@@ -340,66 +694,923 @@
       "title": "CastingInput",
       "type": "object"
     },
-    "Fushen": {
-      "description": "伏神信息",
+    "ChartRelations": {
+      "additionalProperties": false,
       "properties": {
-        "relative": {
-          "description": "伏神六亲（父母、兄弟、子孙、妻财、官鬼）",
-          "title": "Relative",
-          "type": "string"
+        "pairs": {
+          "items": {
+            "$ref": "#/$defs/LinePair"
+          },
+          "maxItems": 15,
+          "minItems": 15,
+          "title": "Pairs",
+          "type": "array"
         },
-        "gan": {
-          "description": "伏神的天干",
-          "title": "Gan",
-          "type": "string"
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/BranchGroup"
+          },
+          "title": "Groups",
+          "type": "array"
         },
-        "zhi": {
-          "description": "伏神的地支",
-          "title": "Zhi",
-          "type": "string"
+        "lower": {
+          "$ref": "#/$defs/TrigramChange"
         },
-        "wuxing": {
-          "description": "伏神的五行属性",
-          "title": "Wuxing",
-          "type": "string"
+        "upper": {
+          "$ref": "#/$defs/TrigramChange"
+        },
+        "fanyin": {
+          "readOnly": true,
+          "title": "Fanyin",
+          "type": "boolean"
+        },
+        "fuyin": {
+          "readOnly": true,
+          "title": "Fuyin",
+          "type": "boolean"
         }
       },
       "required": [
-        "relative",
-        "gan",
-        "zhi",
-        "wuxing"
+        "pairs",
+        "groups",
+        "lower",
+        "upper",
+        "fanyin",
+        "fuyin"
       ],
-      "title": "Fushen",
+      "title": "ChartRelations",
       "type": "object"
     },
-    "HexagramYao": {
-      "description": "卦爻信息",
+    "DayHourBasis": {
+      "enum": [
+        "civil",
+        "apparent_solar"
+      ],
+      "title": "DayHourBasis",
+      "type": "string"
+    },
+    "DayRollover": {
+      "enum": [
+        "00:00",
+        "23:00"
+      ],
+      "title": "DayRollover",
+      "type": "string"
+    },
+    "EarthGrowthMethod": {
+      "description": "土的十二长生起点。水土同宫起申，火土同宫起寅。",
+      "enum": [
+        "water",
+        "fire"
+      ],
+      "title": "EarthGrowthMethod",
+      "type": "string"
+    },
+    "ElementMatches": {
+      "additionalProperties": false,
       "properties": {
-        "relative": {
-          "description": "六亲（父母、兄弟、子孙、妻财、官鬼）",
-          "title": "Relative",
+        "element": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "title": "Element",
           "type": "string"
         },
-        "gan": {
-          "description": "天干",
-          "title": "Gan",
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/BranchPoint"
+          },
+          "title": "Hits",
+          "type": "array"
+        }
+      },
+      "required": [
+        "element",
+        "hits"
+      ],
+      "title": "ElementMatches",
+      "type": "object"
+    },
+    "ElementRelation": {
+      "enum": [
+        "比和",
+        "生",
+        "克",
+        "被生",
+        "被克"
+      ],
+      "title": "ElementRelation",
+      "type": "string"
+    },
+    "GregorianTime": {
+      "additionalProperties": false,
+      "description": "现代公历数字法。用当地民用钟面的完整年数、月、日、小时和分钟。",
+      "properties": {
+        "at": {
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+          "title": "At",
           "type": "string"
         },
-        "zhi": {
-          "description": "地支",
-          "title": "Zhi",
+        "input_format": {
+          "const": "gregorian_time",
+          "default": "gregorian_time",
+          "title": "Input Format",
           "type": "string"
         },
-        "wuxing": {
-          "description": "五行属性（金、木、水、火、土）",
-          "title": "Wuxing",
+        "upper_number": {
+          "readOnly": true,
+          "title": "Upper Number",
+          "type": "integer"
+        },
+        "lower_number": {
+          "readOnly": true,
+          "title": "Lower Number",
+          "type": "integer"
+        },
+        "moving_position": {
+          "maximum": 6,
+          "minimum": 1,
+          "readOnly": true,
+          "title": "Moving Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "input_format",
+        "upper_number",
+        "lower_number",
+        "moving_position"
+      ],
+      "title": "GregorianTime",
+      "type": "object"
+    },
+    "GroupKind": {
+      "enum": [
+        "三合",
+        "半合",
+        "拱合",
+        "三刑"
+      ],
+      "title": "GroupKind",
+      "type": "string"
+    },
+    "HexagramCast": {
+      "additionalProperties": false,
+      "properties": {
+        "input_format": {
+          "enum": [
+            "hexagram",
+            "hexagrams"
+          ],
+          "title": "Input Format",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "乾",
+            "坤",
+            "屯",
+            "蒙",
+            "需",
+            "讼",
+            "师",
+            "比",
+            "小畜",
+            "履",
+            "泰",
+            "否",
+            "同人",
+            "大有",
+            "谦",
+            "豫",
+            "随",
+            "蛊",
+            "临",
+            "观",
+            "噬嗑",
+            "贲",
+            "剥",
+            "复",
+            "无妄",
+            "大畜",
+            "颐",
+            "大过",
+            "坎",
+            "离",
+            "咸",
+            "恒",
+            "遁",
+            "大壮",
+            "晋",
+            "明夷",
+            "家人",
+            "睽",
+            "蹇",
+            "解",
+            "损",
+            "益",
+            "夬",
+            "姤",
+            "萃",
+            "升",
+            "困",
+            "井",
+            "革",
+            "鼎",
+            "震",
+            "艮",
+            "渐",
+            "归妹",
+            "丰",
+            "旅",
+            "巽",
+            "兑",
+            "涣",
+            "节",
+            "中孚",
+            "小过",
+            "既济",
+            "未济"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "moving_lines": {
+          "items": {
+            "maximum": 6,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 6,
+          "title": "Moving Lines",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "variant": {
+          "anyOf": [
+            {
+              "enum": [
+                "乾",
+                "坤",
+                "屯",
+                "蒙",
+                "需",
+                "讼",
+                "师",
+                "比",
+                "小畜",
+                "履",
+                "泰",
+                "否",
+                "同人",
+                "大有",
+                "谦",
+                "豫",
+                "随",
+                "蛊",
+                "临",
+                "观",
+                "噬嗑",
+                "贲",
+                "剥",
+                "复",
+                "无妄",
+                "大畜",
+                "颐",
+                "大过",
+                "坎",
+                "离",
+                "咸",
+                "恒",
+                "遁",
+                "大壮",
+                "晋",
+                "明夷",
+                "家人",
+                "睽",
+                "蹇",
+                "解",
+                "损",
+                "益",
+                "夬",
+                "姤",
+                "萃",
+                "升",
+                "困",
+                "井",
+                "革",
+                "鼎",
+                "震",
+                "艮",
+                "渐",
+                "归妹",
+                "丰",
+                "旅",
+                "巽",
+                "兑",
+                "涣",
+                "节",
+                "中孚",
+                "小过",
+                "既济",
+                "未济"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Variant"
+        }
+      },
+      "required": [
+        "input_format",
+        "origin",
+        "moving_lines",
+        "variant"
+      ],
+      "title": "HexagramCast",
+      "type": "object"
+    },
+    "HexagramDetails": {
+      "additionalProperties": false,
+      "properties": {
+        "hexagram": {
+          "enum": [
+            "乾",
+            "坤",
+            "屯",
+            "蒙",
+            "需",
+            "讼",
+            "师",
+            "比",
+            "小畜",
+            "履",
+            "泰",
+            "否",
+            "同人",
+            "大有",
+            "谦",
+            "豫",
+            "随",
+            "蛊",
+            "临",
+            "观",
+            "噬嗑",
+            "贲",
+            "剥",
+            "复",
+            "无妄",
+            "大畜",
+            "颐",
+            "大过",
+            "坎",
+            "离",
+            "咸",
+            "恒",
+            "遁",
+            "大壮",
+            "晋",
+            "明夷",
+            "家人",
+            "睽",
+            "蹇",
+            "解",
+            "损",
+            "益",
+            "夬",
+            "姤",
+            "萃",
+            "升",
+            "困",
+            "井",
+            "革",
+            "鼎",
+            "震",
+            "艮",
+            "渐",
+            "归妹",
+            "丰",
+            "旅",
+            "巽",
+            "兑",
+            "涣",
+            "节",
+            "中孚",
+            "小过",
+            "既济",
+            "未济"
+          ],
+          "title": "Hexagram",
+          "type": "string"
+        },
+        "upper": {
+          "enum": [
+            "坤",
+            "震",
+            "坎",
+            "兑",
+            "艮",
+            "离",
+            "巽",
+            "乾"
+          ],
+          "title": "Upper",
+          "type": "string"
+        },
+        "lower": {
+          "enum": [
+            "坤",
+            "震",
+            "坎",
+            "兑",
+            "艮",
+            "离",
+            "巽",
+            "乾"
+          ],
+          "title": "Lower",
+          "type": "string"
+        },
+        "palace": {
+          "enum": [
+            "坤",
+            "震",
+            "坎",
+            "兑",
+            "艮",
+            "离",
+            "巽",
+            "乾"
+          ],
+          "title": "Palace",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/PalaceStage"
+        },
+        "types": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        },
+        "relative_palace": {
+          "enum": [
+            "坤",
+            "震",
+            "坎",
+            "兑",
+            "艮",
+            "离",
+            "巽",
+            "乾"
+          ],
+          "title": "Relative Palace",
+          "type": "string"
+        },
+        "full_name": {
+          "readOnly": true,
+          "title": "Full Name",
+          "type": "string"
+        },
+        "upper_wuxing": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "readOnly": true,
+          "title": "Upper Wuxing",
+          "type": "string"
+        },
+        "lower_wuxing": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "readOnly": true,
+          "title": "Lower Wuxing",
+          "type": "string"
+        },
+        "palace_wuxing": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "readOnly": true,
+          "title": "Palace Wuxing",
+          "type": "string"
+        },
+        "is_pure": {
+          "readOnly": true,
+          "title": "Is Pure",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hexagram",
+        "upper",
+        "lower",
+        "palace",
+        "stage",
+        "types",
+        "relative_palace",
+        "full_name",
+        "upper_wuxing",
+        "lower_wuxing",
+        "palace_wuxing",
+        "is_pure"
+      ],
+      "title": "HexagramDetails",
+      "type": "object"
+    },
+    "LineChange": {
+      "additionalProperties": false,
+      "description": "同位明动。back 的方向为化爻对本爻。",
+      "properties": {
+        "back": {
+          "$ref": "#/$defs/BranchRelation"
+        },
+        "progression": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Progression"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin_point": {
+          "$ref": "#/$defs/BranchPoint",
+          "readOnly": true
+        },
+        "transformed_point": {
+          "$ref": "#/$defs/BranchPoint",
+          "readOnly": true
+        },
+        "position": {
+          "maximum": 6,
+          "minimum": 1,
+          "readOnly": true,
+          "title": "Position",
+          "type": "integer"
+        },
+        "stage": {
+          "enum": [
+            "长生",
+            "沐浴",
+            "冠带",
+            "临官",
+            "帝旺",
+            "衰",
+            "病",
+            "死",
+            "墓",
+            "绝",
+            "胎",
+            "养"
+          ],
+          "readOnly": true,
+          "title": "Stage",
+          "type": "string"
+        },
+        "returns_generation": {
+          "readOnly": true,
+          "title": "Returns Generation",
+          "type": "boolean"
+        },
+        "returns_restraint": {
+          "readOnly": true,
+          "title": "Returns Restraint",
+          "type": "boolean"
+        },
+        "fanyin": {
+          "readOnly": true,
+          "title": "Fanyin",
+          "type": "boolean"
+        },
+        "fuyin": {
+          "readOnly": true,
+          "title": "Fuyin",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "back",
+        "progression",
+        "origin_point",
+        "transformed_point",
+        "position",
+        "stage",
+        "returns_generation",
+        "returns_restraint",
+        "fanyin",
+        "fuyin"
+      ],
+      "title": "LineChange",
+      "type": "object"
+    },
+    "LineInHexagram": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "本爻"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_subject": {
+                "type": "boolean"
+              },
+              "is_object": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "伏神"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_subject": {
+                "type": "null"
+              },
+              "is_object": {
+                "type": "null"
+              },
+              "fushen": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "化爻"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_subject": {
+                "type": "null"
+              },
+              "is_object": {
+                "type": "null"
+              },
+              "fushen": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "之卦静爻同位"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_subject": {
+                "type": "null"
+              },
+              "is_object": {
+                "type": "null"
+              },
+              "fushen": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "description": "本爻、完整之卦同位或伏神。只有本爻带本盘世应，伏神保留来源首卦。",
+      "properties": {
+        "position": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Position",
+          "type": "integer"
+        },
+        "source": {
+          "enum": [
+            "本爻",
+            "化爻",
+            "伏神",
+            "之卦静爻同位"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "source_hexagram": {
+          "enum": [
+            "乾",
+            "坤",
+            "屯",
+            "蒙",
+            "需",
+            "讼",
+            "师",
+            "比",
+            "小畜",
+            "履",
+            "泰",
+            "否",
+            "同人",
+            "大有",
+            "谦",
+            "豫",
+            "随",
+            "蛊",
+            "临",
+            "观",
+            "噬嗑",
+            "贲",
+            "剥",
+            "复",
+            "无妄",
+            "大畜",
+            "颐",
+            "大过",
+            "坎",
+            "离",
+            "咸",
+            "恒",
+            "遁",
+            "大壮",
+            "晋",
+            "明夷",
+            "家人",
+            "睽",
+            "蹇",
+            "解",
+            "损",
+            "益",
+            "夬",
+            "姤",
+            "萃",
+            "升",
+            "困",
+            "井",
+            "革",
+            "鼎",
+            "震",
+            "艮",
+            "渐",
+            "归妹",
+            "丰",
+            "旅",
+            "巽",
+            "兑",
+            "涣",
+            "节",
+            "中孚",
+            "小过",
+            "既济",
+            "未济"
+          ],
+          "title": "Source Hexagram",
           "type": "string"
         },
         "line": {
-          "description": "爻象（⚊阳爻，⚋阴爻）",
+          "enum": [
+            "⚋",
+            "⚊"
+          ],
           "title": "Line",
           "type": "string"
+        },
+        "ganzhi": {
+          "enum": [
+            "甲子",
+            "乙丑",
+            "丙寅",
+            "丁卯",
+            "戊辰",
+            "己巳",
+            "庚午",
+            "辛未",
+            "壬申",
+            "癸酉",
+            "甲戌",
+            "乙亥",
+            "丙子",
+            "丁丑",
+            "戊寅",
+            "己卯",
+            "庚辰",
+            "辛巳",
+            "壬午",
+            "癸未",
+            "甲申",
+            "乙酉",
+            "丙戌",
+            "丁亥",
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+            "辛丑",
+            "壬寅",
+            "癸卯",
+            "甲辰",
+            "乙巳",
+            "丙午",
+            "丁未",
+            "戊申",
+            "己酉",
+            "庚戌",
+            "辛亥",
+            "壬子",
+            "癸丑",
+            "甲寅",
+            "乙卯",
+            "丙辰",
+            "丁巳",
+            "戊午",
+            "己未",
+            "庚申",
+            "辛酉",
+            "壬戌",
+            "癸亥"
+          ],
+          "title": "Ganzhi",
+          "type": "string"
+        },
+        "relative": {
+          "enum": [
+            "兄弟",
+            "子孙",
+            "父母",
+            "官鬼",
+            "妻财"
+          ],
+          "title": "Relative",
+          "type": "string"
+        },
+        "month": {
+          "$ref": "#/$defs/BranchRelation"
+        },
+        "day": {
+          "$ref": "#/$defs/BranchRelation"
+        },
+        "is_void": {
+          "title": "Is Void",
+          "type": "boolean"
         },
         "is_subject": {
           "anyOf": [
@@ -411,7 +1622,6 @@
             }
           ],
           "default": null,
-          "description": "是否为世爻",
           "title": "Is Subject"
         },
         "is_object": {
@@ -424,2537 +1634,2124 @@
             }
           ],
           "default": null,
-          "description": "是否为应爻",
           "title": "Is Object"
-        },
-        "is_changed": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "是否为摇卦所得的明动爻；不表示日冲暗动，变卦同位不设置此值",
-          "title": "Is Changed"
         },
         "fushen": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Fushen"
+              "$ref": "#/$defs/LineInHexagram"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "description": "该爻下的伏神；无则为null，exclude_none序列化时省略"
-        }
-      },
-      "required": [
-        "relative",
-        "gan",
-        "zhi",
-        "wuxing",
-        "line"
-      ],
-      "title": "HexagramYao",
-      "type": "object"
-    },
-    "ShenSha": {
-      "description": "神煞信息",
-      "properties": {
-        "name": {
-          "description": "神煞名称，如天乙贵人、驿马、桃花等",
-          "title": "Name",
+          "default": null
+        },
+        "gan": {
+          "enum": [
+            "甲",
+            "乙",
+            "丙",
+            "丁",
+            "戊",
+            "己",
+            "庚",
+            "辛",
+            "壬",
+            "癸"
+          ],
+          "readOnly": true,
+          "title": "Gan",
           "type": "string"
         },
         "zhi": {
-          "description": "该神煞对应的地支列表",
-          "items": {
-            "type": "string"
-          },
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "readOnly": true,
           "title": "Zhi",
-          "type": "array"
+          "type": "string"
+        },
+        "wuxing": {
+          "enum": [
+            "木",
+            "火",
+            "土",
+            "金",
+            "水"
+          ],
+          "readOnly": true,
+          "title": "Wuxing",
+          "type": "string"
+        },
+        "yinyang": {
+          "enum": [
+            "阴",
+            "阳"
+          ],
+          "readOnly": true,
+          "title": "Yinyang",
+          "type": "string"
+        },
+        "is_month_break": {
+          "readOnly": true,
+          "title": "Is Month Break",
+          "type": "boolean"
+        },
+        "is_day_clash": {
+          "readOnly": true,
+          "title": "Is Day Clash",
+          "type": "boolean"
         }
       },
       "required": [
-        "name",
-        "zhi"
+        "position",
+        "source",
+        "source_hexagram",
+        "line",
+        "ganzhi",
+        "relative",
+        "month",
+        "day",
+        "is_void",
+        "is_subject",
+        "is_object",
+        "fushen",
+        "gan",
+        "zhi",
+        "wuxing",
+        "yinyang",
+        "is_month_break",
+        "is_day_clash"
       ],
-      "title": "ShenSha",
+      "title": "LineInHexagram",
       "type": "object"
     },
-    "YaoDetail": {
-      "description": "单爻详细信息",
+    "LinePair": {
+      "additionalProperties": false,
       "properties": {
+        "first": {
+          "$ref": "#/$defs/BranchPoint"
+        },
+        "second": {
+          "$ref": "#/$defs/BranchPoint"
+        },
+        "relation": {
+          "$ref": "#/$defs/BranchRelation"
+        }
+      },
+      "required": [
+        "first",
+        "second",
+        "relation"
+      ],
+      "title": "LinePair",
+      "type": "object"
+    },
+    "LinePosition": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "value": {
+                "const": 6
+              }
+            },
+            "required": [
+              "value"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_changed": {
+                "const": true
+              },
+              "line_type": {
+                "const": "老阴"
+              },
+              "variant": {
+                "properties": {
+                  "source": {
+                    "const": "化爻"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "value": {
+                "const": 7
+              }
+            },
+            "required": [
+              "value"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_changed": {
+                "const": false
+              },
+              "line_type": {
+                "const": "少阳"
+              },
+              "variant": {
+                "properties": {
+                  "source": {
+                    "const": "之卦静爻同位"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "value": {
+                "const": 8
+              }
+            },
+            "required": [
+              "value"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_changed": {
+                "const": false
+              },
+              "line_type": {
+                "const": "少阴"
+              },
+              "variant": {
+                "properties": {
+                  "source": {
+                    "const": "之卦静爻同位"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "value": {
+                "const": 9
+              }
+            },
+            "required": [
+              "value"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_changed": {
+                "const": true
+              },
+              "line_type": {
+                "const": "老阳"
+              },
+              "variant": {
+                "properties": {
+                  "source": {
+                    "const": "化爻"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "六个爻位从初至上。variant 是完整之卦同位，实际化爻另见 changes。",
+      "properties": {
+        "value": {
+          "maximum": 9,
+          "minimum": 6,
+          "title": "Value",
+          "type": "integer"
+        },
         "liushen": {
-          "description": "爻所临的六神（青龙、朱雀、勾陈、腾蛇、白虎、玄武）",
+          "enum": [
+            "青龙",
+            "朱雀",
+            "勾陈",
+            "腾蛇",
+            "白虎",
+            "玄武"
+          ],
           "title": "Liushen",
           "type": "string"
         },
         "origin": {
-          "$ref": "#/$defs/HexagramYao",
-          "description": "本卦爻的详细信息"
+          "$ref": "#/$defs/LineInHexagram",
+          "properties": {
+            "source": {
+              "const": "本爻"
+            }
+          }
         },
         "variant": {
-          "$ref": "#/$defs/HexagramYao",
-          "description": "完整变卦同一爻位的信息；仅origin.is_changed为true时才是实际化出之爻"
+          "$ref": "#/$defs/LineInHexagram"
+        },
+        "flying_to_hidden": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchRelation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position": {
+          "maximum": 6,
+          "minimum": 1,
+          "readOnly": true,
+          "title": "Position",
+          "type": "integer"
+        },
+        "line_type": {
+          "$ref": "#/$defs/LineType",
+          "readOnly": true
+        },
+        "is_changed": {
+          "readOnly": true,
+          "title": "Is Changed",
+          "type": "boolean"
         }
       },
       "required": [
+        "value",
         "liushen",
         "origin",
-        "variant"
+        "variant",
+        "flying_to_hidden",
+        "position",
+        "line_type",
+        "is_changed"
       ],
-      "title": "YaoDetail",
+      "title": "LinePosition",
+      "type": "object"
+    },
+    "LineType": {
+      "enum": [
+        "老阴",
+        "少阳",
+        "少阴",
+        "老阳"
+      ],
+      "title": "LineType",
+      "type": "string"
+    },
+    "MeihuaTime": {
+      "additionalProperties": false,
+      "properties": {
+        "year_branch": {
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "title": "Year Branch",
+          "type": "string"
+        },
+        "lunar_month": {
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Lunar Month",
+          "type": "integer"
+        },
+        "leap_month": {
+          "title": "Leap Month",
+          "type": "boolean"
+        },
+        "lunar_day": {
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Lunar Day",
+          "type": "integer"
+        },
+        "hour_branch": {
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "title": "Hour Branch",
+          "type": "string"
+        },
+        "year_number": {
+          "readOnly": true,
+          "title": "Year Number",
+          "type": "integer"
+        },
+        "hour_number": {
+          "readOnly": true,
+          "title": "Hour Number",
+          "type": "integer"
+        },
+        "upper_number": {
+          "readOnly": true,
+          "title": "Upper Number",
+          "type": "integer"
+        },
+        "lower_number": {
+          "readOnly": true,
+          "title": "Lower Number",
+          "type": "integer"
+        },
+        "moving_position": {
+          "maximum": 6,
+          "minimum": 1,
+          "readOnly": true,
+          "title": "Moving Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "year_branch",
+        "lunar_month",
+        "leap_month",
+        "lunar_day",
+        "hour_branch",
+        "year_number",
+        "hour_number",
+        "upper_number",
+        "lower_number",
+        "moving_position"
+      ],
+      "title": "MeihuaTime",
+      "type": "object"
+    },
+    "NumberCast": {
+      "additionalProperties": false,
+      "description": "报数起卦的原始取数和实际采用的动爻总数。",
+      "properties": {
+        "upper_number": {
+          "exclusiveMinimum": 0,
+          "title": "Upper Number",
+          "type": "integer"
+        },
+        "lower_number": {
+          "exclusiveMinimum": 0,
+          "title": "Lower Number",
+          "type": "integer"
+        },
+        "moving_number": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Moving Number"
+        },
+        "hour_branch": {
+          "anyOf": [
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hour Branch"
+        },
+        "input_format": {
+          "const": "numbers",
+          "default": "numbers",
+          "title": "Input Format",
+          "type": "string"
+        },
+        "moving_total": {
+          "readOnly": true,
+          "title": "Moving Total",
+          "type": "integer"
+        },
+        "moving_position": {
+          "maximum": 6,
+          "minimum": 1,
+          "readOnly": true,
+          "title": "Moving Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "upper_number",
+        "lower_number",
+        "moving_number",
+        "hour_branch",
+        "input_format",
+        "moving_total",
+        "moving_position"
+      ],
+      "title": "NumberCast",
+      "type": "object"
+    },
+    "PalaceStage": {
+      "enum": [
+        "一世",
+        "二世",
+        "三世",
+        "四世",
+        "五世",
+        "本宫",
+        "游魂",
+        "归魂"
+      ],
+      "title": "PalaceStage",
+      "type": "string"
+    },
+    "Progression": {
+      "enum": [
+        "进神",
+        "退神"
+      ],
+      "title": "Progression",
+      "type": "string"
+    },
+    "Shensha": {
+      "additionalProperties": false,
+      "properties": {
+        "star": {
+          "enum": [
+            "天乙贵人",
+            "天德贵人",
+            "月德贵人",
+            "天德合",
+            "月德合",
+            "天赦星",
+            "驿马",
+            "桃花",
+            "文昌",
+            "文昌贵人",
+            "禄神",
+            "劫煞",
+            "华盖",
+            "将星",
+            "天喜",
+            "天医",
+            "天医星",
+            "阳刃",
+            "羊刃",
+            "灾煞",
+            "谋星",
+            "亡神",
+            "天罗地网",
+            "孤辰寡宿",
+            "太极贵人",
+            "国印",
+            "金舆",
+            "飞刃",
+            "血刃",
+            "流霞",
+            "红艳",
+            "福星贵人",
+            "德秀贵人",
+            "天厨贵人",
+            "天官贵人",
+            "学堂",
+            "词馆",
+            "孤辰",
+            "寡宿",
+            "红鸾",
+            "勾绞煞",
+            "元辰",
+            "丧门",
+            "吊客",
+            "披麻",
+            "披头",
+            "六厄",
+            "空亡",
+            "三奇贵人",
+            "四废",
+            "阴差阳错",
+            "魁罡",
+            "孤鸾",
+            "十恶大败",
+            "金神",
+            "天转",
+            "地转",
+            "十灵",
+            "六秀",
+            "八专",
+            "九丑",
+            "童子煞",
+            "拱禄",
+            "进神",
+            "隔角煞"
+          ],
+          "title": "Star",
+          "type": "string"
+        },
+        "basis": {
+          "$ref": "#/$defs/StarBasis"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "enum": [
+                "甲",
+                "乙",
+                "丙",
+                "丁",
+                "戊",
+                "己",
+                "庚",
+                "辛",
+                "壬",
+                "癸"
+              ],
+              "type": "string"
+            },
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Reference"
+        },
+        "branches": {
+          "items": {
+            "enum": [
+              "子",
+              "丑",
+              "寅",
+              "卯",
+              "辰",
+              "巳",
+              "午",
+              "未",
+              "申",
+              "酉",
+              "戌",
+              "亥"
+            ],
+            "type": "string"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/BranchPoint"
+          },
+          "title": "Hits",
+          "type": "array"
+        }
+      },
+      "required": [
+        "star",
+        "basis",
+        "reference",
+        "branches",
+        "hits"
+      ],
+      "title": "Shensha",
+      "type": "object"
+    },
+    "SixLineCalendar": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "pillar_source": {
+                "const": "month_day"
+              }
+            },
+            "required": [
+              "pillar_source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cast_at": {
+                "type": "null"
+              },
+              "time_basis": {
+                "type": "null"
+              },
+              "year": {
+                "type": "null"
+              },
+              "month": {
+                "type": "null"
+              },
+              "hour": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pillar_source": {
+                "const": "provided"
+              }
+            },
+            "required": [
+              "pillar_source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "solar_terms": {
+                "type": "null"
+              },
+              "year_boundary": {
+                "type": "null"
+              },
+              "month_boundary": {
+                "type": "null"
+              },
+              "day_boundary": {
+                "type": "null"
+              },
+              "zi_hour": {
+                "type": "null"
+              },
+              "solar_month": {
+                "type": "null"
+              },
+              "time_context": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pillar_source": {
+                "const": "month_day"
+              }
+            },
+            "required": [
+              "pillar_source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "solar_terms": {
+                "type": "null"
+              },
+              "year_boundary": {
+                "type": "null"
+              },
+              "month_boundary": {
+                "type": "null"
+              },
+              "day_boundary": {
+                "type": "null"
+              },
+              "zi_hour": {
+                "type": "null"
+              },
+              "solar_month": {
+                "type": "null"
+              },
+              "time_context": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pillar_source": {
+                "const": "time"
+              }
+            },
+            "required": [
+              "pillar_source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cast_at": {
+                "type": "string"
+              },
+              "time_basis": {
+                "type": "string"
+              },
+              "year": {
+                "type": "string"
+              },
+              "month": {
+                "type": "string"
+              },
+              "hour": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pillar_source": {
+                "const": "provided"
+              }
+            },
+            "required": [
+              "pillar_source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cast_at": {
+                "type": "string"
+              },
+              "time_basis": {
+                "type": "string"
+              },
+              "year": {
+                "type": "string"
+              },
+              "month": {
+                "type": "string"
+              },
+              "hour": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pillar_source": {
+                "const": "time"
+              }
+            },
+            "required": [
+              "pillar_source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "solar_terms": {
+                "type": "string"
+              },
+              "year_boundary": {
+                "type": "string"
+              },
+              "month_boundary": {
+                "type": "string"
+              },
+              "day_boundary": {
+                "type": "string"
+              },
+              "zi_hour": {
+                "type": "string"
+              },
+              "solar_month": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "time_basis": {
+                "const": "local"
+              }
+            },
+            "required": [
+              "time_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "time_context": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "time_basis": {
+                "const": "caller_normalized_naive"
+              }
+            },
+            "required": [
+              "time_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "time_context": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "time_basis": {
+                "const": "system_clock_utc8"
+              }
+            },
+            "required": [
+              "time_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "time_context": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "description": "起卦时间与历法依据。月日古例只给月支和日柱，外部给定的干支不推断日界。",
+      "properties": {
+        "cast_at": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cast At"
+        },
+        "time_basis": {
+          "anyOf": [
+            {
+              "enum": [
+                "caller_normalized_naive",
+                "system_clock_utc8"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "local",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Time Basis"
+        },
+        "time_context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeContext"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pillar_source": {
+          "enum": [
+            "time",
+            "provided",
+            "month_day"
+          ],
+          "title": "Pillar Source",
+          "type": "string"
+        },
+        "year": {
+          "anyOf": [
+            {
+              "enum": [
+                "甲子",
+                "乙丑",
+                "丙寅",
+                "丁卯",
+                "戊辰",
+                "己巳",
+                "庚午",
+                "辛未",
+                "壬申",
+                "癸酉",
+                "甲戌",
+                "乙亥",
+                "丙子",
+                "丁丑",
+                "戊寅",
+                "己卯",
+                "庚辰",
+                "辛巳",
+                "壬午",
+                "癸未",
+                "甲申",
+                "乙酉",
+                "丙戌",
+                "丁亥",
+                "戊子",
+                "己丑",
+                "庚寅",
+                "辛卯",
+                "壬辰",
+                "癸巳",
+                "甲午",
+                "乙未",
+                "丙申",
+                "丁酉",
+                "戊戌",
+                "己亥",
+                "庚子",
+                "辛丑",
+                "壬寅",
+                "癸卯",
+                "甲辰",
+                "乙巳",
+                "丙午",
+                "丁未",
+                "戊申",
+                "己酉",
+                "庚戌",
+                "辛亥",
+                "壬子",
+                "癸丑",
+                "甲寅",
+                "乙卯",
+                "丙辰",
+                "丁巳",
+                "戊午",
+                "己未",
+                "庚申",
+                "辛酉",
+                "壬戌",
+                "癸亥"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Year"
+        },
+        "month": {
+          "anyOf": [
+            {
+              "enum": [
+                "甲子",
+                "乙丑",
+                "丙寅",
+                "丁卯",
+                "戊辰",
+                "己巳",
+                "庚午",
+                "辛未",
+                "壬申",
+                "癸酉",
+                "甲戌",
+                "乙亥",
+                "丙子",
+                "丁丑",
+                "戊寅",
+                "己卯",
+                "庚辰",
+                "辛巳",
+                "壬午",
+                "癸未",
+                "甲申",
+                "乙酉",
+                "丙戌",
+                "丁亥",
+                "戊子",
+                "己丑",
+                "庚寅",
+                "辛卯",
+                "壬辰",
+                "癸巳",
+                "甲午",
+                "乙未",
+                "丙申",
+                "丁酉",
+                "戊戌",
+                "己亥",
+                "庚子",
+                "辛丑",
+                "壬寅",
+                "癸卯",
+                "甲辰",
+                "乙巳",
+                "丙午",
+                "丁未",
+                "戊申",
+                "己酉",
+                "庚戌",
+                "辛亥",
+                "壬子",
+                "癸丑",
+                "甲寅",
+                "乙卯",
+                "丙辰",
+                "丁巳",
+                "戊午",
+                "己未",
+                "庚申",
+                "辛酉",
+                "壬戌",
+                "癸亥"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Month"
+        },
+        "day": {
+          "enum": [
+            "甲子",
+            "乙丑",
+            "丙寅",
+            "丁卯",
+            "戊辰",
+            "己巳",
+            "庚午",
+            "辛未",
+            "壬申",
+            "癸酉",
+            "甲戌",
+            "乙亥",
+            "丙子",
+            "丁丑",
+            "戊寅",
+            "己卯",
+            "庚辰",
+            "辛巳",
+            "壬午",
+            "癸未",
+            "甲申",
+            "乙酉",
+            "丙戌",
+            "丁亥",
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+            "辛丑",
+            "壬寅",
+            "癸卯",
+            "甲辰",
+            "乙巳",
+            "丙午",
+            "丁未",
+            "戊申",
+            "己酉",
+            "庚戌",
+            "辛亥",
+            "壬子",
+            "癸丑",
+            "甲寅",
+            "乙卯",
+            "丙辰",
+            "丁巳",
+            "戊午",
+            "己未",
+            "庚申",
+            "辛酉",
+            "壬戌",
+            "癸亥"
+          ],
+          "title": "Day",
+          "type": "string"
+        },
+        "hour": {
+          "anyOf": [
+            {
+              "enum": [
+                "甲子",
+                "乙丑",
+                "丙寅",
+                "丁卯",
+                "戊辰",
+                "己巳",
+                "庚午",
+                "辛未",
+                "壬申",
+                "癸酉",
+                "甲戌",
+                "乙亥",
+                "丙子",
+                "丁丑",
+                "戊寅",
+                "己卯",
+                "庚辰",
+                "辛巳",
+                "壬午",
+                "癸未",
+                "甲申",
+                "乙酉",
+                "丙戌",
+                "丁亥",
+                "戊子",
+                "己丑",
+                "庚寅",
+                "辛卯",
+                "壬辰",
+                "癸巳",
+                "甲午",
+                "乙未",
+                "丙申",
+                "丁酉",
+                "戊戌",
+                "己亥",
+                "庚子",
+                "辛丑",
+                "壬寅",
+                "癸卯",
+                "甲辰",
+                "乙巳",
+                "丙午",
+                "丁未",
+                "戊申",
+                "己酉",
+                "庚戌",
+                "辛亥",
+                "壬子",
+                "癸丑",
+                "甲寅",
+                "乙卯",
+                "丙辰",
+                "丁巳",
+                "戊午",
+                "己未",
+                "庚申",
+                "辛酉",
+                "壬戌",
+                "癸亥"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hour"
+        },
+        "month_branch": {
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "title": "Month Branch",
+          "type": "string"
+        },
+        "day_branch": {
+          "enum": [
+            "子",
+            "丑",
+            "寅",
+            "卯",
+            "辰",
+            "巳",
+            "午",
+            "未",
+            "申",
+            "酉",
+            "戌",
+            "亥"
+          ],
+          "title": "Day Branch",
+          "type": "string"
+        },
+        "xun_start": {
+          "enum": [
+            "甲子",
+            "乙丑",
+            "丙寅",
+            "丁卯",
+            "戊辰",
+            "己巳",
+            "庚午",
+            "辛未",
+            "壬申",
+            "癸酉",
+            "甲戌",
+            "乙亥",
+            "丙子",
+            "丁丑",
+            "戊寅",
+            "己卯",
+            "庚辰",
+            "辛巳",
+            "壬午",
+            "癸未",
+            "甲申",
+            "乙酉",
+            "丙戌",
+            "丁亥",
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+            "辛丑",
+            "壬寅",
+            "癸卯",
+            "甲辰",
+            "乙巳",
+            "丙午",
+            "丁未",
+            "戊申",
+            "己酉",
+            "庚戌",
+            "辛亥",
+            "壬子",
+            "癸丑",
+            "甲寅",
+            "乙卯",
+            "丙辰",
+            "丁巳",
+            "戊午",
+            "己未",
+            "庚申",
+            "辛酉",
+            "壬戌",
+            "癸亥"
+          ],
+          "title": "Xun Start",
+          "type": "string"
+        },
+        "kongwang": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            },
+            {
+              "enum": [
+                "子",
+                "丑",
+                "寅",
+                "卯",
+                "辰",
+                "巳",
+                "午",
+                "未",
+                "申",
+                "酉",
+                "戌",
+                "亥"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Kongwang",
+          "type": "array"
+        },
+        "solar_terms": {
+          "anyOf": [
+            {
+              "const": "tyme_UTC+08:00",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Solar Terms"
+        },
+        "year_boundary": {
+          "anyOf": [
+            {
+              "const": "lichun",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Year Boundary"
+        },
+        "month_boundary": {
+          "anyOf": [
+            {
+              "const": "jie",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Month Boundary"
+        },
+        "day_boundary": {
+          "anyOf": [
+            {
+              "enum": [
+                "00:00",
+                "23:00"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Day Boundary"
+        },
+        "zi_hour": {
+          "anyOf": [
+            {
+              "enum": [
+                "default_next_day",
+                "lunar_sect2_day_same"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Zi Hour"
+        },
+        "solar_month": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SolarMonth"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cast_at",
+        "time_basis",
+        "time_context",
+        "pillar_source",
+        "year",
+        "month",
+        "day",
+        "hour",
+        "month_branch",
+        "day_branch",
+        "xun_start",
+        "kongwang",
+        "solar_terms",
+        "year_boundary",
+        "month_boundary",
+        "day_boundary",
+        "zi_hour",
+        "solar_month"
+      ],
+      "title": "SixLineCalendar",
+      "type": "object"
+    },
+    "SixLineRules": {
+      "additionalProperties": false,
+      "properties": {
+        "day_rollover": {
+          "$ref": "#/$defs/DayRollover",
+          "default": "23:00"
+        },
+        "tianyi": {
+          "$ref": "#/$defs/TianyiMethod",
+          "default": "geng_yin_wu"
+        },
+        "yangren": {
+          "$ref": "#/$defs/YangrenMethod",
+          "default": "diwang"
+        },
+        "earth_growth": {
+          "$ref": "#/$defs/EarthGrowthMethod",
+          "default": "water"
+        }
+      },
+      "required": [
+        "day_rollover",
+        "tianyi",
+        "yangren",
+        "earth_growth"
+      ],
+      "title": "SixLineRules",
+      "type": "object"
+    },
+    "SolarMonth": {
+      "additionalProperties": false,
+      "description": "本月起节至下月起节，左闭右开。当地时间起卦时采用带偏移量的东八区时间。",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/TermBoundary"
+        },
+        "end": {
+          "$ref": "#/$defs/TermBoundary"
+        },
+        "current_term": {
+          "$ref": "#/$defs/TermBoundary"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "current_term"
+      ],
+      "title": "SolarMonth",
+      "type": "object"
+    },
+    "Source": {
+      "enum": [
+        "月建",
+        "日辰",
+        "本爻",
+        "化爻",
+        "伏神",
+        "之卦静爻同位"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "StarBasis": {
+      "enum": [
+        "日干",
+        "日支",
+        "月建"
+      ],
+      "title": "StarBasis",
+      "type": "string"
+    },
+    "TermBoundary": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "at": {
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+          "title": "At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "at"
+      ],
+      "title": "TermBoundary",
+      "type": "object"
+    },
+    "TianyiMethod": {
+      "description": "天乙贵人口诀的庚干分歧。",
+      "enum": [
+        "geng_chou_wei",
+        "geng_yin_wu"
+      ],
+      "title": "TianyiMethod",
+      "type": "string"
+    },
+    "TimeContext": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "day_hour_basis": {
+                "const": "civil"
+              }
+            },
+            "required": [
+              "day_hour_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "equation_of_time_seconds": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "day_hour_basis": {
+                "const": "apparent_solar"
+              }
+            },
+            "required": [
+              "day_hour_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "longitude": {
+                "type": "number"
+              },
+              "equation_of_time_seconds": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "description": "出生地民用记录对应的 UTC 瞬间、固定东八区历法时刻和排日时柱的钟面。",
+      "properties": {
+        "timezone": {
+          "title": "Timezone",
+          "type": "string"
+        },
+        "instant_utc": {
+          "format": "date-time",
+          "title": "Instant Utc",
+          "type": "string"
+        },
+        "day_hour_basis": {
+          "$ref": "#/$defs/DayHourBasis"
+        },
+        "pillar_clock": {
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?$",
+          "title": "Pillar Clock",
+          "type": "string"
+        },
+        "longitude": {
+          "anyOf": [
+            {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Longitude"
+        },
+        "equation_of_time_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Equation Of Time Seconds"
+        },
+        "calendar_at": {
+          "format": "date-time",
+          "readOnly": true,
+          "title": "Calendar At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timezone",
+        "instant_utc",
+        "day_hour_basis",
+        "pillar_clock",
+        "longitude",
+        "equation_of_time_seconds",
+        "calendar_at"
+      ],
+      "title": "TimeContext",
+      "type": "object"
+    },
+    "TrigramChange": {
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "enum": [
+            "坤",
+            "震",
+            "坎",
+            "兑",
+            "艮",
+            "离",
+            "巽",
+            "乾"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "variant": {
+          "enum": [
+            "坤",
+            "震",
+            "坎",
+            "兑",
+            "艮",
+            "离",
+            "巽",
+            "乾"
+          ],
+          "title": "Variant",
+          "type": "string"
+        },
+        "fanyin": {
+          "description": "卦反吟取后天方位相对，另看实际动爻的支冲。",
+          "readOnly": true,
+          "title": "Fanyin",
+          "type": "boolean"
+        },
+        "fuyin": {
+          "description": "乾震互变，同位纳支相同。未变的内外卦不算伏吟。",
+          "readOnly": true,
+          "title": "Fuyin",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "origin",
+        "variant",
+        "fanyin",
+        "fuyin"
+      ],
+      "title": "TrigramChange",
+      "type": "object"
+    },
+    "YangrenMethod": {
+      "enum": [
+        "diwang",
+        "after_lu"
+      ],
+      "title": "YangrenMethod",
+      "type": "string"
+    },
+    "YarrowCast": {
+      "additionalProperties": false,
+      "description": "逐爻记录三变移出的策数。采用余数等可能的概率模型。",
+      "properties": {
+        "removals": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "enum": [
+                  5,
+                  9
+                ],
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  4,
+                  8
+                ],
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  4,
+                  8
+                ],
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 6,
+          "minItems": 6,
+          "title": "Removals",
+          "type": "array"
+        },
+        "input_format": {
+          "const": "random_yarrow",
+          "default": "random_yarrow",
+          "title": "Input Format",
+          "type": "string"
+        }
+      },
+      "required": [
+        "removals",
+        "input_format"
+      ],
+      "title": "YarrowCast",
+      "type": "object"
+    },
+    "YongshenRelations": {
+      "additionalProperties": false,
+      "description": "调用者指定用神五行后，按五行生克寻找各类对应爻。",
+      "properties": {
+        "yongshen": {
+          "$ref": "#/$defs/ElementMatches"
+        },
+        "yuanshen": {
+          "$ref": "#/$defs/ElementMatches"
+        },
+        "jishen": {
+          "$ref": "#/$defs/ElementMatches"
+        },
+        "choushen": {
+          "$ref": "#/$defs/ElementMatches"
+        }
+      },
+      "required": [
+        "yongshen",
+        "yuanshen",
+        "jishen",
+        "choushen"
+      ],
+      "title": "YongshenRelations",
+      "type": "object"
+    },
+    "YongshenSelection": {
+      "additionalProperties": false,
+      "description": "按五行查询时 selected 为空。按具体爻查询时保留本爻、化爻或伏神的来源。",
+      "properties": {
+        "selected": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "relations": {
+          "$ref": "#/$defs/YongshenRelations"
+        }
+      },
+      "required": [
+        "selected",
+        "relations"
+      ],
+      "title": "YongshenSelection",
       "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "allOf": [
-    {
-      "if": {
+  "additionalProperties": false,
+  "description": "六爻标准报告。六个爻位从初到上，changes 只含明动。",
+  "else": {
+    "not": {
+      "required": [
+        "meihua"
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "casting": {
         "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {
-                "const": 0
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {
-                "const": 6
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {
-                      "const": 6
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {
-                "const": 1
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {
-                "const": 7
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {
-                      "const": 7
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {
-                "const": 2
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {
-                "const": 8
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {
-                      "const": 8
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {
-                "const": 3
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {
-                "const": 9
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {
-                      "const": 9
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {
-                "const": 0
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {
-                "const": 6
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {
-                      "const": 6
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {
-                "const": 1
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {
-                "const": 7
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {
-                      "const": 7
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {
-                "const": 2
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {
-                "const": 8
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {
-                      "const": 8
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {
-                "const": 3
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {
-                "const": 9
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {
-                      "const": 9
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {
-                "const": 0
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {
-                "const": 6
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {
-                      "const": 6
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {
-                "const": 1
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {
-                "const": 7
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {
-                      "const": 7
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {
-                "const": 2
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {
-                "const": 8
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {
-                      "const": 8
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {
-                "const": 3
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {
-                "const": 9
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {
-                      "const": 9
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {
-                "const": 0
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {
-                "const": 6
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 6
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {
-                "const": 1
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {
-                "const": 7
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 7
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {
-                "const": 2
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {
-                "const": 8
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 8
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {
-                "const": 3
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {
-                "const": 9
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 9
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 0
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 6
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 6
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 1
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 7
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 7
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 2
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 8
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 8
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 3
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 9
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 9
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 0
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 6
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 6
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 1
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 7
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 7
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 2
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 8
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 2
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 1
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 8
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "yaogua": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 3
-              }
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "line_values": {
-            "prefixItems": [
-              {},
-              {},
-              {},
-              {},
-              {},
-              {
-                "const": 9
-              }
-            ]
-          },
-          "casting": {
-            "else": {
-              "else": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 3
-                      }
-                    ]
-                  }
-                }
-              },
-              "if": {
-                "properties": {
-                  "coin_side": {
-                    "const": "text"
-                  }
-                },
-                "required": [
-                  "coin_side"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "values": {
-                    "prefixItems": [
-                      {},
-                      {},
-                      {},
-                      {},
-                      {},
-                      {
-                        "const": 0
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "if": {
-              "properties": {
-                "input_format": {
-                  "enum": [
-                    "line_values",
-                    "meihua_time"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "values": {
-                  "prefixItems": [
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {
-                      "const": 9
-                    }
-                  ]
-                }
-              }
-            }
+          "input_format": {
+            "const": "meihua_time"
           }
         }
       }
     }
-  ],
-  "description": "六爻排盘的完整结果",
+  },
   "properties": {
-    "yaogua": {
-      "description": "旧版 divicast 编码，初爻到上爻：0老阴、1少阳、2少阴、3老阳；不是传统字面枚数",
-      "items": {
-        "maximum": 3,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "maxItems": 6,
-      "minItems": 6,
-      "title": "Yaogua",
-      "type": "array"
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
     },
-    "line_values": {
-      "anyOf": [
-        {
-          "items": {
-            "enum": [
-              6,
-              7,
-              8,
-              9
-            ],
-            "type": "integer"
-          },
-          "maxItems": 6,
-          "minItems": 6,
-          "type": "array"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "description": "标准爻值，初爻到上爻：6老阴、7少阳、8少阴、9老阳",
-      "title": "Line Values"
+    "library_version": {
+      "title": "Library Version",
+      "type": "string"
     },
     "casting": {
-      "anyOf": [
+      "discriminator": {
+        "mapping": {
+          "coin_counts": "#/$defs/CastingInput",
+          "gregorian_time": "#/$defs/GregorianTime",
+          "hexagram": "#/$defs/HexagramCast",
+          "hexagrams": "#/$defs/HexagramCast",
+          "legacy_yaogua": "#/$defs/CastingInput",
+          "line_values": "#/$defs/CastingInput",
+          "meihua_time": "#/$defs/CastingInput",
+          "numbers": "#/$defs/NumberCast",
+          "random_three_coins": "#/$defs/CastingInput",
+          "random_yarrow": "#/$defs/YarrowCast"
+        },
+        "propertyName": "input_format"
+      },
+      "oneOf": [
         {
           "$ref": "#/$defs/CastingInput"
         },
         {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "description": "输入口径与原始记录；旧JSON缺失时不推断来源"
-    },
-    "calendar": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/CalendarConvention"
+          "$ref": "#/$defs/HexagramCast"
         },
         {
-          "type": "null"
+          "$ref": "#/$defs/NumberCast"
+        },
+        {
+          "$ref": "#/$defs/GregorianTime"
+        },
+        {
+          "$ref": "#/$defs/YarrowCast"
         }
       ],
-      "default": null,
-      "description": "本次实际采用的历法口径或显式四柱来源"
+      "title": "Casting"
     },
-    "time": {
-      "description": "起卦的详细时间，格式：YYYY-MM-DD HH:MM:SS",
-      "title": "Time",
-      "type": "string"
-    },
-    "bazi": {
-      "description": "起卦时间的干支（四柱）",
-      "title": "Bazi",
-      "type": "string"
-    },
-    "yuejian": {
-      "description": "月建，月柱的地支",
-      "title": "Yuejian",
-      "type": "string"
-    },
-    "richen": {
-      "description": "日辰, 日柱的地支",
-      "title": "Richen",
-      "type": "string"
-    },
-    "kongwang": {
-      "description": "日柱对应的旬中空亡",
-      "title": "Kongwang",
-      "type": "string"
-    },
-    "guashen": {
-      "description": "卦身",
-      "title": "Guashen",
-      "type": "string"
-    },
-    "chuangzhang": {
-      "description": "床帐",
+    "line_values": {
       "items": {
-        "type": "string"
+        "maximum": 9,
+        "minimum": 6,
+        "type": "integer"
       },
-      "title": "Chuangzhang",
+      "maxItems": 6,
+      "minItems": 6,
+      "title": "Line Values",
       "type": "array"
     },
-    "xianggui": {
-      "description": "香闺",
+    "meihua": {
+      "$ref": "#/$defs/MeihuaTime"
+    },
+    "rules": {
+      "$ref": "#/$defs/SixLineRules"
+    },
+    "calendar": {
+      "$ref": "#/$defs/SixLineCalendar"
+    },
+    "origin": {
+      "$ref": "#/$defs/HexagramDetails"
+    },
+    "variant": {
+      "$ref": "#/$defs/HexagramDetails"
+    },
+    "subject_position": {
+      "maximum": 6,
+      "minimum": 1,
+      "title": "Subject Position",
+      "type": "integer"
+    },
+    "object_position": {
+      "maximum": 6,
+      "minimum": 1,
+      "title": "Object Position",
+      "type": "integer"
+    },
+    "intervening_positions": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "maximum": 6,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "maximum": 6,
+          "minimum": 1,
+          "type": "integer"
+        }
+      ],
+      "title": "Intervening Positions",
+      "type": "array"
+    },
+    "moving_positions": {
       "items": {
+        "maximum": 6,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "maxItems": 6,
+      "title": "Moving Positions",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "lines": {
+      "items": {
+        "$ref": "#/$defs/LinePosition"
+      },
+      "maxItems": 6,
+      "minItems": 6,
+      "title": "Lines",
+      "type": "array"
+    },
+    "changes": {
+      "items": {
+        "$ref": "#/$defs/LineChange"
+      },
+      "maxItems": 6,
+      "title": "Changes",
+      "type": "array"
+    },
+    "missing_relatives": {
+      "items": {
+        "enum": [
+          "兄弟",
+          "子孙",
+          "父母",
+          "官鬼",
+          "妻财"
+        ],
         "type": "string"
       },
-      "title": "Xianggui",
+      "title": "Missing Relatives",
       "type": "array"
+    },
+    "transformed_missing_relatives": {
+      "items": {
+        "enum": [
+          "兄弟",
+          "子孙",
+          "父母",
+          "官鬼",
+          "妻财"
+        ],
+        "type": "string"
+      },
+      "title": "Transformed Missing Relatives",
+      "type": "array"
+    },
+    "body": {
+      "$ref": "#/$defs/BodyDetails"
     },
     "shensha": {
-      "description": "卦象中的神煞信息数组",
       "items": {
-        "$ref": "#/$defs/ShenSha"
+        "$ref": "#/$defs/Shensha"
       },
       "title": "Shensha",
       "type": "array"
     },
-    "benguaming": {
-      "description": "本卦卦名",
-      "title": "Benguaming",
-      "type": "string"
+    "relations": {
+      "$ref": "#/$defs/ChartRelations"
     },
-    "guagong": {
-      "description": "本卦所属的卦宫",
-      "title": "Guagong",
-      "type": "string"
-    },
-    "bengua_type": {
-      "description": "本卦的特殊类型",
-      "items": {
-        "type": "string"
-      },
-      "title": "Bengua Type",
-      "type": "array"
-    },
-    "bianguaming": {
-      "description": "变卦（之卦）的卦名",
-      "title": "Bianguaming",
-      "type": "string"
-    },
-    "biangua_type": {
-      "description": "变卦的特殊类型",
-      "items": {
-        "type": "string"
-      },
-      "title": "Biangua Type",
-      "type": "array"
-    },
-    "yao_1": {
-      "$ref": "#/$defs/YaoDetail",
-      "description": "初爻（最下爻）详细信息"
-    },
-    "yao_2": {
-      "$ref": "#/$defs/YaoDetail",
-      "description": "二爻详细信息"
-    },
-    "yao_3": {
-      "$ref": "#/$defs/YaoDetail",
-      "description": "三爻详细信息"
-    },
-    "yao_4": {
-      "$ref": "#/$defs/YaoDetail",
-      "description": "四爻详细信息"
-    },
-    "yao_5": {
-      "$ref": "#/$defs/YaoDetail",
-      "description": "五爻详细信息"
-    },
-    "yao_6": {
-      "$ref": "#/$defs/YaoDetail",
-      "description": "上爻（最上爻）详细信息"
+    "yongshen": {
+      "$ref": "#/$defs/YongshenSelection"
     }
   },
   "required": [
-    "yaogua",
-    "time",
-    "bazi",
-    "yuejian",
-    "richen",
-    "kongwang",
-    "guashen",
-    "chuangzhang",
-    "xianggui",
+    "schema_version",
+    "library_version",
+    "casting",
+    "line_values",
+    "rules",
+    "calendar",
+    "origin",
+    "variant",
+    "subject_position",
+    "object_position",
+    "intervening_positions",
+    "moving_positions",
+    "lines",
+    "changes",
+    "missing_relatives",
+    "transformed_missing_relatives",
+    "body",
     "shensha",
-    "benguaming",
-    "guagong",
-    "bengua_type",
-    "bianguaming",
-    "biangua_type",
-    "yao_1",
-    "yao_2",
-    "yao_3",
-    "yao_4",
-    "yao_5",
-    "yao_6"
+    "relations"
   ],
-  "title": "StandardDivinatorySymbolOutput",
+  "then": {
+    "required": [
+      "meihua"
+    ]
+  },
+  "title": "SixLineReport",
   "type": "object"
 }

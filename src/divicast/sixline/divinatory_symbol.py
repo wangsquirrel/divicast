@@ -31,6 +31,7 @@ from ..time_utils import (
 from .calendar import CastTime, MonthDay, SolarMonth, solar_month
 from .casting import (
     CastingInput,
+    CastingRecord,
     CoinSide,
     GregorianTime,
     HexagramCast,
@@ -62,6 +63,7 @@ from .relations import (
     branch_groups,
     branch_relation,
 )
+from .report import SixLineReport, build_report
 from .rules import SixLineRules, resolve_rules
 from .stars import Shensha, locate_stars
 
@@ -87,7 +89,7 @@ class _ChartData:
     month_day: MonthDay
     calendar: CalendarConvention | None
     rules: SixLineRules
-    casting: CastingInput | HexagramCast | NumberCast | GregorianTime | YarrowCast
+    casting: CastingRecord
     meihua: MeihuaTime | None
     origin: HexagramDetails
     variant: HexagramDetails
@@ -101,6 +103,10 @@ class DivinatorySymbol(_ChartData):
 
     def __init__(self) -> None:
         raise TypeError("Use a DivinatorySymbol factory such as from_line_values()")
+
+    def report(self, *, yongshen: Wuxing | LineInHexagram | LinePosition | BranchPoint | None = None) -> SixLineReport:
+        """组合标准报告。只在调用者明确给出用神时附加相关五行和命中位置。"""
+        return build_report(self, yongshen)
 
     @model_validator(mode="before")
     @classmethod

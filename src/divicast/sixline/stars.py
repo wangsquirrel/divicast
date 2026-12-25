@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
+from ..base.serialization import Serializable, Symbol
 from ..entities.daemon import Daemon
 from ..entities.ganzhi import Dizhi, SixtyJiazi, Tiangan
 from ..rules import TianyiMethod
@@ -17,11 +18,11 @@ class StarBasis(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class Shensha:
-    star: Daemon
+class Shensha(Serializable):
+    star: Symbol[Daemon]
     basis: StarBasis
-    reference: Tiangan | Dizhi
-    branches: tuple[Dizhi, ...]
+    reference: Symbol[Tiangan] | Symbol[Dizhi]
+    branches: tuple[Symbol[Dizhi], ...]
     hits: tuple[BranchPoint, ...]
 
 

@@ -1,4 +1,4 @@
-"""The Pydantic reader and the published JSON Schema share the same chart fixtures."""
+"""Legacy six-line JSON reader and the pre-1.0 validation schema."""
 
 import json
 import unittest
@@ -19,7 +19,7 @@ from tests.sixline_cases import COIN_TIME_CASES, MEIHUA_CASES, MEIHUA_YEAR_TURN,
 class TestSixlineJson(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        schema_file = files("divicast.sixline").joinpath("schema.json")
+        schema_file = files("divicast.sixline").joinpath("legacy_schema.json")
         cls.bundled = json.loads(schema_file.read_text(encoding="utf-8"))
         cls.validators = []
         for schema in (cls.bundled, StandardDivinatorySymbolOutput.model_json_schema(mode="serialization")):

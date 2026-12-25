@@ -53,6 +53,13 @@ def main() -> None:
         if line.zhi == Dizhi.Mou:  # 本例由调用者指定卯木为用
             roles = record.for_yongshen(hit)
             print("原神五行", roles.yuanshen.element, "忌神五行", roles.jishen.element)
+            report = record.report(yongshen=hit)
+            print("用神与动位", report.to_dict(include={"moving_positions", "yongshen"}))
+
+    # 只取单爻也能直接导出。下面从整盘中取六个本爻的干支和六亲。
+    print("二爻本爻", second.origin.to_dict(include={"ganzhi", "relative", "is_void"}))
+    fields = {"lines": {"__all__": {"position": True, "origin": {"ganzhi", "relative"}}}}
+    print("六爻简表", record.report().to_json(include=fields))
 
 
 if __name__ == "__main__":
