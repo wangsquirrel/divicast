@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import TYPE_CHECKING
 
 from ..entities.ganzhi import CangganType, Shishen, TwelveZhangsheng
@@ -62,8 +63,9 @@ class BirthChartAnalyzer:
         result.items[month_zhi_wuxing].score += abs(_month_ling_bonus(day_master.wuxing, month_zhi_wuxing))
 
         result.month_zhi_wuxing = month_zhi_wuxing
-        result.total_score = sum(item.score for item in result.items.values())
-        result.strongest = max(result.items, key=lambda wx: result.items[wx].score)
+        result.total_score = sum((item.score for item in result.items.values()), Fraction(0))
+        # 同分沿用五行声明顺序。最旺五行、喜忌分支和格局引用同一次判定。
+        result.strongest = max(Wuxing, key=lambda wx: result.items[wx].score)
         return result
 
     def analyze_tengod(self, columns: PillarGroup) -> TenGodAnalysis:
@@ -98,9 +100,9 @@ class BirthChartAnalyzer:
         month_ling_family = _family_for_element(day_master_wuxing, month_zhi_wuxing)
 
         roots: list[RootInfo] = []
-        root_score = 0.0
-        support_score = 0.0
-        opposition_score = 0.0
+        root_score = Fraction(0)
+        support_score = Fraction(0)
+        opposition_score = Fraction(0)
 
         pillars = zip(Zhu, columns, strict=True)
 
@@ -112,12 +114,12 @@ class BirthChartAnalyzer:
             else:
                 opposition_score += stem_weight
 
-            phase_weight = ZHANGSHENG_WEIGHTS.get(zhu.day_master_stage, 0.0)
+            phase_weight = ZHANGSHENG_WEIGHTS[zhu.day_master_stage]
             if phase_weight:
                 if _is_supportive_element(day_master_wuxing, zhu.zhi.wuxing):
-                    support_score += phase_weight * 0.6
+                    support_score += phase_weight * _SUPPORT_FACTOR
                 else:
-                    opposition_score += phase_weight * 0.35
+                    opposition_score += phase_weight * _OPPOSITION_FACTOR
 
             branch_weight = PILLAR_BRANCH_WEIGHTS[pillar_name]
             for canggan in zhu.hidden_stems:
@@ -132,7 +134,7 @@ class BirthChartAnalyzer:
                     opposition_score += canggan_weight
 
                 if canggan_element == day_master_wuxing:
-                    root_value = canggan_weight + phase_weight * 0.25
+                    root_value = canggan_weight + phase_weight / 4
                     roots.append(
                         RootInfo(
                             pillar=pillar_name,
@@ -151,7 +153,7 @@ class BirthChartAnalyzer:
             opposition_score += abs(month_ling_bonus)
 
         support_ratio = (
-            support_score / (support_score + opposition_score) if (support_score + opposition_score) else 0.5
+            support_score / (support_score + opposition_score) if (support_score + opposition_score) else Fraction(1, 2)
         )
         strength = _resolve_strength(
             support_ratio=support_ratio,
@@ -189,7 +191,7 @@ class BirthChartAnalyzer:
         favorable_elements, unfavorable_elements = _recommend_elements(
             day_master_wuxing,
             strength,
-            {wx.chinese_name: item.score for wx, item in wuxing_analysis.items.items()},
+            wuxing_analysis,
         )
 
         result.favorable_elements = favorable_elements
@@ -204,39 +206,44 @@ class BirthChartAnalyzer:
         return analyze_geju(columns, analysis)
 
 
+# 权重按十进制原值定义，累计、比值和门槛判断均保留精确值，导出时才舍入。
+_SUPPORT_FACTOR = Fraction("0.6")
+_OPPOSITION_FACTOR = Fraction("0.35")
+_ROOT_CAP = Fraction("2.4")
+
 PILLAR_STEM_WEIGHTS = {
-    Zhu.YEAR: 1.0,
-    Zhu.MONTH: 1.6,
-    Zhu.DAY: 1.2,
-    Zhu.HOUR: 1.0,
+    Zhu.YEAR: Fraction("1.0"),
+    Zhu.MONTH: Fraction("1.6"),
+    Zhu.DAY: Fraction("1.2"),
+    Zhu.HOUR: Fraction("1.0"),
 }
 
 PILLAR_BRANCH_WEIGHTS = {
-    Zhu.YEAR: 0.8,
-    Zhu.MONTH: 1.8,
-    Zhu.DAY: 1.1,
-    Zhu.HOUR: 0.9,
+    Zhu.YEAR: Fraction("0.8"),
+    Zhu.MONTH: Fraction("1.8"),
+    Zhu.DAY: Fraction("1.1"),
+    Zhu.HOUR: Fraction("0.9"),
 }
 
 CANGGAN_WEIGHTS = {
-    CangganType.MAIN: 1.0,
-    CangganType.MIDDLE: 0.6,
-    CangganType.SECONDARY: 0.35,
+    CangganType.MAIN: Fraction("1.0"),
+    CangganType.MIDDLE: Fraction("0.6"),
+    CangganType.SECONDARY: Fraction("0.35"),
 }
 
 ZHANGSHENG_WEIGHTS = {
-    TwelveZhangsheng.ZhangSheng: 0.9,
-    TwelveZhangsheng.MuYu: 0.25,
-    TwelveZhangsheng.GuanDai: 0.45,
-    TwelveZhangsheng.LinGuan: 1.2,
-    TwelveZhangsheng.DiWang: 1.5,
-    TwelveZhangsheng.Shuai: 0.35,
-    TwelveZhangsheng.Bing: 0.1,
-    TwelveZhangsheng.Si: 0.0,
-    TwelveZhangsheng.Mu: 0.55,
-    TwelveZhangsheng.Jue: 0.0,
-    TwelveZhangsheng.Tai: 0.3,
-    TwelveZhangsheng.Yang: 0.35,
+    TwelveZhangsheng.ZhangSheng: Fraction("0.9"),
+    TwelveZhangsheng.MuYu: Fraction("0.25"),
+    TwelveZhangsheng.GuanDai: Fraction("0.45"),
+    TwelveZhangsheng.LinGuan: Fraction("1.2"),
+    TwelveZhangsheng.DiWang: Fraction("1.5"),
+    TwelveZhangsheng.Shuai: Fraction("0.35"),
+    TwelveZhangsheng.Bing: Fraction("0.1"),
+    TwelveZhangsheng.Si: Fraction("0.0"),
+    TwelveZhangsheng.Mu: Fraction("0.55"),
+    TwelveZhangsheng.Jue: Fraction("0.0"),
+    TwelveZhangsheng.Tai: Fraction("0.3"),
+    TwelveZhangsheng.Yang: Fraction("0.35"),
 }
 
 TEN_GOD_FAMILIES = {
@@ -258,30 +265,31 @@ def analyze_chart(columns: PillarGroup) -> ChartAnalysis:
 
 
 def _resolve_strength(
-    support_ratio: float,
+    support_ratio: Fraction,
     month_ling_family: str,
-    root_score: float,
+    root_score: Fraction,
     root_count: int,
 ) -> Strength:
-    score = support_ratio
+    # 以百分点表示，避免先把扶助比例舍入。
+    score = 100 * support_ratio
     if month_ling_family in ("比劫", "印星"):
-        score += 0.08
+        score += 8
     elif month_ling_family in ("财星", "官杀", "食伤"):
-        score -= 0.08
+        score -= 8
 
-    score += min(root_score, 2.4) * 0.08
+    score += min(root_score, _ROOT_CAP) * 8
     if root_count >= 3:
-        score += 0.05
+        score += 5
     elif root_count == 0:
-        score -= 0.05
+        score -= 5
 
-    if score >= 0.78:
+    if score >= 78:
         return Strength.VERY_STRONG
-    if score >= 0.6:
+    if score >= 60:
         return Strength.STRONG
-    if score >= 0.42:
+    if score >= 42:
         return Strength.NEUTRAL
-    if score >= 0.26:
+    if score >= 26:
         return Strength.WEAK
     return Strength.VERY_WEAK
 
@@ -289,7 +297,7 @@ def _resolve_strength(
 def _recommend_elements(
     day_master_element: Wuxing,
     strength: Strength,
-    wuxing_scores: dict[str, float],
+    wuxing: WuxingAnalysis,
 ) -> tuple[list[Wuxing], list[Wuxing]]:
     same = day_master_element
     output = day_master_element.generate()
@@ -303,32 +311,18 @@ def _recommend_elements(
     elif strength in (Strength.WEAK, Strength.VERY_WEAK):
         favorable_pool = [same, resource]
         unfavorable_pool = [output, wealth, officer]
+    elif wuxing.strongest in (same, resource):
+        favorable_pool = [output, wealth]
+        unfavorable_pool = [same, resource]
     else:
-        strongest = max(wuxing_scores, key=wuxing_scores.__getitem__)
-        if strongest in (same.chinese_name, resource.chinese_name):
-            favorable_pool = [output, wealth]
-            unfavorable_pool = [same, resource]
-        else:
-            favorable_pool = [resource, same]
-            unfavorable_pool = [wealth, officer]
+        favorable_pool = [resource, same]
+        unfavorable_pool = [wealth, officer]
 
-    favorable = _sort_elements_by_need(favorable_pool, wuxing_scores)
-    unfavorable = _sort_elements_by_need(unfavorable_pool, wuxing_scores, reverse=True)
-    return favorable, unfavorable
+    # 稳定排序，同分保留当前旺衰分支给出的候选顺序。
+    def score(element: Wuxing) -> Fraction:
+        return wuxing.items[element].score
 
-
-def _sort_elements_by_need(
-    elements: list[Wuxing],
-    scores: dict[str, float],
-    reverse: bool = False,
-) -> list[Wuxing]:
-    unique = {element.chinese_name: element for element in elements}
-    ordered = sorted(
-        unique.values(),
-        key=lambda element: scores.get(element.chinese_name, 0.0),
-        reverse=reverse,
-    )
-    return ordered
+    return sorted(favorable_pool, key=score), sorted(unfavorable_pool, key=score, reverse=True)
 
 
 def _family_for_element(day_master: Wuxing, other: Wuxing) -> str:
@@ -343,17 +337,17 @@ def _family_for_element(day_master: Wuxing, other: Wuxing) -> str:
     return "印星"
 
 
-def _month_ling_bonus(day_master: Wuxing, month_element: Wuxing) -> float:
-    family = _family_for_element(day_master, month_element)
-    if family == "比劫":
-        return 2.0
-    if family == "印星":
-        return 1.6
-    if family == "食伤":
-        return -1.0
-    if family == "财星":
-        return -1.4
-    return -1.8
+_MONTH_BONUS = {
+    "比劫": Fraction("2.0"),
+    "印星": Fraction("1.6"),
+    "食伤": Fraction("-1.0"),
+    "财星": Fraction("-1.4"),
+    "官杀": Fraction("-1.8"),
+}
+
+
+def _month_ling_bonus(day_master: Wuxing, month_element: Wuxing) -> Fraction:
+    return _MONTH_BONUS[_family_for_element(day_master, month_element)]
 
 
 def _is_supportive_element(day_master: Wuxing, branch_element: Wuxing) -> bool:

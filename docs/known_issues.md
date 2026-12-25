@@ -37,7 +37,7 @@ uv run --locked --with astronomy-engine==2.1.19 python -m tests.audit_bazi_jie
 ## 后续结构改进
 
 - 藏干对象及部分符号上的列表仍可修改，需要另行评估共享可变状态与不可变接口。
-- 严格静态类型检查目前只覆盖本轮基础抽象和协议消费示例，尚未覆盖全库。
+- mypy 检查库源码和 `tests/typecheck` 调用示例。Tyme 和 Astronomy Engine 未提供类型标记，涉及这两个库的行为仍需依靠运行时测试验证。
 
 ## 回归验证的含义
 

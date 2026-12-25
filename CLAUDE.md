@@ -31,8 +31,10 @@ uv run python ... # run python file or snippets. Never use plain python/python3 
 # Run all tests
 uv run python -m unittest
 
-# CI uses the same unit test command after syncing the test group
-uv sync --group test && uv run python -m unittest
+# CI checks library types, consumer examples and unit tests using the locked test group
+uv sync --locked --group test
+uv run --no-sync python -m mypy
+uv run --no-sync python -m unittest
 
 # Run a specific test file
 uv run python -m unittest tests.test_geju

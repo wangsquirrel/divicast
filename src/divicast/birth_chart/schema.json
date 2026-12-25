@@ -671,7 +671,7 @@
         "井栏叉格",
         "归禄格",
         "鼠贵格",
-        "六甲趋干格",
+        "六甲趋乾格",
         "六乙鼠贵格",
         "六阴朝阳格",
         "六壬趋艮格",
@@ -715,7 +715,7 @@
     },
     "HeuristicAnalysis": {
       "additionalProperties": false,
-      "description": "加权结果在计算完成后按报告精度取舍，原局数量和干支关系单独输出。",
+      "description": "按需输出的启发式参考。分值反映本库权重，格局为规则筛选的候选，均不代表成格或吉凶结论。",
       "properties": {
         "method": {
           "const": "heuristic_scoring_v1",

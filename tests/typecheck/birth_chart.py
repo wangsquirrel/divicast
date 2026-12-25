@@ -13,6 +13,7 @@ from divicast.birth_chart import (
     DayHourBasis,
     DayRollover,
     FlowMonth,
+    Geju,
     Gender,
     LuckPhase,
     LuckStart,
@@ -62,6 +63,8 @@ scope: RelationScope = PillarPosition.FLOW_DAY
 point = chart.report(when, relations_through=scope)
 if point.flow is not None:
     assert_type(point.flow.relations.through, RelationScope)
+assert_type(chart.heuristic_analysis.geju.candidate, Geju | None)
+assert_type(chart.heuristic_analysis.geju.basis, tuple[str, ...])
 assert_type(chart.heuristic_analysis.ten_god.scores, Mapping[str, float])
 assert_type(chart.heuristic_analysis.ten_god.family_scores, Mapping[str, float])
 assert_type(chart.report(when), BirthChartReport)

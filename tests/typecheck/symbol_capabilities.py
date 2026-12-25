@@ -5,7 +5,7 @@ from typing import assert_type
 from divicast.entities.ganzhi import Dizhi, Nayin, SixtyJiazi, Tiangan
 from divicast.entities.misc import Gender
 from divicast.entities.protocols import HasGanzhi, HasWuxing, HasYinYang
-from divicast.entities.trigram import Trigram
+from divicast.entities.trigram import Hexagram, Line, Trigram
 from divicast.entities.wuxing import Wuxing, YinYang
 
 
@@ -30,6 +30,14 @@ def inspect_unknown(value: object) -> None:
         assert_type(value.gan, Tiangan)
         assert_type(value.zhi, Dizhi)
 
+
+assert_type(Wuxing(0), Wuxing)
+assert_type(Dizhi(0), Dizhi)
+assert_type(Hexagram(0), Hexagram)
+assert_type(Trigram(7), Trigram)
+assert_type(Line(1), Line)
+assert_type(Wuxing(Wuxing.Wood), Wuxing)
+assert_type(Wuxing((0, "木")), Wuxing)
 
 assert_type(wuxing_of(Tiangan.Jia), Wuxing)
 assert_type(wuxing_of(Dizhi.Zi), Wuxing)

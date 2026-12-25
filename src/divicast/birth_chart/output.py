@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, fields
+from fractions import Fraction
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, TypeVar
 
 from pydantic import (
@@ -141,11 +142,11 @@ class GejuAnalysis(_Report):
     basis: tuple[str, ...]
 
 
-def _wuxing_percentage(score: float, total_score: float) -> float:
-    return score / total_score * 100 if total_score > 0 else 0.0
+def _wuxing_percentage(score: Fraction, total_score: Fraction) -> Fraction:
+    return score * 100 / total_score if total_score > 0 else Fraction(0)
 
 
-def _wuxing_balance_label(score: float, total_score: float) -> str:
+def _wuxing_balance_label(score: Fraction, total_score: Fraction) -> str:
     percentage = _wuxing_percentage(score, total_score)
     if percentage < 12:
         return "明显偏弱"
@@ -158,8 +159,13 @@ def _wuxing_balance_label(score: float, total_score: float) -> str:
     return "明显偏旺"
 
 
+def _rounded(value: Fraction, digits: int) -> float:
+    """在公共模型边界转为数字，保留已有 JSON 字段与小数位数。"""
+    return float(round(value, digits))
+
+
 class HeuristicAnalysis(_Report):
-    """加权结果在计算完成后按报告精度取舍，原局数量和干支关系单独输出。"""
+    """按需输出的启发式参考。分值反映本库权重，格局为规则筛选的候选，均不代表成格或吉凶结论。"""
 
     method: Literal["heuristic_scoring_v1"]
     wuxing: WuxingAnalysis
@@ -178,40 +184,40 @@ class HeuristicAnalysis(_Report):
                 items={
                     str(key): ElementScore(
                         stem_and_hidden_count=item.count,
-                        score=round(item.score, 3),
-                        percentage=round(_wuxing_percentage(item.score, w.total_score), 2),
+                        score=_rounded(item.score, 3),
+                        percentage=_rounded(_wuxing_percentage(item.score, w.total_score), 2),
                         balance_label=_wuxing_balance_label(item.score, w.total_score),
                     )
                     for key, item in w.items.items()
                 },
                 month_zhi_wuxing=str(w.month_zhi_wuxing),
                 strongest=str(w.strongest),
-                total_score=round(w.total_score, 3),
+                total_score=_rounded(w.total_score, 3),
             ),
             strength=StrengthAnalysis(
                 day_master_wuxing=str(s.day_master_wuxing),
                 month_ling_shishen_family=s.month_ling_shishen_family,
-                support_score=round(s.support_score, 3),
-                opposition_score=round(s.opposition_score, 3),
-                support_ratio=round(s.support_ratio, 4),
+                support_score=_rounded(s.support_score, 3),
+                opposition_score=_rounded(s.opposition_score, 3),
+                support_ratio=_rounded(s.support_ratio, 4),
                 day_master_has_root=s.day_master_has_root,
                 day_master_root_count=s.day_master_root_count,
-                day_master_root_score=round(s.day_master_root_score, 3),
+                day_master_root_score=_rounded(s.day_master_root_score, 3),
                 day_master_roots=tuple(
                     ScoredRoot(
                         pillar=PillarPosition[item.pillar.name],
                         branch=str(item.branch),
                         stem=str(item.gan),
                         role=str(item.role),
-                        score=round(item.score, 3),
+                        score=_rounded(item.score, 3),
                     )
                     for item in s.day_master_roots
                 ),
                 day_master_strength=str(s.day_master_strength) if s.day_master_strength else None,
             ),
             ten_god=TenGodAnalysis(
-                scores={str(k): round(v, 3) for k, v in ten.scores.items()},
-                family_scores={k: round(v, 3) for k, v in ten.family_scores.items()},
+                scores={str(k): _rounded(v, 3) for k, v in ten.scores.items()},
+                family_scores={k: _rounded(v, 3) for k, v in ten.family_scores.items()},
             ),
             favorability=FavorabilityAnalysis(
                 favorable_elements=tuple(map(str, f.favorable_elements)),

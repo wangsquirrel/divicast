@@ -27,20 +27,36 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Check release tag against package version
+        run: |
+          expected="v$(uv version --short)"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "Release tag $GITHUB_REF_NAME does not match $expected in pyproject.toml"
+            exit 1
+          fi
+
       - name: Install dependencies
-        run: uv sync --group test
+        run: uv sync --locked --group test
+
+      - name: Check library and public consumer types
+        run: uv run --no-sync python -m mypy
 
       - name: Run unit tests
-        run: uv run python -m unittest
+        run: uv run --no-sync python -m unittest
 
       - name: Run sixline examples
-        run: uv run python examples/sixline_example.py
+        run: uv run --no-sync python examples/sixline_example.py
 
       - name: Run bazi examples
-        run: uv run python examples/bazi_example.py
+        run: uv run --no-sync python examples/bazi_example.py
 
       - name: Build distributions
         run: uv build
+
+      - name: Test the installed wheel
+        run: |
+          uv run --no-project --isolated --with dist/*.whl python examples/bazi_chart_api.py
+          uv run --no-project --isolated --with dist/*.whl python examples/sixline_chart_api.py
 
       - name: Upload dists
         uses: actions/upload-artifact@v4

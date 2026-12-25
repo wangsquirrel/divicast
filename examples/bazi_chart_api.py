@@ -36,6 +36,11 @@ def main() -> None:
         if hit.target == PillarPosition.MONTH:
             print("月柱神煞", hit.star, hit.basis, "见", hit.matched)
 
+    # 按需查看启发式候选和命中条件。
+    geju = chart.heuristic_analysis.geju
+    if geju.candidate:
+        print("候选格局", geju.candidate.value, *geju.basis)
+
     # 查全年用立春年。年内可能交运，十二节月和大运分段各有自己的起止时刻。
     luck = chart.luck
     print("顺行" if luck.forward else "逆行", "交首运", luck.start_at)

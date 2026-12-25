@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from enum import Enum, EnumMeta
-from typing import Any, Self, cast
+from typing import TYPE_CHECKING, Any, Self, cast
 
 from typing_extensions import deprecated
 
@@ -31,9 +31,15 @@ class MetaphysicalSymbol(Enum, metaclass=MetaphysicalSymbolMeta):
     循环遍历遵循声明顺序。五行、阴阳等具体关系由相应子类的只读属性表达。
     """
 
-    def __init__(self, num: int, chinese_name: str) -> None:
-        if type(num) is not int or not isinstance(chinese_name, str):
-            raise TypeError("Enum members must be defined as a tuple of (int, str).")
+    # 调用方按数字编码、原始枚举值或已有成员查找。双参数初始化只在声明枚举时发生。
+    if TYPE_CHECKING:
+
+        def __new__(cls, value: int | tuple[int, str] | Self) -> Self: ...
+    else:
+
+        def __init__(self, num: int, chinese_name: str) -> None:
+            if type(num) is not int or not isinstance(chinese_name, str):
+                raise TypeError("Enum members must be defined as a tuple of (int, str).")
 
     @property
     def num(self) -> int:

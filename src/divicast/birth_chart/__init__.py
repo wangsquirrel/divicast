@@ -2,6 +2,7 @@
 
 from divicast.entities.misc import Gender
 
+from .analysis_enums import Geju
 from .birth import BirthChart
 from .daemon import ShenshaHit
 from .details import BirthInfo, ElementCount, HiddenStem, NatalDetails, PillarDetails, PillarGroup, StemMatch
@@ -53,6 +54,7 @@ __all__ = [
     "FlowRelations",
     "FlowReport",
     "FlowYear",
+    "Geju",
     "Gender",
     "HeuristicAnalysis",
     "HiddenStem",

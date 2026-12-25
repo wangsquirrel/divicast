@@ -31,7 +31,6 @@ report = chart.report(
     cycle_count=3,
     flow_year=2008,
     relations_through=PillarPosition.FLOW_YEAR,
-    include_analysis=True,
 )
 report.to_dict()
 report.to_json(indent=2)
@@ -50,7 +49,8 @@ report.to_json(indent=2)
 | 原局与通用值 | `NatalDetails`、`PillarGroup`、`PillarDetails`、`HiddenStem`、`ElementCount`、`StemMatch`、`ShenshaHit` |
 | 关系 | `PillarPosition`、`RelationScope`、`RelationPattern`、`RelationQualifier`、`RelationParticipant`、`Relation`、`FlowRelations` |
 | 排运与查询 | `LuckTimeline`、`LuckStart`、`LuckOffset`、`LuckPhase`、`MajorCycle`、`ChildhoodYear`、`FlowYear`、`FlowMonth`、`TargetFlowDetails`、`PeriodSegment`、`PeriodDetails` |
-| 组合报告 | `BirthChartReport`、`LuckReport`、`FlowReport`、`HeuristicAnalysis` |
+| 组合报告 | `BirthChartReport`、`LuckReport`、`FlowReport` |
+| 可选分析 | `HeuristicAnalysis`、格局候选枚举 `Geju` |
 
 现有的共享值继续使用原定义，例如 `divicast.entities.ganzhi.SixtyJiazi`、`Tiangan`、`Dizhi`、`Shishen`、`Nayin`，以及 `divicast.entities.pillars.FourPillars`。`PillarGroup` 保存四个单柱明细，`FourPillars` 只保存四个干支。两者共用领域值。分析评分的子结构由 `HeuristicAnalysis` 的类型标注和字段字典描述，不增加同名的顶层调用入口。
 
@@ -145,7 +145,7 @@ chart.report(
 | `target_dt=t` | 加 `flow`，含实际阶段、当前与下一步大运、小运、目标四柱、节月和限定范围的动态关系 |
 | `flow_year=y` | 加 `period`，含本立春流年、实际阶段分段和十二流月 |
 | `relations_through=...` | 只改变 `flow.relations` 的计算范围，省略时算至流月。显式指定时必须同时提供 `target_dt` |
-| `include_analysis=True` | 加 `heuristic_analysis`，仅提供原局分析 |
+| `include_analysis=True` | 附加原局的启发式评分、喜忌和格局候选。默认关闭 |
 
 四个章节可以自由组合。只要传入目标时间就可以查当前运，无需传 `cycle_count`。传入年份时也无需传目标时刻。两者一起传时，各自使用明确的参数，允许比较不同时期。`period.annual.year` 与 `flow.flow_year` 分别记录两个范围。`flow_year` 指立春年，不表示公历 1 月 1 日至 12 月 31 日。
 
@@ -187,7 +187,8 @@ chart.report(
 - `PillarDetails` 适用于原局四柱、大运、小运、流年、流月和流日流时。在原局与流时的四柱组内，`year`、`month`、`day`、`hour` 直接是单柱。在大运、流年、节月行等有其他元数据的记录中，`pillar` 是单柱。小运位置 `minor` 直接是单柱。
 - `natal.pillars.month` 与 `natal.month` 指向同一对象。`flow.pillars.year` 与 `flow.year` 同理。JSON 只保留 `pillars` 下的一份。单柱含星运、自坐、纳音、旬及本柱旬空。`main_stem` 读取藏干首项，`xun_void` 与落在某柱的空亡神煞分别表达。
 - `natal.elements` 依次列出木火土金水。`visible` 是明干加地支，不含藏干。`natal.roots` 逐处记录明干与同五行藏干，`exact` 表示同字。`natal.exposures` 和 `natal.void_hits` 为 Python 筛选属性。`natal.shensha` 保留每次独立查法的依据和命中，拒绝按星名提前去重。
-- `Relation.element` 仅记录组合对应的五行。`missing_branch` 表示半合和拱合的缺支。候选格局、用神、旺衰和评分均在 `heuristic_analysis`，当前算法的 `geju.basis` 可能为空。`wuxing.items` 中的 `stem_and_hidden_count` 对应旧加权口径中的明干加藏干。
+- `Relation.element` 仅记录组合对应的五行。`missing_branch` 表示半合和拱合的缺支。
+- `heuristic_analysis` 中的评分和候选只反映[本库的筛选规则](bazi_module.md#启发式分析)。`geju.candidate` 是首个命中的候选，`geju.basis` 说明实际用到的条件。Python 程序按 `Geju` 枚举识别候选，JSON 使用中文名称，避免解析说明文字。`wuxing.items` 中的 `stem_and_hidden_count` 统计明干和藏干。
 - `chart.natal` 只含原局，出生记录由 `chart.birth` 提供。`birth.term_day` 按 Tyme 历日从 1 计，节气名称与交节时刻在 `natal.solar_month.current_term`。节月起止依据十二节，当前二十四节气可能处在节月中间。
 
 ### 序列化能力
@@ -215,6 +216,17 @@ first_three = [cycle.to_dict() for cycle in chart.luck.major_cycles(3)]
 不可变的 dataclass 声明公开字段、符号编码和计算属性。组合报告由 Pydantic 选取和组织已有的值。以下划线开头的字段与计算属性在基类生成序列化规则时排除，嵌套时同样生效，`include` 不能重新启用。普通 `@property` 只提供 Python 读取，显式声明的计算属性才进入输出。需要遵守这些导出规则时使用 `to_dict()` 或 `to_json()`。
 
 同一张盘的 `chart.heuristic_analysis` 和报告共享只读的五行、十神及十神家族评分映射。需要编辑评分时可修改 `to_dict()` 返回的独立字典，不会影响后续查询。
+
+如果只需候选及其依据，可以单独导出该部分，省去整组评分。
+
+```python
+from divicast.birth_chart import Geju
+
+geju = chart.heuristic_analysis.geju
+if geju.candidate is Geju.LIU_JIA_QU_QIAN:
+    print(geju.basis)
+candidate = geju.to_dict()
+```
 
 | 情况 | 数据语义 |
 |---|---|

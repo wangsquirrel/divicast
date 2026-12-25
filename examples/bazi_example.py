@@ -18,13 +18,12 @@ def main() -> None:
         rules=BirthChartRules(month_commander=MonthCommanderMethod.SAN_MING_TONG_HUI),
     )
 
-    # chart.report() 默认只含版本、出生信息、规则和原局。下面四个章节可按需组合。
+    # 在原局上加时点、大运表和流年。需要启发式评分和格局候选时再传 include_analysis=True。
     report = chart.report(
         target_dt=datetime(2008, 7, 3, 16, 56),  # 指定时刻的流运
         relations_through=PillarPosition.FLOW_YEAR,  # 时点关系只算到流年
         cycle_count=3,  # 首运、童限和前三步大运
         flow_year=2008,  # 全年分段和十二节月
-        include_analysis=True,  # 可选的原局启发式评分和格局候选
     )
     print(report.to_json(indent=2))
 
