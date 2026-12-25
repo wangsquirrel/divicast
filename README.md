@@ -1,6 +1,8 @@
 # 玄学排盘库 [![CI](https://github.com/wangsquirrel/divicast/actions/workflows/ci.yml/badge.svg)](https://github.com/wangsquirrel/divicast/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-MIT-4EB1BA.svg?style=flat-square)](https://github.com/wangsquirrel/divicast/blob/main/LICENSE)
 
-本库用于六爻排盘（六爻预测）和八字排盘（八字预测），提供了基础的六爻、八字相关实体、符号、五行、天干地支等数据结构和推演逻辑，适合用于命理、易学、占卜等相关应用的开发。致力于面向未来，面向AI
+Divicast 是面向 Python 3.12 及以上版本的八字、六爻排盘库。调用方可以逐盘选择规则、直接查询排盘结果，或导出带版本的 JSON 报告。
+
+**从 0.2.x 升级**时，先阅读 [0.3.0 迁移说明](https://github.com/wangsquirrel/divicast/blob/main/docs/migration_0_3_0.md)。八字移除了旧构造和导出入口，六爻保留旧报告接口，历史存档的 Schema 文件名有调整。
 
 ## 功能简介
 
@@ -20,8 +22,9 @@
 pip install divicast
 ```
 
-或直接克隆仓库：
-```
+如需使用当前仓库中的接口，可直接从源码安装。
+
+```bash
 git clone https://github.com/wangsquirrel/divicast.git
 cd divicast
 pip install .

@@ -1,7 +1,7 @@
 [project]
 name = "divicast"
-version = "0.2.4"
-description = "This is a metaphysical chart library, including six line"
+version = "0.3.0"
+description = "BaZi and six-line divination charts with per-chart rules and structured JSON reports"
 readme = "README.md"
 authors = [
     { name = "Wáng Sōng", email = "wangsquirrel@gmail.com" }
