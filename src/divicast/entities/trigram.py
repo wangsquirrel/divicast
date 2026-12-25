@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import ClassVar, Dict, List
+from typing import TYPE_CHECKING, ClassVar
 
 from divicast.base.symbol import MetaphysicalSymbol
 from divicast.entities.wuxing import Wuxing
@@ -20,8 +20,8 @@ class Trigram(MetaphysicalSymbol):
     八卦
     """
 
-    _PRIMARY_IMAGE_MAP: ClassVar[Dict[Trigram, str]]
-    lines: List[Line]
+    _PRIMARY_IMAGE_MAP: ClassVar[dict[Trigram, str]]
+    lines: list[Line]
 
     Kun = (0, "坤")
     Zhen = (1, "震")
@@ -37,13 +37,12 @@ class Trigram(MetaphysicalSymbol):
         """所属五行。"""
         return _TRIGRAM_WUXING[self]
 
-    def __init__(self, num: int, chinese_name: str):
-        """
-        :param num: 0-7
-        :param chinese_name: 中文名
-        """
-        MetaphysicalSymbol.__init__(self, num, chinese_name)
-        self.lines = [Line((num >> 0) & 1), Line((num >> 1) & 1), Line((num >> 2) & 1)]
+    # 声明成员时初始化卦画，查询签名沿用 MetaphysicalSymbol。
+    if not TYPE_CHECKING:
+
+        def __init__(self, num: int, chinese_name: str):
+            super().__init__(num, chinese_name)
+            self.lines = [Line((num >> bit) & 1) for bit in range(3)]
 
     @property
     def primary_image(self) -> str:

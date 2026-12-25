@@ -29,7 +29,16 @@ build-backend = "uv_build"
 test = [
     "jsonschema>=4.25.0",
     "astronomy-engine==2.1.19",
+    "mypy>=1.18,<3",
 ]
 
 [tool.black]
 line-length = 120
+
+[tool.mypy]
+files = ["src/divicast", "tests/typecheck"]
+
+# Only these two third-party libraries lack type information.
+[[tool.mypy.overrides]]
+module = ["tyme4py.*", "astronomy"]
+ignore_missing_imports = true
