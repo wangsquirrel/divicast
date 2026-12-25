@@ -30,6 +30,8 @@ uv run --locked --with astronomy-engine==2.1.19 python -m tests.audit_bazi_jie
 
 六爻及 `time_utils.create_four_pillars()` 以 Tyme 报出的实际交节秒校正上述 15 个窗口的年月柱，保留日时柱、旬空和六神。1898-09-07 23:45 按六爻默认日界得到「戊戌 辛酉 甲戌 甲子」。八字起运仍沿用上文的节气归属，同一时刻、同一日界在这些窗口内可能得到不同月柱。[交节回归](../tests/test_sixline_calendar.py)
 
+更早的日期也有类似差异。以 Tyme 1.5.1 和归一化时间 `1000-03-01 12:00` 为例，六爻按惊蛰时刻归入己卯月，八字的 `SolarTime.get_term()` 仍取雨水，归入戊寅月。两边都能用 [`JulianLeapTime`](sixline_module.md#六爻报告-10) 表示儒略历 2 月 29 日的惊蛰时刻，节气归属和月柱仍按各自的选节规则计算。
+
 [香港天文台](https://www.hko.gov.hk/sc/gts/time/conversion.htm)注明 2057 年 9 月 28 日新月接近午夜，远期历表可能差一天。按[该年对照表](https://www.hko.gov.hk/tc/gts/time/calendar/text/files/T2057c.txt)，农历九月初一在 9 月 28 日，Tyme 1.5.1 则取 9 月 29 日。六爻梅花时间法继续沿用 Tyme，9 月 28 日至 10 月 27 日按两表起卦可能不同。2026 年交节另有[一至两秒的星历差异](../tests/fixtures/sixline_reference.md#de421-solar-terms)，未对这些时刻设置人工偏移。
 
 ## 后续结构改进

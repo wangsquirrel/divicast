@@ -5,14 +5,30 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated, Any, TypeVar, cast
 
-from pydantic import ConfigDict, GetCoreSchemaHandler, GetJsonSchemaHandler, TypeAdapter
+from pydantic import (
+    ConfigDict,
+    GetCoreSchemaHandler,
+    GetJsonSchemaHandler,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+    TypeAdapter,
+)
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema, core_schema
 
 from ..entities.ganzhi import Dizhi, SixtyJiazi, Tiangan
 from .symbol import MetaphysicalSymbol
 
-__all__ = ["Exportable", "Serializable", "Symbol", "computed_property", "value_config", "when"]
+__all__ = [
+    "Exportable",
+    "Serializable",
+    "Symbol",
+    "computed_property",
+    "optional_section",
+    "serialize_union_member",
+    "value_config",
+    "when",
+]
 
 # computed_field 把 getter 包装成只读属性。向静态检查器暴露同样的访问方式。
 if TYPE_CHECKING:
@@ -40,6 +56,29 @@ class Exportable:
     @classmethod
     def json_schema(cls) -> dict[str, Any]:
         return cls._adapter().json_schema(mode="serialization")
+
+
+def serialize_union_member(value: object, handler: SerializerFunctionWrapHandler, info: SerializationInfo):
+    """裁剪联合类型时，使用具体结果的序列化规则，避免 Pydantic 2.11 按字段数误判类型。"""
+    if (info.include is None and info.exclude is None) or not isinstance(value, Exportable):
+        return handler(value)
+    return value._adapter().dump_python(
+        value,
+        mode="json" if info.mode_is_json() else "python",
+        include=cast(Any, info.include),
+        exclude=cast(Any, info.exclude),
+        by_alias=info.by_alias,
+        exclude_none=info.exclude_none,
+        exclude_defaults=info.exclude_defaults,
+        exclude_unset=info.exclude_unset,
+    )
+
+
+def optional_section(schema: JsonSchemaValue) -> None:
+    # Python 端用 None 表示未请求。输出时整个键省略，出现的章节一定是对象。
+    schema.pop("default", None)
+    choices = schema.pop("anyOf")
+    schema.update(next(s for s in choices if s.get("type") != "null"))
 
 
 def when(field: str, value: object, **constraints: Any) -> dict[str, Any]:

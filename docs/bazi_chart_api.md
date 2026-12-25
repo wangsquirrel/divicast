@@ -249,11 +249,7 @@ first_three = [cycle.to_dict() for cycle in chart.luck.major_cycles(3)]
 
 ## 8. 验证与计算依据
 
-运行 `uv run python -m unittest tests.test_birth_report` 可核对组合、字段、关系范围、区间和输出 Schema。使用以下命令从公开类型重新生成契约文件。
-
-```bash
-uv run python -c 'import json; from pathlib import Path; from divicast.birth_chart import BirthChartReport; Path("src/divicast/birth_chart/schema.json").write_text(json.dumps(BirthChartReport.json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")'
-```
+运行 `uv run python -m unittest tests.test_birth_report` 可核对组合、字段、关系范围、区间和输出 Schema。修改模型后，在仓库根目录运行 `uv run python scripts/generate_schemas.py`，从公开类型重新生成随包发布的 Schema。
 
 Schema 1.0 只约定数据导出。可以用 `BirthChartReport.json_schema()` 检查完整报告的 JSON 结构。库不支持从报告或独立片段反序列化出 Python 排盘对象。时点 JSON 省略了后续关系查询所需的原局状态。要查询其他时间、重新选择关系范围或更改计算规则，请保留原始出生记录和配置，通过时间工厂建盘。`BirthChartRules` 仍支持从配置构造。
 

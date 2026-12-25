@@ -30,9 +30,12 @@ def main() -> None:
     record = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=MonthDay("卯", "丙辰"))
     print(plain_draw_divination(record))  # 返回可保存的纯文本
     print("月建", record.month_branch, "日辰", record.day_branch, "旬空", *record.kongwang)
+    # 本爻和化爻分别导出。动化记录保留两端的爻位引用和作用关系。
+    line_fields = {"ganzhi", "relative"}
     for change in record.changes:
-        print(f"第{change.position}爻", change.origin.ganzhi, "化", change.transformed.ganzhi)
-        print("化爻对本爻", change.back.element)
+        print(f"第{change.position}爻", change.origin.to_dict(include=line_fields))
+        print("化爻", change.transformed.to_dict(include=line_fields))
+        print("动化", change.to_dict(include={"back": {"element"}, "progression": True}))
 
     # line(2) 即 lines[1]。静爻也有之卦同位 variant，只有明动才有 transformed。
     second = record.line(2)
@@ -53,6 +56,13 @@ def main() -> None:
         if line.zhi == Dizhi.Mou:  # 本例由调用者指定卯木为用
             roles = record.for_yongshen(hit)
             print("原神五行", roles.yuanshen.element, "忌神五行", roles.jishen.element)
+            report = record.report(yongshen=hit)
+            print("用神与动位", report.to_dict(include={"moving_positions", "yongshen"}))
+
+    # 只取单爻也能直接导出。下面从整盘中取六个本爻的干支和六亲。
+    print("二爻本爻", second.origin.to_dict(include={"ganzhi", "relative", "is_void"}))
+    fields = {"lines": {"__all__": {"position": True, "origin": {"ganzhi", "relative"}}}}
+    print("六爻简表", record.report().to_json(include=fields))
 
 
 if __name__ == "__main__":

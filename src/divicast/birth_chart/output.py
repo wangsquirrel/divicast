@@ -16,9 +16,9 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
-from pydantic.json_schema import JsonSchemaValue
 
 from .. import __version__
+from ..base.serialization import optional_section
 from .analysis_enums import Geju
 from .analysis_models import ChartAnalysis
 from .details import BirthInfo, NatalDetails
@@ -230,13 +230,6 @@ def _rule_constraint(rule: str, required: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _optional_section(schema: JsonSchemaValue) -> None:
-    # Python 端用 None 表示未请求。输出时整个键省略，出现的章节一定是对象。
-    schema.pop("default", None)
-    choices = schema.pop("anyOf")
-    schema.update(next(s for s in choices if s.get("type") != "null"))
-
-
 class BirthChartReport(_Report):
     """带版本的输出。未请求的章节省略，章节内部有含义的 null 保留。"""
 
@@ -255,10 +248,10 @@ class BirthChartReport(_Report):
     birth: BirthInfo
     rules: BirthChartRules
     natal: NatalDetails
-    luck: LuckReport | None = Field(default=None, json_schema_extra=_optional_section)
-    flow: FlowReport | None = Field(default=None, json_schema_extra=_optional_section)
-    period: PeriodDetails | None = Field(default=None, json_schema_extra=_optional_section)
-    heuristic_analysis: HeuristicAnalysis | None = Field(default=None, json_schema_extra=_optional_section)
+    luck: LuckReport | None = Field(default=None, json_schema_extra=optional_section)
+    flow: FlowReport | None = Field(default=None, json_schema_extra=optional_section)
+    period: PeriodDetails | None = Field(default=None, json_schema_extra=optional_section)
+    heuristic_analysis: HeuristicAnalysis | None = Field(default=None, json_schema_extra=optional_section)
 
     @model_validator(mode="after")
     def _consistent_sections(self) -> Self:

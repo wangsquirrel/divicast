@@ -3,6 +3,7 @@
 from ..entities.trigram import Hexagram
 from ..local_time import TimeContext
 from ..rules import DayHourBasis, DayRollover, TianyiMethod
+from ..time_utils import CalendarTime, JulianLeapTime
 from .calendar import MonthDay, SolarMonth, TermBoundary
 from .casting import (
     CastingInput,
@@ -41,13 +42,16 @@ from .relations import (
     TrigramChange,
     YongshenRelations,
 )
+from .report import BodyDetails, SixLineCalendar, SixLineReport, YongshenSelection
 from .rules import EarthGrowthMethod, SixLineRules, YangrenMethod
 from .stars import Shensha, StarBasis
 
 __all__ = [
+    "BodyDetails",
     "BranchGroup",
     "BranchPoint",
     "BranchRelation",
+    "CalendarTime",
     "CastingInput",
     "ChartRelations",
     "DayHourBasis",
@@ -61,6 +65,7 @@ __all__ = [
     "Hexagram",
     "HexagramCast",
     "HexagramDetails",
+    "JulianLeapTime",
     "LineChange",
     "LineInHexagram",
     "LinePair",
@@ -72,6 +77,8 @@ __all__ = [
     "PalaceStage",
     "Progression",
     "Shensha",
+    "SixLineCalendar",
+    "SixLineReport",
     "SixLineRules",
     "SolarMonth",
     "Source",
@@ -84,6 +91,7 @@ __all__ = [
     "YangrenMethod",
     "YarrowCast",
     "YongshenRelations",
+    "YongshenSelection",
     "plain_draw_divination",
     "rich_draw_divination",
     "to_standard_format",

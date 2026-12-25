@@ -5,21 +5,34 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import lru_cache
+from typing import Annotated, Literal
 
+from pydantic import Field
+
+from ..base.serialization import (
+    Serializable,
+    Symbol,
+    computed_property,
+    value_config,
+    when,
+)
 from ..entities.ganzhi import Dizhi, SixtyJiazi, Tiangan, TwelveZhangsheng
 from ..entities.liushen import Liushen
 from ..entities.relative import Relative
 from ..entities.trigram import Hexagram, Line, Trigram
 from ..entities.wuxing import Wuxing, YinYang
-from .casting import full_name, hexagram_from_bits
+from .casting import Position, full_name, hexagram_from_bits
 from .relations import (
     BranchPoint,
     BranchRelation,
     ElementRelation,
+    OriginPoint,
     Progression,
     Source,
+    TransformedPoint,
     branch_relation,
     progression,
+    source_constraint,
 )
 from .rules import EarthGrowthMethod
 
@@ -43,24 +56,32 @@ class LineType(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class HexagramDetails:
-    hexagram: Hexagram
-    upper: Trigram
-    lower: Trigram
-    palace: Trigram
+class HexagramDetails(Serializable):
+    hexagram: Symbol[Hexagram]
+    upper: Symbol[Trigram]
+    lower: Symbol[Trigram]
+    palace: Symbol[Trigram]
     stage: PalaceStage
     types: tuple[str, ...]
-    relative_palace: Trigram
+    relative_palace: Symbol[Trigram]
 
-    @property
+    @computed_property
     def full_name(self) -> str:
         return full_name(self.hexagram)
 
-    @property
-    def palace_wuxing(self) -> Wuxing:
+    @computed_property
+    def upper_wuxing(self) -> Symbol[Wuxing]:
+        return self.upper.wuxing
+
+    @computed_property
+    def lower_wuxing(self) -> Symbol[Wuxing]:
+        return self.lower.wuxing
+
+    @computed_property
+    def palace_wuxing(self) -> Symbol[Wuxing]:
         return self.palace.wuxing
 
-    @property
+    @computed_property
     def is_pure(self) -> bool:
         return self.stage == PalaceStage.PURE
 
@@ -86,105 +107,144 @@ def describe(hexagram: Hexagram, relative_palace: Trigram) -> HexagramDetails:
     )
 
 
+_LineSource = Literal[Source.ORIGIN, Source.TRANSFORMED, Source.HIDDEN, Source.VARIANT]
+
+
 @dataclass(frozen=True, slots=True)
-class LineInHexagram:
+class LineInHexagram(Serializable):
     """本爻、完整之卦同位或伏神。只有本爻带本盘世应，伏神保留来源首卦。"""
 
-    position: int
-    source: Source
-    source_hexagram: Hexagram
-    line: Line
-    ganzhi: SixtyJiazi
-    relative: Relative
+    __pydantic_config__ = value_config(
+        when("source", Source.ORIGIN, is_subject={"type": "boolean"}, is_object={"type": "boolean"}),
+        *(
+            when("source", source, is_subject={"type": "null"}, is_object={"type": "null"}, fushen={"type": "null"})
+            for source in (Source.HIDDEN, Source.TRANSFORMED, Source.VARIANT)
+        ),
+    )
+
+    position: Position
+    source: _LineSource
+    source_hexagram: Symbol[Hexagram]
+    line: Symbol[Line]
+    ganzhi: Symbol[SixtyJiazi]
+    relative: Symbol[Relative]
     month: BranchRelation
     day: BranchRelation
     is_void: bool
     is_subject: bool | None = None
     is_object: bool | None = None
-    fushen: LineInHexagram | None = None
-    point: BranchPoint = field(init=False, repr=False, compare=False)
+    fushen: Annotated[LineInHexagram | None, Field(json_schema_extra=source_constraint(Source.HIDDEN))] = None
+    _point: BranchPoint = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         # 每个爻只产生一个定位对象，神煞、组合和用神查询可用它找回本盘的原爻。
-        object.__setattr__(self, "point", BranchPoint(self.source, self.zhi, self.position))
+        object.__setattr__(self, "_point", BranchPoint(self.source, self.zhi, self.position))
 
     @property
-    def gan(self) -> Tiangan:
+    def point(self) -> BranchPoint:
+        return self._point
+
+    @computed_property
+    def gan(self) -> Symbol[Tiangan]:
         return self.ganzhi.gan
 
-    @property
-    def zhi(self) -> Dizhi:
+    @computed_property
+    def zhi(self) -> Symbol[Dizhi]:
         return self.ganzhi.zhi
 
-    @property
-    def wuxing(self) -> Wuxing:
+    @computed_property
+    def wuxing(self) -> Symbol[Wuxing]:
         return self.zhi.wuxing
 
-    @property
-    def yinyang(self) -> YinYang:
+    @computed_property
+    def yinyang(self) -> Symbol[YinYang]:
         return YinYang.Yang if self.line == Line.YangYao else YinYang.Yin
 
-    @property
+    @computed_property
     def is_month_break(self) -> bool:
         return self.month.clash
 
-    @property
+    @computed_property
     def is_day_clash(self) -> bool:
         return self.day.clash
 
 
 @dataclass(frozen=True, slots=True)
-class LineChange:
+class LineChange(Serializable):
     """同位明动。back 的方向为化爻对本爻。"""
 
-    origin: LineInHexagram
-    transformed: LineInHexagram
+    # 完整爻由 lines 保存一次，动化只导出引向相应爻位的引用。
+    origin: Annotated[LineInHexagram, Field(exclude=True)]
+    transformed: Annotated[LineInHexagram, Field(exclude=True)]
     back: BranchRelation
     progression: Progression | None
 
-    @property
-    def position(self) -> int:
+    @computed_property
+    def origin_point(self) -> OriginPoint:
+        return self.origin.point
+
+    @computed_property
+    def transformed_point(self) -> TransformedPoint:
+        return self.transformed.point
+
+    @computed_property
+    def position(self) -> Position:
         return self.origin.position
 
-    @property
-    def stage(self) -> TwelveZhangsheng:
+    @computed_property
+    def stage(self) -> Symbol[TwelveZhangsheng]:
         return self.back.stage
 
-    @property
+    @computed_property
     def returns_generation(self) -> bool:
         return self.back.element == ElementRelation.GENERATES
 
-    @property
+    @computed_property
     def returns_restraint(self) -> bool:
         return self.back.element == ElementRelation.RESTRAINS
 
-    @property
+    @computed_property
     def fanyin(self) -> bool:
         return self.back.clash
 
-    @property
+    @computed_property
     def fuyin(self) -> bool:
         return self.back.same
 
 
 @dataclass(frozen=True, slots=True)
-class LinePosition:
-    value: int
-    liushen: Liushen
-    origin: LineInHexagram
+class LinePosition(Serializable):
+    """六个爻位从初至上。variant 是完整之卦同位，实际化爻另见 changes。"""
+
+    __pydantic_config__ = value_config(
+        *(
+            when(
+                "value",
+                v,
+                is_changed={"const": v in (6, 9)},
+                line_type={"const": label.value},
+                variant=source_constraint(Source.TRANSFORMED if v in (6, 9) else Source.VARIANT),
+            )
+            for v, label in enumerate(LineType, 6)
+        ),
+    )
+
+    value: Annotated[int, Field(ge=6, le=9)]
+    liushen: Symbol[Liushen]
+    origin: Annotated[LineInHexagram, Field(json_schema_extra=source_constraint(Source.ORIGIN))]
     variant: LineInHexagram
-    change: LineChange | None
+    change: Annotated[LineChange | None, Field(exclude=True)]
     flying_to_hidden: BranchRelation | None
 
-    @property
-    def position(self) -> int:
+    @computed_property
+    def position(self) -> Position:
         return self.origin.position
 
-    @property
+    @computed_property
     def line_type(self) -> LineType:
         return tuple(LineType)[self.value - 6]
 
-    @property
+    @computed_property
     def is_changed(self) -> bool:
         return self.change is not None
 
@@ -245,7 +305,7 @@ def assemble_lines(
     other = (subject + 2) % 6 + 1
     first = create_first_liushen(day.gan)
 
-    def make_line(h: Hexagram, i: int, source: Source, hidden: LineInHexagram | None = None) -> LineInHexagram:
+    def make_line(h: Hexagram, i: int, source: _LineSource, hidden: LineInHexagram | None = None) -> LineInHexagram:
         gz = _najia(h)[i]
         line = Line.YangYao if h.num & (1 << i) else Line.YinYao
         relative = create_relative(palace.wuxing, gz.zhi.wuxing)

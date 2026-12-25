@@ -5,19 +5,25 @@ from datetime import datetime
 
 from tyme4py.solar import SolarTerm
 
+from ..base.serialization import Serializable, Symbol
 from ..entities.ganzhi import Dizhi, SixtyJiazi
 from ..local_time import UTC8, TimeContext
-from ..time_utils import current_solar_term, to_solar_time
+from ..time_utils import (
+    CalendarInstant,
+    calendar_datetime,
+    current_solar_term,
+    to_solar_time,
+)
 
 type CastTime = datetime | TimeContext
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class MonthDay:
+class MonthDay(Serializable):
     """月建和日柱。不推断年、月干、时柱或公历日期。"""
 
-    month_branch: Dizhi
-    day: SixtyJiazi
+    month_branch: Symbol[Dizhi]
+    day: Symbol[SixtyJiazi]
 
     def __init__(self, month_branch: Dizhi | str, day: SixtyJiazi | str):
         if isinstance(month_branch, str):
@@ -34,13 +40,13 @@ class MonthDay:
 
 
 @dataclass(frozen=True, slots=True)
-class TermBoundary:
+class TermBoundary(Serializable):
     name: str
-    at: datetime
+    at: CalendarInstant
 
 
 @dataclass(frozen=True, slots=True)
-class SolarMonth:
+class SolarMonth(Serializable):
     """本月起节至下月起节，左闭右开。当地时间起卦时采用带偏移量的东八区时间。"""
 
     start: TermBoundary
@@ -50,19 +56,8 @@ class SolarMonth:
 
 def solar_month(at: datetime, *, local: bool) -> SolarMonth:
     def instant(term: SolarTerm) -> TermBoundary:
-        t = term.get_julian_day().get_solar_time()
-        return TermBoundary(
-            term.get_name(),
-            datetime(
-                t.get_year(),
-                t.get_month(),
-                t.get_day(),
-                t.get_hour(),
-                t.get_minute(),
-                t.get_second(),
-                tzinfo=UTC8 if local else None,
-            ),
-        )
+        value = term.get_julian_day().get_solar_time()
+        return TermBoundary(term.get_name(), calendar_datetime(value, UTC8 if local else None))
 
     current = current_solar_term(to_solar_time(at))
     start = current if current.is_jie() else current.next(-1)

@@ -1,20 +1,23 @@
 """Public six-line consumers should get typed line details without inspecting a report."""
 
 from datetime import datetime
-from typing import assert_type
+from typing import Any, assert_type
 
 from divicast.entities.ganzhi import Dizhi, SixtyJiazi
 from divicast.entities.wuxing import Wuxing
 from divicast.sixline import (
     BranchGroup,
     BranchPoint,
+    CalendarTime,
     DayRollover,
     DivinatorySymbol,
     EarthGrowthMethod,
     ElementRelation,
+    JulianLeapTime,
     LineChange,
     LineInHexagram,
     MonthDay,
+    SixLineReport,
     SixLineRules,
     TimeContext,
     YongshenRelations,
@@ -39,3 +42,24 @@ assert_type(record.lines[1].origin.fushen, LineInHexagram | None)
 for hit in record.matching_lines(Dizhi.Mou, Dizhi.Yin):
     assert_type(record.resolve_line(hit), LineInHexagram)
     assert_type(record.for_yongshen(hit), YongshenRelations)
+
+
+report = record.report(yongshen=record.subject)
+assert_type(report, SixLineReport)
+assert_type(report.calendar.day, SixtyJiazi)
+if report.calendar.solar_month is not None:
+    end = report.calendar.solar_month.end.at
+    assert_type(end, CalendarTime)
+    if isinstance(end, JulianLeapTime):
+        assert_type(end.year, int)
+    else:
+        assert_type(end, datetime)
+assert_type(report.changes[0].transformed_point, BranchPoint)
+assert_type(report.lines[1].origin.fushen, LineInHexagram | None)
+assert_type(record.origin.to_dict(include={"palace"}), dict[str, Any])
+assert_type(record.line(1).to_json(), str)
+assert_type(report.to_dict(), dict[str, Any])
+assert_type(SixLineReport.json_schema(), dict[str, Any])
+if report.yongshen is not None:
+    assert_type(report.yongshen.selected, BranchPoint | None)
+    assert_type(report.yongshen.relations, YongshenRelations)
