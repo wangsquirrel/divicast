@@ -26,10 +26,13 @@ from .relations import (
     BranchPoint,
     BranchRelation,
     ElementRelation,
+    OriginPoint,
     Progression,
     Source,
+    TransformedPoint,
     branch_relation,
     progression,
+    source_constraint,
 )
 from .rules import EarthGrowthMethod
 
@@ -130,7 +133,7 @@ class LineInHexagram(Serializable):
     is_void: bool
     is_subject: bool | None = None
     is_object: bool | None = None
-    fushen: LineInHexagram | None = None
+    fushen: Annotated[LineInHexagram | None, Field(json_schema_extra=source_constraint(Source.HIDDEN))] = None
     _point: BranchPoint = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -177,11 +180,11 @@ class LineChange(Serializable):
     progression: Progression | None
 
     @computed_property
-    def origin_point(self) -> BranchPoint:
+    def origin_point(self) -> OriginPoint:
         return self.origin.point
 
     @computed_property
-    def transformed_point(self) -> BranchPoint:
+    def transformed_point(self) -> TransformedPoint:
         return self.transformed.point
 
     @computed_property
@@ -220,7 +223,7 @@ class LinePosition(Serializable):
                 v,
                 is_changed={"const": v in (6, 9)},
                 line_type={"const": label.value},
-                variant={"properties": {"source": {"const": Source.TRANSFORMED if v in (6, 9) else Source.VARIANT}}},
+                variant=source_constraint(Source.TRANSFORMED if v in (6, 9) else Source.VARIANT),
             )
             for v, label in enumerate(LineType, 6)
         ),
@@ -228,7 +231,7 @@ class LinePosition(Serializable):
 
     value: Annotated[int, Field(ge=6, le=9)]
     liushen: Symbol[Liushen]
-    origin: Annotated[LineInHexagram, Field(json_schema_extra={"properties": {"source": {"const": Source.ORIGIN}}})]
+    origin: Annotated[LineInHexagram, Field(json_schema_extra=source_constraint(Source.ORIGIN))]
     variant: LineInHexagram
     change: Annotated[LineChange | None, Field(exclude=True)]
     flying_to_hidden: BranchRelation | None

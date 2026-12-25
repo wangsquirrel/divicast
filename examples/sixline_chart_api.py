@@ -30,9 +30,12 @@ def main() -> None:
     record = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=MonthDay("卯", "丙辰"))
     print(plain_draw_divination(record))  # 返回可保存的纯文本
     print("月建", record.month_branch, "日辰", record.day_branch, "旬空", *record.kongwang)
+    # 本爻和化爻分别导出。动化记录保留两端的爻位引用和作用关系。
+    line_fields = {"ganzhi", "relative"}
     for change in record.changes:
-        print(f"第{change.position}爻", change.origin.ganzhi, "化", change.transformed.ganzhi)
-        print("化爻对本爻", change.back.element)
+        print(f"第{change.position}爻", change.origin.to_dict(include=line_fields))
+        print("化爻", change.transformed.to_dict(include=line_fields))
+        print("动化", change.to_dict(include={"back": {"element"}, "progression": True}))
 
     # line(2) 即 lines[1]。静爻也有之卦同位 variant，只有明动才有 transformed。
     second = record.line(2)

@@ -155,6 +155,8 @@ schema = SixLineReport.json_schema()
 - `provided` 表示外部四柱。`cast_at` 仅记录显示时间。四柱的换日法、交节依据和节月起止均为 `null`。
 - `month_day` 表示月日古例。保留 `month_branch`、`day` 和由此可求的字段。未知的年柱、月柱、时柱、时间和历法依据均为 `null`。后两种来源都不会用 `rules.day_rollover` 改写已知日柱。
 
+`calendar.solar_month` 中的 `start.at`、`end.at` 和 `current_term.at` 都使用 `CalendarTime`。通常是 Python 的 `datetime`，导出为 ISO 8601 字符串。遇到 Python 无法表示的儒略历世纪闰日，六爻与八字共用 `JulianLeapTime` 保留原日期和钟面。这两种类型可从 `divicast.sixline` 导入。公元 1000 年惊蛰在归一化时间盘中导出为 `{"year": 1000, "month": 2, "day": 29, "calendar": "julian", "clock": "02:54:17"}`。当地时间盘的节气钟面带 `+08:00` 偏移。
+
 ### 选择字段和用神
 
 ```python
@@ -162,17 +164,25 @@ schema = SixLineReport.json_schema()
 report = chart.report(yongshen=chart.changes[0].transformed)
 assert report.to_dict()["yongshen"]["selected"] == {"source": "化爻", "position": 1, "branch": "卯"}
 
-# 取单爻，或从整盘选取每一爻的本爻干支和六亲。
-second = chart.line(2).origin.to_dict(include={"ganzhi", "relative", "is_void"})
+# 从动化记录分别取本爻、化爻和回头关系。
+change = chart.changes[0]
+original = change.origin.to_dict(include={"ganzhi", "relative"})
+transformed = change.transformed.to_dict(include={"ganzhi", "relative"})
+assert transformed == {"ganzhi": "己卯", "relative": "妻财"}
+movement = change.to_dict(include={"back": {"element"}, "progression": True})
+
+# 从整盘选取每一爻的本爻干支和六亲。
 fields = {"lines": {"__all__": {"position": True, "origin": {"ganzhi", "relative"}}}}
 rows = report.to_dict(include=fields)["lines"]
 assert rows[1]["origin"]["ganzhi"] == "丙午"
 without_stars = report.to_json(exclude={"shensha"})
 ```
 
-`include` 和 `exclude` 使用 Pydantic 的字段选择规则，数组下标从 0 开始。静爻的 `variant.source` 为“之卦静爻同位”，明动时为“化爻”。Python 中的 `line.change` 和 `change.transformed` 便于直接查询。导出整盘时动化集中在 `changes`，完整爻只在 `lines` 中展开。可单独导出 `chart.changes[0].to_dict()`。
+`include` 和 `exclude` 按导出字段名选择，数组下标从 0 开始。完整爻在 `lines` 展开，静爻的 `variant.source` 为“之卦静爻同位”，明动时为“化爻”。动化关系集中在 `changes`。单独导出 `change.to_dict()` 时，两端仍为 `origin_point` 和 `transformed_point` 引用。要取完整爻或动化详情，先通过 Python 属性 `change.origin`、`change.transformed` 或 `line.change` 取得对象，再在该对象上调用导出方法。静爻的 `line.change` 为 `None`。
 
 [随包 Schema](../src/divicast/sixline/schema.json) 由 Pydantic 根据 `SixLineReport` 的序列化模型生成，等价于 `SixLineReport.model_json_schema(mode="serialization")`。完整报告可按此校验，裁剪或重组后的结构由调用方定义。新报告只负责导出。重新计算时用起卦工厂，查看存档时直接读取已保存的 JSON。
+
+Schema 校验字段类型、各起卦方式的必填项和互斥条件，以及每处引用允许的来源。例如报数的独立动数和加时支互斥，神煞命中和指定用神只允许引用本爻、化爻或伏神。起卦工厂负责将铜钱计数逐位换算为标准爻值，回归测试核对换算和排盘结果。仅校验 Schema 无法发现存档中所有跨字段的计算矛盾。
 
 ### 旧版接口
 

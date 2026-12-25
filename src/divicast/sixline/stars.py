@@ -7,7 +7,7 @@ from ..base.serialization import Serializable, Symbol
 from ..entities.daemon import Daemon
 from ..entities.ganzhi import Dizhi, SixtyJiazi, Tiangan
 from ..rules import TianyiMethod
-from .relations import BranchPoint
+from .relations import ActualLinePoint, BranchPoint
 from .rules import SixLineRules, YangrenMethod
 
 
@@ -23,7 +23,7 @@ class Shensha(Serializable):
     basis: StarBasis
     reference: Symbol[Tiangan] | Symbol[Dizhi]
     branches: tuple[Symbol[Dizhi], ...]
-    hits: tuple[BranchPoint, ...]
+    hits: tuple[ActualLinePoint, ...]
 
 
 def star_targets(

@@ -1,53 +1,38 @@
 """节令、节月和分日用事。交节归属始终由本盘使用的 Tyme 决定。"""
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta, timezone
+from datetime import timedelta, timezone
 from enum import StrEnum
-from typing import Annotated, Literal
 
-from pydantic import PlainSerializer
 from tyme4py.solar import SolarTerm, SolarTime
 
 from ..entities.ganzhi import Dizhi, Tiangan
 from ..entities.wuxing import Wuxing
-from .local_time import CivilDateTime
+from ..time_utils import (
+    CalendarInstant,
+    CalendarTime,
+    JulianLeapTime,
+    calendar_clock,
+    calendar_datetime,
+)
 from .rules import MonthCommanderMethod, SeasonMethod
 from .serialization import Serializable, Symbol, computed_property
 
-
-def _julian_only_leap_year(year: int) -> bool:
-    return 0 < year < 1582 and year % 100 == 0 and year % 400 != 0
-
-
-@dataclass(frozen=True, slots=True)
-class JulianLeapTime(Serializable):
-    """儒略历有、Python datetime 无法表示的世纪闰日。保留原日期和钟面，不移到相邻日期。"""
-
-    year: int
-    clock: Annotated[time, PlainSerializer(time.isoformat, return_type=str, when_used="json")]
-    calendar: Literal["julian"] = "julian"
-    month: Literal[2] = 2
-    day: Literal[29] = 29
-
-    def __post_init__(self) -> None:
-        if not _julian_only_leap_year(self.year) or (self.calendar, self.month, self.day) != ("julian", 2, 29):
-            raise ValueError("expected a Julian-only leap day")
-
-    def timetz(self) -> time:
-        return self.clock
-
-    def __str__(self) -> str:
-        return f"{self.year:04d}-02-29 {self.clock} (Julian)"
-
-
-CalendarTime = datetime | JulianLeapTime
-CalendarInstant = CivilDateTime | JulianLeapTime
-
-
-def calendar_clock(year: int, month: int, day: int, clock: time) -> CalendarTime:
-    if month == 2 and day == 29 and _julian_only_leap_year(year):
-        return JulianLeapTime(year, clock)
-    return datetime(year, month, day, clock.hour, clock.minute, clock.second, clock.microsecond, tzinfo=clock.tzinfo)
+__all__ = [
+    "CalendarInstant",
+    "CalendarTime",
+    "JulianLeapTime",
+    "MonthCommander",
+    "SeasonalState",
+    "SolarMonth",
+    "TermInstant",
+    "calendar_clock",
+    "calendar_datetime",
+    "flow_year_number",
+    "preceding_jie",
+    "solar_month",
+    "term_instant",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,15 +132,6 @@ _COMMANDERS = {
         ((0, "癸"), (9, "辛"), (12, "己")),
     ),
 }
-
-
-def calendar_datetime(value: SolarTime, zone: timezone | None, *, microsecond: int = 0) -> CalendarTime:
-    return calendar_clock(
-        value.get_year(),
-        value.get_month(),
-        value.get_day(),
-        time(value.get_hour(), value.get_minute(), value.get_second(), microsecond, tzinfo=zone),
-    )
 
 
 def term_instant(term: SolarTerm, zone: timezone | None) -> TermInstant:

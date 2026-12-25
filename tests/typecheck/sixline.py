@@ -8,10 +8,12 @@ from divicast.entities.wuxing import Wuxing
 from divicast.sixline import (
     BranchGroup,
     BranchPoint,
+    CalendarTime,
     DayRollover,
     DivinatorySymbol,
     EarthGrowthMethod,
     ElementRelation,
+    JulianLeapTime,
     LineChange,
     LineInHexagram,
     MonthDay,
@@ -45,6 +47,13 @@ for hit in record.matching_lines(Dizhi.Mou, Dizhi.Yin):
 report = record.report(yongshen=record.subject)
 assert_type(report, SixLineReport)
 assert_type(report.calendar.day, SixtyJiazi)
+if report.calendar.solar_month is not None:
+    end = report.calendar.solar_month.end.at
+    assert_type(end, CalendarTime)
+    if isinstance(end, JulianLeapTime):
+        assert_type(end.year, int)
+    else:
+        assert_type(end, datetime)
 assert_type(report.changes[0].transformed_point, BranchPoint)
 assert_type(report.lines[1].origin.fushen, LineInHexagram | None)
 assert_type(record.origin.to_dict(include={"palace"}), dict[str, Any])

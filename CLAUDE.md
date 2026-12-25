@@ -132,7 +132,7 @@ src/divicast/
 ## Key Files
 
 - `base/symbol.py`: all divination symbols are subclasses of MetaphysicalSymbol, which provides Chinese names, integer codes and cyclic traversal.
-- `time_utils.py`: shared datetime validation, per-call calendar rules, four pillars and旬空.
+- `time_utils.py` handles calendar rules, four pillars, 旬空 and the shared `calendar_datetime()` conversion. Both systems use `JulianLeapTime` for Julian leap days that Python's `datetime` cannot represent.
 - `birth_chart/birth.py`: birth chart（八字） assembly and analysis logic,
 - `docs/bazi_module.md`: birth chart（八字） module design, capabilities, output structure, test coverage and edge cases.
 - `docs/bazi_chart_api.md`: public Python chart API, supported methods, time boundaries, references and compatibility.

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from itertools import combinations
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import Field
 
@@ -77,6 +77,22 @@ class BranchPoint(Serializable):
     source: Source
     branch: Symbol[Dizhi]
     position: Position | None = None
+
+
+def source_constraint(*sources: Source) -> dict[str, Any]:
+    """在引用处限定来源，保留 BranchPoint 自身支持的全部来源。"""
+    allowed = {"const": sources[0]} if len(sources) == 1 else {"enum": list(sources)}
+    return {"properties": {"source": allowed}}
+
+
+# 限定引用的来源，不复制盘中的定位对象。
+OriginPoint = Annotated[BranchPoint, Field(json_schema_extra=source_constraint(Source.ORIGIN))]
+TransformedPoint = Annotated[BranchPoint, Field(json_schema_extra=source_constraint(Source.TRANSFORMED))]
+_ACTUAL_SOURCES = (Source.ORIGIN, Source.TRANSFORMED, Source.HIDDEN)
+ActualLinePoint = Annotated[BranchPoint, Field(json_schema_extra=source_constraint(*_ACTUAL_SOURCES))]
+_GroupPoint = Annotated[
+    BranchPoint, Field(json_schema_extra=source_constraint(*_ACTUAL_SOURCES, Source.MONTH, Source.DAY))
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,15 +168,15 @@ def branch_relation(source: Dizhi, target: Dizhi, earth: EarthGrowthMethod) -> B
 
 @dataclass(frozen=True, slots=True)
 class LinePair(Serializable):
-    first: BranchPoint
-    second: BranchPoint
+    first: OriginPoint
+    second: OriginPoint
     relation: BranchRelation
 
 
 @dataclass(frozen=True, slots=True)
 class BranchGroup(Serializable):
     kind: GroupKind
-    participants: Annotated[tuple[BranchPoint, ...], Field(min_length=2, max_length=3)]
+    participants: Annotated[tuple[_GroupPoint, ...], Field(min_length=2, max_length=3)]
     element: Symbol[Wuxing] | None = None
     missing: Symbol[Dizhi] | None = None
 
@@ -271,7 +287,7 @@ def branch_groups(lines: tuple[LinePosition, ...], month: Dizhi, day: Dizhi) -> 
 @dataclass(frozen=True, slots=True)
 class ElementMatches(Serializable):
     element: Symbol[Wuxing]
-    hits: tuple[BranchPoint, ...]
+    hits: tuple[ActualLinePoint, ...]
 
 
 @dataclass(frozen=True, slots=True)

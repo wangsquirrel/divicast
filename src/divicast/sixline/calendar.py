@@ -7,8 +7,13 @@ from tyme4py.solar import SolarTerm
 
 from ..base.serialization import Serializable, Symbol
 from ..entities.ganzhi import Dizhi, SixtyJiazi
-from ..local_time import UTC8, CivilDateTime, TimeContext
-from ..time_utils import current_solar_term, to_solar_time
+from ..local_time import UTC8, TimeContext
+from ..time_utils import (
+    CalendarInstant,
+    calendar_datetime,
+    current_solar_term,
+    to_solar_time,
+)
 
 type CastTime = datetime | TimeContext
 
@@ -37,7 +42,7 @@ class MonthDay(Serializable):
 @dataclass(frozen=True, slots=True)
 class TermBoundary(Serializable):
     name: str
-    at: CivilDateTime
+    at: CalendarInstant
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,19 +56,8 @@ class SolarMonth(Serializable):
 
 def solar_month(at: datetime, *, local: bool) -> SolarMonth:
     def instant(term: SolarTerm) -> TermBoundary:
-        t = term.get_julian_day().get_solar_time()
-        return TermBoundary(
-            term.get_name(),
-            datetime(
-                t.get_year(),
-                t.get_month(),
-                t.get_day(),
-                t.get_hour(),
-                t.get_minute(),
-                t.get_second(),
-                tzinfo=UTC8 if local else None,
-            ),
-        )
+        value = term.get_julian_day().get_solar_time()
+        return TermBoundary(term.get_name(), calendar_datetime(value, UTC8 if local else None))
 
     current = current_solar_term(to_solar_time(at))
     start = current if current.is_jie() else current.next(-1)

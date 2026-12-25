@@ -124,7 +124,18 @@
         },
         "participants": {
           "items": {
-            "$ref": "#/$defs/BranchPoint"
+            "$ref": "#/$defs/BranchPoint",
+            "properties": {
+              "source": {
+                "enum": [
+                  "本爻",
+                  "化爻",
+                  "伏神",
+                  "月建",
+                  "日辰"
+                ]
+              }
+            }
           },
           "maxItems": 3,
           "minItems": 2,
@@ -782,7 +793,16 @@
         },
         "hits": {
           "items": {
-            "$ref": "#/$defs/BranchPoint"
+            "$ref": "#/$defs/BranchPoint",
+            "properties": {
+              "source": {
+                "enum": [
+                  "本爻",
+                  "化爻",
+                  "伏神"
+                ]
+              }
+            }
           },
           "title": "Hits",
           "type": "array"
@@ -861,6 +881,46 @@
     },
     "HexagramCast": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "input_format": {
+                "const": "hexagram"
+              }
+            },
+            "required": [
+              "input_format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "variant": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "input_format": {
+                "const": "hexagrams"
+              }
+            },
+            "required": [
+              "input_format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "variant": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "input_format": {
           "enum": [
@@ -1241,6 +1301,47 @@
       "title": "HexagramDetails",
       "type": "object"
     },
+    "JulianLeapTime": {
+      "additionalProperties": false,
+      "description": "儒略历有、Python datetime 无法表示的世纪闰日。保留原日期和钟面，不移到相邻日期。",
+      "properties": {
+        "year": {
+          "title": "Year",
+          "type": "integer"
+        },
+        "clock": {
+          "title": "Clock",
+          "type": "string"
+        },
+        "calendar": {
+          "const": "julian",
+          "default": "julian",
+          "title": "Calendar",
+          "type": "string"
+        },
+        "month": {
+          "const": 2,
+          "default": 2,
+          "title": "Month",
+          "type": "integer"
+        },
+        "day": {
+          "const": 29,
+          "default": 29,
+          "title": "Day",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "year",
+        "clock",
+        "calendar",
+        "month",
+        "day"
+      ],
+      "title": "JulianLeapTime",
+      "type": "object"
+    },
     "LineChange": {
       "additionalProperties": false,
       "description": "同位明动。back 的方向为化爻对本爻。",
@@ -1260,10 +1361,20 @@
         },
         "origin_point": {
           "$ref": "#/$defs/BranchPoint",
+          "properties": {
+            "source": {
+              "const": "本爻"
+            }
+          },
           "readOnly": true
         },
         "transformed_point": {
           "$ref": "#/$defs/BranchPoint",
+          "properties": {
+            "source": {
+              "const": "化爻"
+            }
+          },
           "readOnly": true
         },
         "position": {
@@ -1645,7 +1756,12 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "properties": {
+            "source": {
+              "const": "伏神"
+            }
+          }
         },
         "gan": {
           "enum": [
@@ -1742,10 +1858,20 @@
       "additionalProperties": false,
       "properties": {
         "first": {
-          "$ref": "#/$defs/BranchPoint"
+          "$ref": "#/$defs/BranchPoint",
+          "properties": {
+            "source": {
+              "const": "本爻"
+            }
+          }
         },
         "second": {
-          "$ref": "#/$defs/BranchPoint"
+          "$ref": "#/$defs/BranchPoint",
+          "properties": {
+            "source": {
+              "const": "本爻"
+            }
+          }
         },
         "relation": {
           "$ref": "#/$defs/BranchRelation"
@@ -2060,6 +2186,26 @@
     },
     "NumberCast": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "properties": {
+                "moving_number": {
+                  "type": "null"
+                }
+              }
+            },
+            {
+              "properties": {
+                "hour_branch": {
+                  "type": "null"
+                }
+              }
+            }
+          ]
+        }
+      ],
       "description": "报数起卦的原始取数和实际采用的动爻总数。",
       "properties": {
         "upper_number": {
@@ -2299,7 +2445,16 @@
         },
         "hits": {
           "items": {
-            "$ref": "#/$defs/BranchPoint"
+            "$ref": "#/$defs/BranchPoint",
+            "properties": {
+              "source": {
+                "enum": [
+                  "本爻",
+                  "化爻",
+                  "伏神"
+                ]
+              }
+            }
           },
           "title": "Hits",
           "type": "array"
@@ -3238,9 +3393,16 @@
           "type": "string"
         },
         "at": {
-          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
-          "title": "At",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JulianLeapTime"
+            }
+          ],
+          "title": "At"
         }
       },
       "required": [
@@ -3512,7 +3674,16 @@
         "selected": {
           "anyOf": [
             {
-              "$ref": "#/$defs/BranchPoint"
+              "$ref": "#/$defs/BranchPoint",
+              "properties": {
+                "source": {
+                  "enum": [
+                    "本爻",
+                    "化爻",
+                    "伏神"
+                  ]
+                }
+              }
             },
             {
               "type": "null"
@@ -3580,7 +3751,13 @@
       },
       "oneOf": [
         {
-          "$ref": "#/$defs/CastingInput"
+          "$ref": "#/$defs/CastingInput",
+          "required": [
+            "input_format",
+            "values",
+            "coin_side"
+          ],
+          "unevaluatedProperties": false
         },
         {
           "$ref": "#/$defs/HexagramCast"

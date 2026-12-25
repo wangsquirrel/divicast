@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
-from typing import Any, Literal, TypedDict, cast
+from datetime import datetime, time, timezone
+from typing import Annotated, Any, Literal, TypedDict, cast
 
 from pydantic import (
     ConfigDict,
+    PlainSerializer,
     SerializationInfo,
     SerializerFunctionWrapHandler,
+    WrapSerializer,
     model_serializer,
     model_validator,
 )
@@ -20,9 +22,11 @@ from tyme4py.eightchar.provider.impl import (
     LunarSect2EightCharProvider,
 )
 
+from divicast.base.serialization import Serializable, serialize_union_member
 from divicast.entities.ganzhi import Dizhi, SixtyJiazi
 from divicast.entities.pillars import FourPillars
 from divicast.entities.protocols import HasGanzhi
+from divicast.local_time import CivilDateTime
 
 ZiHourRule = Literal["default_next_day", "lunar_sect2_day_same"]
 TimeBasis = Literal["caller_normalized_naive", "system_clock_utc8"]
@@ -148,6 +152,50 @@ def to_solar_time(dt: datetime) -> solar.SolarTime:
     """Convert the caller's normalized clock time to Tyme at its supported second precision."""
     check_naive_datetime(dt)
     return solar.SolarTime.from_ymd_hms(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second)
+
+
+def _julian_only_leap_year(year: int) -> bool:
+    return 0 < year < 1582 and year % 100 == 0 and year % 400 != 0
+
+
+@dataclass(frozen=True, slots=True)
+class JulianLeapTime(Serializable):
+    """儒略历有、Python datetime 无法表示的世纪闰日。保留原日期和钟面，不移到相邻日期。"""
+
+    year: int
+    clock: Annotated[time, PlainSerializer(time.isoformat, return_type=str, when_used="json")]
+    calendar: Literal["julian"] = "julian"
+    month: Literal[2] = 2
+    day: Literal[29] = 29
+
+    def __post_init__(self) -> None:
+        if not _julian_only_leap_year(self.year) or (self.calendar, self.month, self.day) != ("julian", 2, 29):
+            raise ValueError("expected a Julian-only leap day")
+
+    def timetz(self) -> time:
+        return self.clock
+
+    def __str__(self) -> str:
+        return f"{self.year:04d}-02-29 {self.clock} (Julian)"
+
+
+CalendarTime = datetime | JulianLeapTime
+CalendarInstant = Annotated[CivilDateTime | JulianLeapTime, WrapSerializer(serialize_union_member)]
+
+
+def calendar_clock(year: int, month: int, day: int, clock: time) -> CalendarTime:
+    if month == 2 and day == 29 and _julian_only_leap_year(year):
+        return JulianLeapTime(year, clock)
+    return datetime(year, month, day, clock.hour, clock.minute, clock.second, clock.microsecond, tzinfo=clock.tzinfo)
+
+
+def calendar_datetime(value: solar.SolarTime, zone: timezone | None, *, microsecond: int = 0) -> CalendarTime:
+    return calendar_clock(
+        value.get_year(),
+        value.get_month(),
+        value.get_day(),
+        time(value.get_hour(), value.get_minute(), value.get_second(), microsecond, tzinfo=zone),
+    )
 
 
 def eight_char_provider(zi_hour: str) -> EightCharProvider:

@@ -3,6 +3,7 @@
 from ..entities.trigram import Hexagram
 from ..local_time import TimeContext
 from ..rules import DayHourBasis, DayRollover, TianyiMethod
+from ..time_utils import CalendarTime, JulianLeapTime
 from .calendar import MonthDay, SolarMonth, TermBoundary
 from .casting import (
     CastingInput,
@@ -50,6 +51,7 @@ __all__ = [
     "BranchGroup",
     "BranchPoint",
     "BranchRelation",
+    "CalendarTime",
     "CastingInput",
     "ChartRelations",
     "DayHourBasis",
@@ -63,6 +65,7 @@ __all__ = [
     "Hexagram",
     "HexagramCast",
     "HexagramDetails",
+    "JulianLeapTime",
     "LineChange",
     "LineInHexagram",
     "LinePair",

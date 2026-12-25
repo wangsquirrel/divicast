@@ -4,7 +4,7 @@ import json
 import unittest
 import warnings
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta, timezone
 from importlib.resources import files
 from itertools import product
 from unittest.mock import patch
@@ -13,6 +13,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 import divicast
+from divicast.birth_chart import JulianLeapTime
 from divicast.entities.ganzhi import Dizhi, SixtyJiazi
 from divicast.entities.pillars import FourPillars
 from divicast.entities.wuxing import Wuxing
@@ -218,6 +219,48 @@ class TestSixLineReport(unittest.TestCase):
             self.assertEqual(data["calendar"]["time_context"]["day_hour_basis"], "apparent_solar")
             self.assertEqual(data["calendar"]["solar_month"]["start"]["at"], cast.solar_month.start.at.isoformat())
 
+    def test_julian_leap_jie_is_preserved_on_both_sides(self):
+        # 交节由 Tyme 给出。起卦时刻可用 datetime 表示，节月边界可能是儒略历专有的 2 月 29 日。
+        for year, clock in ((900, time(21, 0, 32)), (1000, time(2, 54, 17))):
+            for local in (False, True):
+                zone = timezone(timedelta(hours=8)) if local else None
+                expected = JulianLeapTime(year, clock.replace(tzinfo=zone))
+                for month, day, field in ((2, 18, "end"), (3, 1, "start")):
+                    with self.subTest(year=year, local=local, field=field):
+                        dt = datetime(year, month, day, 11)
+                        at = TimeContext.from_local_time(dt, timezone="Etc/GMT-8") if local else dt
+                        chart = DivinatorySymbol.from_hexagram("乾", now=at)
+                        report = chart.report()
+                        self.assertEqual(report.to_dict(include={"origin"}), {"origin": chart.origin.to_dict()})
+                        boundary = getattr(report.calendar.solar_month, field)
+                        self.assertEqual(boundary.at, expected)
+                        saved = self.check_report(report)["calendar"]["solar_month"]
+                        self.assertEqual(
+                            saved[field],
+                            {
+                                "name": "惊蛰",
+                                "at": {
+                                    "year": year,
+                                    "month": 2,
+                                    "day": 29,
+                                    "calendar": "julian",
+                                    "clock": clock.isoformat() + ("+08:00" if local else ""),
+                                },
+                            },
+                        )
+                        fields = {"calendar": {"solar_month": {field: {"at": {"calendar", "clock"}}}}}
+                        with warnings.catch_warnings():
+                            warnings.simplefilter("error")
+                            selected = report.to_dict(include=fields)
+                            self.assertEqual(json.loads(report.to_json(include=fields)), selected)
+                        self.assertEqual(
+                            selected["calendar"]["solar_month"][field]["at"],
+                            {"calendar": "julian", "clock": saved[field]["at"]["clock"]},
+                        )
+                        if field == "start":
+                            self.assertEqual(saved["current_term"], saved[field])
+                        self.assertIsInstance(saved["end" if field == "start" else "start"]["at"], str)
+
     def test_rules_and_stars(self):
         rules = SixLineRules(day_rollover="00:00", tianyi="geng_chou_wei", yangren="after_lu", earth_growth="fire")
         c = DivinatorySymbol.from_hexagram("乾", now=AT, rules=rules)
@@ -412,6 +455,56 @@ class TestSixLineReport(unittest.TestCase):
                 self.assertEqual(change["transformed_point"]["branch"], variant["origin"][index][1])
         self.assertEqual(len(seen), len(HEXAGRAMS) ** 2)
 
+    def test_casting_schema_respects_protocols(self):
+        one = DivinatorySymbol.from_hexagram("遁", moving_lines=[1], month_day=RECORD)
+        two = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=RECORD)
+        numbers = DivinatorySymbol.from_numbers(10, 14, add_hour=True, now=AT)
+        for chart, override in ((one, {"variant": "同人"}), (two, {"variant": None}), (numbers, {"moving_number": 4})):
+            with self.subTest(override=override):
+                data = self.check_report(chart.report())
+                data["casting"].update(override)
+                self.assertFalse(self.validator.is_valid(data))
+                self.assertFalse(Draft202012Validator(chart.casting.json_schema()).is_valid(data["casting"]))
+
+        with patch("divicast.sixline.casting.random.randrange", return_value=0):
+            data = self.check_report(DivinatorySymbol.cast_random(now=AT).report())
+        for field in ("values", "coin_side"):
+            with self.subTest(missing=field):
+                partial = deepcopy(data)
+                del partial["casting"][field]
+                self.assertFalse(self.validator.is_valid(partial))
+        data["casting"]["unexpected"] = True
+        self.assertFalse(self.validator.is_valid(data))
+
+    def test_point_sources_depend_on_their_role(self):
+        chart = DivinatorySymbol.from_hexagrams("遁", "同人", month_day=RECORD)
+        data = self.check_report(chart.report(yongshen=chart.changes[0].transformed))
+        for path, replacement in [
+            (("lines", 1, "origin", "fushen", "source"), "化爻"),
+            (("changes", 0, "origin_point", "source"), "化爻"),
+            (("changes", 0, "transformed_point", "source"), "本爻"),
+            (("changes", 0, "transformed_point", "source"), "之卦静爻同位"),
+            (("yongshen", "selected"), {"branch": "辰", "source": "月建", "position": None}),
+            (("yongshen", "selected", "source"), "之卦静爻同位"),
+            (("yongshen", "relations", "yongshen", "hits", 0, "source"), "之卦静爻同位"),
+            (("relations", "pairs", 0, "first", "source"), "伏神"),
+            (("relations", "pairs", 0, "second", "source"), "化爻"),
+            (("relations", "groups", 0, "participants", 0, "source"), "之卦静爻同位"),
+        ]:
+            self.assert_rejected(data, path, replacement)
+        star = next(i for i, s in enumerate(data["shensha"]) if s["hits"])
+        self.assert_rejected(data, ("shensha", star, "hits", 0, "source"), "之卦静爻同位")
+
+    def assert_rejected(self, data, path, bad):
+        modified = deepcopy(data)
+        current = modified
+        for key in path[:-1]:
+            current = current[key]
+        with self.subTest(path=path, value=bad):
+            current[path[-1]] = bad
+            self.assertNotEqual(modified, data)
+            self.assertFalse(self.validator.is_valid(modified))
+
     def test_schema_rejects_bad_structure(self):
         data = DivinatorySymbol.from_hexagrams("困", "兑", month_day=RECORD).report().to_dict()
         timed = DivinatorySymbol.from_meihua_time(AT).report().to_dict()
@@ -437,10 +530,4 @@ class TestSixLineReport(unittest.TestCase):
             (["changes", 0, "transformed_point", "position"], None),
             (["yongshen"], None),
         ]:
-            modified = deepcopy(data)
-            current = modified
-            for key in path[:-1]:
-                current = current[key]
-            current[path[-1]] = bad
-            with self.subTest(path=path):
-                self.assertFalse(self.validator.is_valid(modified))
+            self.assert_rejected(data, path, bad)

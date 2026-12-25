@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    SerializationInfo,
     SerializerFunctionWrapHandler,
-    field_serializer,
+    WrapSerializer,
     model_serializer,
 )
 
@@ -21,6 +20,7 @@ from ..base.serialization import (
     Serializable,
     Symbol,
     optional_section,
+    serialize_union_member,
     value_config,
     when,
 )
@@ -32,7 +32,7 @@ from ..time_utils import CalendarConvention, TimeBasis, ZiHourRule
 from .calendar import SolarMonth
 from .casting import CastingRecord, MeihuaTime, Position, Positions
 from .details import HexagramDetails, LineChange, LineInHexagram, LinePosition
-from .relations import BranchPoint, ChartRelations, YongshenRelations
+from .relations import ActualLinePoint, BranchPoint, ChartRelations, YongshenRelations
 from .rules import SixLineRules
 from .stars import Shensha
 
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from .divinatory_symbol import DivinatorySymbol
 
 _Branches = tuple[Symbol[Dizhi], ...]
-_Casting = Annotated[CastingRecord, Field(discriminator="input_format")]
+_Casting = Annotated[CastingRecord, Field(discriminator="input_format"), WrapSerializer(serialize_union_member)]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -170,7 +170,7 @@ class BodyDetails(Serializable):
 class YongshenSelection(Serializable):
     """按五行查询时 selected 为空。按具体爻查询时保留本爻、化爻或伏神的来源。"""
 
-    selected: BranchPoint | None
+    selected: ActualLinePoint | None
     relations: YongshenRelations
 
 
@@ -209,23 +209,6 @@ class SixLineReport(Exportable, BaseModel):
     shensha: tuple[Shensha, ...]
     relations: ChartRelations
     yongshen: YongshenSelection | None = Field(default=None, json_schema_extra=optional_section)
-
-    @field_serializer("casting", mode="wrap")
-    def _serialize_casting(self, value: _Casting, handler: SerializerFunctionWrapHandler, info: SerializationInfo):
-        # Pydantic 2.11 may fall back to untyped enum tuples when projecting a tagged union.
-        # Project with the concrete record's adapter so a partial result uses the same encoding.
-        if info.include is None and info.exclude is None:
-            return handler(value)
-        return value._adapter().dump_python(
-            value,
-            mode="json" if info.mode_is_json() else "python",
-            include=cast(Any, info.include),
-            exclude=cast(Any, info.exclude),
-            by_alias=info.by_alias,
-            exclude_none=info.exclude_none,
-            exclude_defaults=info.exclude_defaults,
-            exclude_unset=info.exclude_unset,
-        )
 
     @model_serializer(mode="wrap")
     def _omit_unrequested(self, handler: SerializerFunctionWrapHandler):

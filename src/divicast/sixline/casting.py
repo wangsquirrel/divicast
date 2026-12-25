@@ -23,6 +23,8 @@ from divicast.base.serialization import (
     Serializable,
     Symbol,
     computed_property,
+    value_config,
+    when,
 )
 from divicast.entities.ganzhi import Dizhi
 from divicast.entities.trigram import Hexagram, Trigram
@@ -265,6 +267,11 @@ def values_from_hexagram(origin: Hexagram, moving_lines: Sequence[int]) -> tuple
 
 @dataclass(frozen=True, slots=True)
 class HexagramCast(Serializable):
+    __pydantic_config__ = value_config(
+        when("input_format", "hexagram", variant={"type": "null"}),
+        when("input_format", "hexagrams", variant={"type": "string"}),
+    )
+
     input_format: Literal["hexagram", "hexagrams"]
     origin: Symbol[Hexagram]
     moving_lines: Positions
@@ -274,6 +281,11 @@ class HexagramCast(Serializable):
 @dataclass(frozen=True, slots=True)
 class NumberCast(Serializable):
     """报数起卦的原始取数和实际采用的动爻总数。"""
+
+    __pydantic_config__ = value_config(
+        # 可只报两数，也可选第三数或加时支。后两者不能同时出现。
+        {"anyOf": [{"properties": {key: {"type": "null"}}} for key in ("moving_number", "hour_branch")]},
+    )
 
     upper_number: Annotated[int, Field(gt=0)]
     lower_number: Annotated[int, Field(gt=0)]
@@ -403,7 +415,12 @@ class YarrowCast(Serializable):
         return tuple((49 - sum(row)) // 4 for row in self.removals)
 
 
-CastingRecord = CastingInput | HexagramCast | NumberCast | GregorianTime | YarrowCast
+# 旧存档允许省略空值。1.0 报告始终写出完整记录，此处只约束新版导出。
+_RecordedInput = Annotated[
+    CastingInput,
+    Field(json_schema_extra={"required": list(CastingInput.model_fields), "unevaluatedProperties": False}),
+]
+CastingRecord = _RecordedInput | HexagramCast | NumberCast | GregorianTime | YarrowCast
 
 
 def draw_yarrow() -> YarrowCast:
