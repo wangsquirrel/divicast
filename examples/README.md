@@ -5,7 +5,7 @@
 | 想做什么 | 八字 | 六爻 |
 | --- | --- | --- |
 | 起盘、查询 | [查月柱和神煞，比较交运前后一秒](bazi_chart_api.py) | [用时间和铜钱起卦，再查古例的动爻、伏神和用神](sixline_chart_api.py) |
-| 导出 JSON | [组合原局、大运、时点、流年和可选评分](bazi_example.py) | [导出完整时间和六次铜钱记录对应的标准盘](sixline_example.py) |
+| 导出 JSON | [组合原局、大运、时点和流年](bazi_example.py) | [导出完整时间和六次铜钱记录对应的标准盘](sixline_example.py) |
 
 ```bash
 uv run python examples/bazi_chart_api.py
@@ -24,5 +24,7 @@ uv run python examples/sixline_example.py > sixline.json
 ## 在程序里取数据
 
 两种排盘都用 `chart.report().to_dict()` 取整盘字典，用 `chart.report().to_json()` 保存 JSON。单柱、单爻和关系也能直接导出，例如 `chart.line(2).origin.to_dict(include={"ganzhi", "relative"})`。
+
+八字导出示例默认省略评分。需要参考本库筛选的格局时，可单独读取 `chart.heuristic_analysis.geju`。如需把整组启发式分析放入报告，传入 `include_analysis=True`。
 
 六爻的月日古例也能导出，未记载的时间和柱保留为 `null`。已选好用神时可用 `chart.report(yongshen=hit)` 记录命中的具体爻，见[六爻示例](sixline_chart_api.py)。

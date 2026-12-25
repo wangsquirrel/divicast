@@ -1,12 +1,43 @@
 import datetime
 import unittest
 
-from divicast.birth_chart import BirthChart, BirthChartRules, Gender, LifeStageMethod
-from divicast.birth_chart.geju import Geju
+from divicast.birth_chart import BirthChart, BirthChartReport, BirthChartRules, Geju, Gender, LifeStageMethod
 from tests.helpers import build_chart
 
 
 class TestGeju(unittest.TestCase):
+    def test_public_geju_enum_and_qian_name(self):
+        chart = BirthChart.from_normalized_time(datetime.datetime(2024, 2, 10, 22), Gender.Male)
+        geju = chart.heuristic_analysis.geju
+        self.assertIs(geju.candidate, Geju.LIU_JIA_QU_QIAN)
+        self.assertEqual(geju.to_dict()["candidate"], "六甲趋乾格")
+        self.assertNotIn("heuristic_analysis", chart.report().to_dict())
+        data = chart.report(include_analysis=True).to_dict()
+        self.assertEqual(data["heuristic_analysis"]["geju"], geju.to_dict())
+        names = BirthChartReport.json_schema()["$defs"]["Geju"]["enum"]
+        self.assertIn("六甲趋乾格", names)
+        self.assertNotIn("六甲趋干格", names)
+
+    def test_guilu_names_its_rule_when_life_stage_differs(self):
+        for method, stage in (("ten_stems", "临官"), ("five_elements", "绝")):
+            with self.subTest(method=method):
+                chart = BirthChart.from_normalized_time(
+                    datetime.datetime(2020, 1, 6, 10), Gender.Male, rules=BirthChartRules(life_stage=method)
+                )
+                self.assertEqual(str(chart.natal.hour.day_master_stage), stage)
+                geju = chart.heuristic_analysis.geju
+                self.assertIs(geju.candidate, Geju.GUI_LU)
+                self.assertIn("按十干禄位取法，时支巳为日干戊的临官位", geju.basis)
+
+    def test_day_and_hour_candidate_shows_the_actual_zi_pillar(self):
+        for hour, pillar in ((0, "丙子"), (23, "戊子")):
+            with self.subTest(hour=hour):
+                chart = BirthChart.from_normalized_time(datetime.datetime(2024, 2, 11, hour), Gender.Male)
+                result = chart.heuristic_analysis.geju
+                self.assertIs(result.candidate, Geju.LIU_YI_SHU_GUI)
+                self.assertIn(f"时柱{pillar}", result.basis[0])
+                self.assertIn("仅按日干和时支筛选", result.basis[0])
+
     def test_tied_strongest_element_is_used_for_special_pattern(self):
         for method in LifeStageMethod:
             with self.subTest(method=method):
@@ -18,6 +49,7 @@ class TestGeju(unittest.TestCase):
                 self.assertEqual([analysis.wuxing.items[k].score for k in "木水"], [5.88, 5.88])
                 self.assertEqual(analysis.wuxing.strongest, "木")
                 self.assertEqual(analysis.geju.candidate, Geju.QU_ZHI)
+                self.assertIn("按本库专旺评分规则", analysis.geju.basis[0])
                 self.assertIn("木、水并列最高", "".join(analysis.geju.basis))
                 self.assertIn("45.79%", "".join(analysis.geju.basis))
 
@@ -76,7 +108,7 @@ class TestGeju(unittest.TestCase):
             ("归禄格", ("壬午", "癸卯", "甲戌", "丙寅"), Geju.GUI_LU),
             ("壬骑龙背格", ("甲辰", "癸酉", "壬辰", "甲辰"), Geju.QI_QIANG_BEI),
             ("井栏叉格", ("庚辰", "甲申", "庚子", "庚辰"), Geju.JING_LAN_CHA),
-            ("六甲趋干格", ("庚申", "丙子", "甲午", "乙亥"), Geju.LIU_JIA_QU_GAN),
+            ("六甲趋乾格", ("庚申", "丙子", "甲午", "乙亥"), Geju.LIU_JIA_QU_QIAN),
             ("六乙鼠贵格", ("庚申", "丙子", "乙卯", "丙子"), Geju.LIU_YI_SHU_GUI),
             ("六阴朝阳格", ("庚申", "丙子", "辛巳", "丁丑"), Geju.LIU_YIN_CHAO_YANG),
             ("六壬趋艮格", ("甲辰", "丙寅", "壬寅", "壬寅"), Geju.LIU_REN_QU_GEN),

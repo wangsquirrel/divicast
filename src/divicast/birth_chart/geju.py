@@ -56,7 +56,7 @@ _HUA_MAX_ROOT = Fraction("0.9")
 _CONG_MAX_ROOT = Fraction("0.45")
 
 _DAY_HOUR_PATTERNS = {
-    (Tiangan.Jia, Dizhi.Hai): Geju.LIU_JIA_QU_GAN,
+    (Tiangan.Jia, Dizhi.Hai): Geju.LIU_JIA_QU_QIAN,
     (Tiangan.Yi, Dizhi.Zi): Geju.LIU_YI_SHU_GUI,
     (Tiangan.Xin, Dizhi.Chou): Geju.LIU_YIN_CHAO_YANG,
     (Tiangan.Ren, Dizhi.Yin): Geju.LIU_REN_QU_GEN,
@@ -115,7 +115,7 @@ def _check_hard_special_geju(columns: PillarGroup, analysis: ChartAnalysis) -> G
     ):
         return GejuAnalysis(
             Geju.GUI_LU,
-            f"时支{hour.zhi}为日干{day.gan}的临官位",
+            f"按十干禄位取法，时支{hour.zhi}为日干{day.gan}的临官位",
             f"月令属{strength.month_ling_shishen_family}，年、月、时干均未透财星或官杀",
             f"日主旺衰为{level}，扶助分{_score(strength.support_score)}不低于克泄耗分{_score(strength.opposition_score)}",
         )
@@ -139,7 +139,7 @@ def _check_hard_special_geju(columns: PillarGroup, analysis: ChartAnalysis) -> G
 
     candidate = _DAY_HOUR_PATTERNS.get((day.gan, hour.zhi))
     if candidate is not None:
-        return GejuAnalysis(candidate, f"日干为{day.gan}，时支为{hour.zhi}，按日干与时支组合取格")
+        return GejuAnalysis(candidate, f"日干为{day.gan}，时支为{hour.zhi}，仅按日干和时支筛选（时柱{hour.ganzhi}）")
 
     # 《三命通会》卷六所列日柱，身旺且财或官得时。
     if day.ganzhi in _GOU_CHEN_DAYS and strong and strength.month_ling_shishen_family in ("财星", "官杀"):
@@ -206,7 +206,7 @@ def _check_zhuanwang_geju(analysis: ChartAnalysis) -> GejuAnalysis | None:
         lead = f"{'、'.join(leaders)}并列最高，按木火土金水顺序取{strongest}"
     return GejuAnalysis(
         mapping[strongest],
-        f"日主{strongest}极强，月令属{strength.month_ling_shishen_family}",
+        f"按本库专旺评分规则，日主{strongest}极强，月令属{strength.month_ling_shishen_family}",
         f"{lead}，占比{share:.2%}，不低于45%",
         f"扶助占比{strength.support_ratio:.2%}，不低于{required}%，通根分{_score(strength.day_master_root_score)}不低于1.2",
     )

@@ -8,6 +8,7 @@ from itertools import permutations, product
 from divicast.birth_chart import (
     BirthChart,
     BirthChartRules,
+    Geju,
     Gender,
     LifeStageMethod,
     LuckPhase,
@@ -21,7 +22,7 @@ from divicast.birth_chart import (
     SeasonMethod,
     TaiyuanMethod,
 )
-from divicast.birth_chart.analysis_enums import Geju, Strength
+from divicast.birth_chart.analysis_enums import Strength
 from divicast.birth_chart.output import _wuxing_balance_label
 from divicast.birth_chart.relation_models import RelationPattern
 from divicast.entities.ganzhi import CangganType, Nayin, Shishen, TwelveZhangsheng

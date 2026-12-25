@@ -66,7 +66,7 @@ class Geju(str, Enum):
     JING_LAN_CHA = "井栏叉格"
     GUI_LU = "归禄格"
     SHU_GUI = "鼠贵格"
-    LIU_JIA_QU_GAN = "六甲趋干格"
+    LIU_JIA_QU_QIAN = "六甲趋乾格"
     LIU_YI_SHU_GUI = "六乙鼠贵格"
     LIU_YIN_CHAO_YANG = "六阴朝阳格"
     LIU_REN_QU_GEN = "六壬趋艮格"

@@ -14,9 +14,8 @@ from functools import lru_cache
 from itertools import product
 from pathlib import Path
 
-from divicast.birth_chart import HeuristicAnalysis, LifeStageMethod
+from divicast.birth_chart import Geju, HeuristicAnalysis, LifeStageMethod
 from divicast.birth_chart.analysis import BirthChartAnalyzer
-from divicast.birth_chart.analysis_enums import Geju
 from divicast.birth_chart.details import PillarGroup, describe
 from divicast.entities.ganzhi import SixtyJiazi
 from tests.bazi_calendar_audit import sexagenary, witness_dates

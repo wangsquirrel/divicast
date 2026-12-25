@@ -165,7 +165,7 @@ def _rounded(value: Fraction, digits: int) -> float:
 
 
 class HeuristicAnalysis(_Report):
-    """加权结果在计算完成后按报告精度取舍，原局数量和干支关系单独输出。"""
+    """按需输出的启发式参考。分值反映本库权重，格局为规则筛选的候选，均不代表成格或吉凶结论。"""
 
     method: Literal["heuristic_scoring_v1"]
     wuxing: WuxingAnalysis
