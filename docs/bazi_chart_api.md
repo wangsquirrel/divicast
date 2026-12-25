@@ -187,7 +187,8 @@ chart.report(
 - `PillarDetails` 适用于原局四柱、大运、小运、流年、流月和流日流时。在原局与流时的四柱组内，`year`、`month`、`day`、`hour` 直接是单柱。在大运、流年、节月行等有其他元数据的记录中，`pillar` 是单柱。小运位置 `minor` 直接是单柱。
 - `natal.pillars.month` 与 `natal.month` 指向同一对象。`flow.pillars.year` 与 `flow.year` 同理。JSON 只保留 `pillars` 下的一份。单柱含星运、自坐、纳音、旬及本柱旬空。`main_stem` 读取藏干首项，`xun_void` 与落在某柱的空亡神煞分别表达。
 - `natal.elements` 依次列出木火土金水。`visible` 是明干加地支，不含藏干。`natal.roots` 逐处记录明干与同五行藏干，`exact` 表示同字。`natal.exposures` 和 `natal.void_hits` 为 Python 筛选属性。`natal.shensha` 保留每次独立查法的依据和命中，拒绝按星名提前去重。
-- `Relation.element` 仅记录组合对应的五行。`missing_branch` 表示半合和拱合的缺支。候选格局、用神、旺衰和评分均在 `heuristic_analysis`，当前算法的 `geju.basis` 可能为空。`wuxing.items` 中的 `stem_and_hidden_count` 对应旧加权口径中的明干加藏干。
+- `Relation.element` 仅记录组合对应的五行。`missing_branch` 表示半合和拱合的缺支。
+- 候选格局、用神、旺衰和评分均在 `heuristic_analysis`。`geju.candidate` 为首个命中的候选，`geju.basis` 列出对应的命盘事实与判断条件。说明文字用于阅读，程序按枚举值识别候选。`wuxing.items` 中的 `stem_and_hidden_count` 对应旧加权口径中的明干加藏干。
 - `chart.natal` 只含原局，出生记录由 `chart.birth` 提供。`birth.term_day` 按 Tyme 历日从 1 计，节气名称与交节时刻在 `natal.solar_month.current_term`。节月起止依据十二节，当前二十四节气可能处在节月中间。
 
 ### 序列化能力

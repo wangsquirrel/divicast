@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from fractions import Fraction
+
 from ..entities.ganzhi import CangganType, Dizhi, Shishen, Tiangan
 from ..entities.wuxing import Wuxing
 from .analysis_enums import Geju, Strength, Zhu
@@ -9,9 +11,9 @@ class WuxingScore:
     """五行分析主题: 单个五行的数量和分值。"""
 
     count: int
-    score: float
+    score: Fraction
 
-    def __init__(self, count: int = 0, score: float = 0.0) -> None:
+    def __init__(self, count: int = 0, score: Fraction = Fraction(0)) -> None:
         self.count = count
         self.score = score
 
@@ -23,9 +25,9 @@ class RootInfo:
     branch: Dizhi
     gan: Tiangan
     role: CangganType
-    score: float
+    score: Fraction
 
-    def __init__(self, pillar: Zhu, branch: Dizhi, gan: Tiangan, role: CangganType, score: float) -> None:
+    def __init__(self, pillar: Zhu, branch: Dizhi, gan: Tiangan, role: CangganType, score: Fraction) -> None:
         self.pillar = pillar
         self.branch = branch
         self.gan = gan
@@ -39,13 +41,13 @@ class WuxingAnalysis:
     items: dict[Wuxing, WuxingScore]
     month_zhi_wuxing: Wuxing | None
     strongest: Wuxing | None
-    total_score: float
+    total_score: Fraction
 
     def __init__(self) -> None:
         self.items = {wx: WuxingScore() for wx in Wuxing.all()}
         self.month_zhi_wuxing = None
         self.strongest = None
-        self.total_score = 0.0
+        self.total_score = Fraction(0)
 
 
 class StrengthAnalysis:
@@ -53,24 +55,24 @@ class StrengthAnalysis:
 
     day_master_wuxing: Wuxing | None
     month_ling_shishen_family: str
-    support_score: float
-    opposition_score: float
-    support_ratio: float
+    support_score: Fraction
+    opposition_score: Fraction
+    support_ratio: Fraction
     day_master_has_root: bool
     day_master_root_count: int
-    day_master_root_score: float
+    day_master_root_score: Fraction
     day_master_roots: list[RootInfo]
     day_master_strength: Strength | None
 
     def __init__(self) -> None:
         self.day_master_wuxing = None
         self.month_ling_shishen_family = ""
-        self.support_score = 0.0
-        self.opposition_score = 0.0
-        self.support_ratio = 0.0
+        self.support_score = Fraction(0)
+        self.opposition_score = Fraction(0)
+        self.support_ratio = Fraction(0)
         self.day_master_has_root = False
         self.day_master_root_count = 0
-        self.day_master_root_score = 0.0
+        self.day_master_root_score = Fraction(0)
         self.day_master_roots = []
         self.day_master_strength = None
 
@@ -78,17 +80,17 @@ class StrengthAnalysis:
 class TenGodAnalysis:
     """十神分析主题: 十神分布以及十神家族分布。"""
 
-    scores: dict[Shishen, float]
-    family_scores: dict[str, float]
+    scores: dict[Shishen, Fraction]
+    family_scores: dict[str, Fraction]
 
     def __init__(self) -> None:
-        self.scores = {shishen: 0.0 for shishen in Shishen.all()}
+        self.scores = {shishen: Fraction(0) for shishen in Shishen.all()}
         self.family_scores = {
-            "比劫": 0.0,
-            "食伤": 0.0,
-            "财星": 0.0,
-            "官杀": 0.0,
-            "印星": 0.0,
+            "比劫": Fraction(0),
+            "食伤": Fraction(0),
+            "财星": Fraction(0),
+            "官杀": Fraction(0),
+            "印星": Fraction(0),
         }
 
 
@@ -113,9 +115,9 @@ class GejuAnalysis:
     geju: Geju | None
     basis: list[str]
 
-    def __init__(self) -> None:
-        self.geju = None
-        self.basis = []
+    def __init__(self, geju: Geju | None = None, *basis: str) -> None:
+        self.geju = geju
+        self.basis = list(basis)
 
 
 class ChartAnalysis:

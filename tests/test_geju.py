@@ -1,12 +1,62 @@
 import datetime
 import unittest
 
-from divicast.birth_chart.birth import BirthChart, Gender
+from divicast.birth_chart import BirthChart, BirthChartRules, Gender, LifeStageMethod
 from divicast.birth_chart.geju import Geju
 from tests.helpers import build_chart
 
 
 class TestGeju(unittest.TestCase):
+    def test_tied_strongest_element_is_used_for_special_pattern(self):
+        for method in LifeStageMethod:
+            with self.subTest(method=method):
+                chart = BirthChart.from_normalized_time(
+                    datetime.datetime(1824, 11, 25), Gender.Male, rules=BirthChartRules(life_stage=method)
+                )
+                self.assertEqual(str(chart.pillars), "甲申 乙亥 甲子 甲子")
+                analysis = chart.heuristic_analysis
+                self.assertEqual([analysis.wuxing.items[k].score for k in "木水"], [5.88, 5.88])
+                self.assertEqual(analysis.wuxing.strongest, "木")
+                self.assertEqual(analysis.geju.candidate, Geju.QU_ZHI)
+                self.assertIn("木、水并列最高", "".join(analysis.geju.basis))
+                self.assertIn("45.79%", "".join(analysis.geju.basis))
+
+    def test_evidence_uses_the_matched_stem_and_actual_positions(self):
+        for birth, expected, pillar, god in [
+            ("1924-02-24T04", Geju.SHANG_GUAN, "月支寅的本气甲透于年干、时干", "日干癸以甲为伤官"),
+            ("1924-08-15T16", Geju.QI_SHA, "月支申的中气壬透于月干", "日干丙以壬为七杀"),
+            ("1804-05-22T16", Geju.QI_SHA, "月支巳的余气戊透于时干", "日干壬以戊为七杀"),
+        ]:
+            with self.subTest(birth=birth):
+                chart = BirthChart.from_normalized_time(datetime.datetime.fromisoformat(birth), Gender.Male)
+                geju = chart.heuristic_analysis.geju
+                self.assertEqual(geju.candidate, expected)
+                self.assertEqual(geju.basis[0], pillar)
+                self.assertIn(god, geju.basis[1])
+
+    def test_evidence_matches_each_rule_family(self):
+        for birth, expected, facts in [
+            ("1928-08-28T08", Geju.JING_LAN_CHA, ("庚子日", "3个庚", "申、子、辰", "不见丙丁")),
+            ("1924-02-23T04", Geju.LIU_REN_QU_GEN, ("日干为壬", "时支为寅")),
+            ("1807-05-23T22", Geju.HUA_WU, ("日干戊与时干癸", "化神为火", "33.21%")),
+            ("1804-05-24T08", Geju.HUA_JIA, ("日干甲与月干己", "化神为土", "0.6275")),
+            ("1864-03-15T00", Geju.CONG_SHA, ("无根", "官杀", "52.13%", "财星")),
+            ("1924-08-22T16", Geju.CONG_QIANG, ("通根3处", "83.74%")),
+            ("1804-03-20T23", Geju.LIANG_SHEN_CHENG_XIANG, ("木（37.57%）", "火（30.22%）", "7.35个百分点")),
+            ("1804-05-13T23", Geju.BAN_BI_JIANG_SHAN, ("甲子出现2次",)),
+            ("1984-06-23T00", Geju.REGULAR, ("月支午", "均未透出", "普通格局")),
+        ]:
+            with self.subTest(birth=birth):
+                chart = BirthChart.from_normalized_time(
+                    datetime.datetime.fromisoformat(birth),
+                    Gender.Male,
+                    rules=BirthChartRules(life_stage="five_elements"),
+                )
+                geju = chart.heuristic_analysis.geju
+                self.assertEqual(geju.candidate, expected)
+                for fact in facts:
+                    self.assertIn(fact, "".join(geju.basis))
+
     def test_kuigang_real_birth_charts(self):
         cases = [
             (datetime.datetime(2024, 5, 28, 12, 0, 0), "壬辰"),

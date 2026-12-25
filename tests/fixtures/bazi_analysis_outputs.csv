@@ -189,7 +189,7 @@ birth,life_stage,pillars,pattern,strength,root_count,strongest,favorable,unfavor
 1864-07-18T16,five_elements,甲子 辛未 甲申 壬申,普通格局,弱,1,土,木水,土金火
 1864-05-19T16,five_elements,甲子 己巳 甲申 壬申,普通格局,极弱,0,金,木水,金土火
 1864-05-19T18,five_elements,甲子 己巳 甲申 癸酉,普通格局,极弱,0,金,木水,金火土
-1804-07-25T23,five_elements,甲子 辛未 丙子 庚子,普通格局,弱,1,水,木火,水土金
+1864-12-28T16,five_elements,甲子 丙子 丁卯 戊申,普通格局,弱,0,水,木火,水土金
 1804-05-22T02,five_elements,甲子 己巳 壬申 辛丑,普通格局,强,3,土,木火土,金水
 1984-07-25T00,five_elements,甲子 辛未 庚申 丙子,普通格局,极强,1,金,木火水,金土
 1864-05-23T00,five_elements,甲子 己巳 戊子 壬子,普通格局,强,1,水,木金水,土火
@@ -225,7 +225,7 @@ birth,life_stage,pillars,pattern,strength,root_count,strongest,favorable,unfavor
 1864-07-18T16,ten_stems,甲子 辛未 甲申 壬申,普通格局,弱,1,土,木水,土金火
 1864-05-19T16,ten_stems,甲子 己巳 甲申 壬申,普通格局,极弱,0,金,木水,金土火
 1864-05-19T18,ten_stems,甲子 己巳 甲申 癸酉,普通格局,极弱,0,金,木水,金火土
-1804-07-25T23,ten_stems,甲子 辛未 丙子 庚子,普通格局,弱,1,水,木火,水土金
+1864-12-28T16,ten_stems,甲子 丙子 丁卯 戊申,普通格局,弱,0,水,木火,水土金
 1804-05-22T02,ten_stems,甲子 己巳 壬申 辛丑,普通格局,强,3,土,木火土,金水
 1984-07-25T00,ten_stems,甲子 辛未 庚申 丙子,普通格局,极强,1,金,木火水,金土
 1864-05-23T00,ten_stems,甲子 己巳 戊子 壬子,普通格局,强,1,水,木金水,土火

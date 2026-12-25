@@ -171,10 +171,11 @@ class TestAnalysisOutputs(unittest.TestCase):
                 report = chart.report(include_analysis=True)
                 analysis = report.heuristic_analysis
                 self.assertEqual(analysis.geju.candidate, row["pattern"])
-                self.assertEqual(
-                    report.to_dict(include={"heuristic_analysis": {"geju"}})["heuristic_analysis"]["geju"]["candidate"],
-                    row["pattern"],
-                )
+                geju = report.to_dict(include={"heuristic_analysis": {"geju"}})["heuristic_analysis"]["geju"]
+                self.assertEqual(geju["candidate"], row["pattern"])
+                self.assertEqual(geju["basis"], list(analysis.geju.basis))
+                self.assertTrue(geju["basis"])
+                self.assertTrue(all(fact.strip() and "None" not in fact for fact in geju["basis"]))
                 self.assertEqual(analysis.strength.day_master_strength, row["strength"])
                 self.assertEqual(analysis.strength.day_master_root_count, int(row["root_count"]))
                 self.assertEqual(len(analysis.strength.day_master_roots), int(row["root_count"]))
