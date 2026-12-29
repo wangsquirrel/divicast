@@ -17,7 +17,13 @@ from ..entities.ganzhi import Dizhi, SixtyJiazi, Tiangan
 from ..entities.pillars import FourPillars
 from ..entities.wuxing import Wuxing
 from .analysis_enums import GanZhi
-from .relation_models import RelationPattern, RelationQualifier
+from .relation_models import (
+    PillarMatchPattern,
+    RelationBaseline,
+    RelationChangeKind,
+    RelationPattern,
+    RelationQualifier,
+)
 from .serialization import Serializable, Symbol, value_config, when
 
 
@@ -61,7 +67,7 @@ class RelationParticipant(Serializable):
 
 
 _TRIPLES = {RelationPattern.DIZHI_SAN_HE, RelationPattern.DIZHI_SAN_HUI, RelationPattern.DIZHI_SAN_XING}
-_PARTIAL = {RelationPattern.DIZHI_BAN_HE, RelationPattern.DIZHI_GONG_HE}
+_PARTIAL = (RelationPattern.DIZHI_BAN_HE, RelationPattern.DIZHI_GONG_HE)
 
 
 def _symbol_type(pattern: RelationPattern) -> type[Tiangan] | type[Dizhi]:
@@ -121,43 +127,246 @@ class Relation(Serializable):
 
 
 @dataclass(frozen=True, slots=True)
+class PillarMatchParticipant(Serializable):
+    """整柱匹配的参与柱位及其完整干支。"""
+
+    position: PillarPosition
+    value: Symbol[SixtyJiazi]
+
+
+def _match_pattern(left: SixtyJiazi, right: SixtyJiazi) -> PillarMatchPattern | None:
+    if left == right:
+        return PillarMatchPattern.SAME_GANZHI
+    stems = frozenset((left.gan, right.gan))
+    if stems in _TIANGAN_HE and frozenset((left.zhi, right.zhi)) in DIZHI_LIUHE:
+        return PillarMatchPattern.STEM_BRANCH_COMBINATION
+    if stems in _TIANGAN_CHONG and left.zhi.is_chong(right.zhi):
+        return PillarMatchPattern.STEM_BRANCH_CLASH
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class PillarMatch(Serializable):
+    """两柱干支相同、天合地合或天冲地冲。"""
+
+    __pydantic_config__ = value_config({"properties": {"participants": {"uniqueItems": True}}})
+    pattern: Symbol[PillarMatchPattern]
+    participants: tuple[PillarMatchParticipant, PillarMatchParticipant]
+
+    def __post_init__(self) -> None:
+        left, right = self.participants
+        if left.position == right.position or _match_pattern(left.value, right.value) != self.pattern:
+            raise ValueError("pillar match requires two distinct positions matching the specified pattern")
+
+    @property
+    def name(self) -> str:
+        return str(self.pattern)
+
+    @property
+    def positions(self) -> tuple[PillarPosition, PillarPosition]:
+        return self.participants[0].position, self.participants[1].position
+
+    @property
+    def values(self) -> tuple[SixtyJiazi, SixtyJiazi]:
+        return self.participants[0].value, self.participants[1].value
+
+
+@dataclass(frozen=True, slots=True)
+class RelationChange(Serializable):
+    """加入一个柱位后，原有半合、拱合补齐为三合，或自刑增加参与柱。"""
+
+    __pydantic_config__ = value_config(
+        when(
+            "kind",
+            RelationChangeKind.COMPLETED.value,
+            before={"properties": {"pattern": {"enum": list(map(str, _PARTIAL))}}},
+            after={"properties": {"pattern": {"const": str(RelationPattern.DIZHI_SAN_HE)}}},
+        ),
+        when(
+            "kind",
+            RelationChangeKind.EXPANDED.value,
+            before={"properties": {"pattern": {"const": str(RelationPattern.DIZHI_ZI_XING)}}},
+            after={
+                "properties": {
+                    "pattern": {"const": str(RelationPattern.DIZHI_ZI_XING)},
+                    "participants": {"minItems": 3},
+                }
+            },
+        ),
+    )
+    kind: RelationChangeKind
+    before: Relation
+    after: Relation
+
+    def __post_init__(self) -> None:
+        if self.before.participants != self.after.participants[:-1]:
+            raise ValueError("a relation change must preserve previous participants and add one position")
+        added = self.after.participants[-1]
+        if self.kind == RelationChangeKind.COMPLETED:
+            if (
+                self.before.pattern not in _PARTIAL
+                or self.after.pattern != RelationPattern.DIZHI_SAN_HE
+                or self.before.missing_branch != added.value
+                or self.before.element != self.after.element
+            ):
+                raise ValueError("completed requires the missing branch of a partial combination")
+        elif (
+            self.kind != RelationChangeKind.EXPANDED
+            or self.before.pattern != RelationPattern.DIZHI_ZI_XING
+            or self.after.pattern != RelationPattern.DIZHI_ZI_XING
+            or len(set(self.after.values)) != 1
+        ):
+            raise ValueError("expanded requires another participant in the same self-punishment")
+
+
+@dataclass(frozen=True, slots=True)
+class RelationComparison(Serializable):
+    """与上一有效计算层级比较，普通新增关系由 FlowRelations.direct 读取。"""
+
+    against: RelationBaseline
+    changes: tuple[RelationChange, ...]
+
+
+_BASELINES = {
+    PillarPosition.MAJOR: (RelationBaseline.NATAL,),
+    PillarPosition.FLOW_YEAR: (RelationBaseline.NATAL, RelationBaseline.MAJOR),
+    PillarPosition.FLOW_MONTH: (RelationBaseline.FLOW_YEAR,),
+    PillarPosition.FLOW_DAY: (RelationBaseline.FLOW_MONTH,),
+    PillarPosition.FLOW_HOUR: (RelationBaseline.FLOW_DAY,),
+}
+
+
+@dataclass(frozen=True, slots=True)
 class FlowRelations(Serializable):
-    """按 through 指定的末层重新计算，排除纯原局关系。"""
+    """计算至 through 的全部动态关系。comparison 只比较最后加入的一层。"""
+
+    __pydantic_config__ = value_config(
+        when("comparison", None, events={"maxItems": 0}, pillar_matches={"maxItems": 0}),
+        *(
+            when("through", scope.value, comparison={"properties": {"against": {"enum": [b.value for b in bases]}}})
+            for scope, bases in _BASELINES.items()
+        ),
+    )
 
     through: RelationScope
     events: tuple[Relation, ...]
+    pillar_matches: tuple[PillarMatch, ...] = ()
+    comparison: RelationComparison | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "through", relation_scope(self.through))
+        if self.comparison is None:
+            if self.events or self.pillar_matches:
+                raise ValueError("an inactive layer cannot contain dynamic relations")
+        elif self.comparison.against not in _BASELINES[self.through]:
+            raise ValueError("comparison must use the preceding active layer")
+        elif any(change.after not in self.direct for change in self.comparison.changes):
+            raise ValueError("a changed combination must belong to this layer's direct events")
+
+    @property
+    def direct(self) -> tuple[Relation, ...]:
+        return tuple(event for event in self.events if self.through in event.positions)
+
+    @property
+    def background(self) -> tuple[Relation, ...]:
+        return tuple(event for event in self.events if self.through not in event.positions)
+
+    @property
+    def direct_matches(self) -> tuple[PillarMatch, ...]:
+        return tuple(match for match in self.pillar_matches if self.through in match.positions)
+
+    @property
+    def background_matches(self) -> tuple[PillarMatch, ...]:
+        return tuple(match for match in self.pillar_matches if self.through not in match.positions)
+
+
+def find_pillar_matches(columns: dict[PillarPosition, SixtyJiazi]) -> tuple[PillarMatch, ...]:
+    matches = []
+    for (p, left), (q, right) in combinations(columns.items(), 2):
+        pattern = _match_pattern(left, right)
+        if pattern is not None:
+            matches.append(PillarMatch(pattern, (PillarMatchParticipant(p, left), PillarMatchParticipant(q, right))))
+    return tuple(matches)
+
+
+def column_relations(columns: dict[PillarPosition, SixtyJiazi]) -> tuple[Relation, ...]:
+    return find_relations(
+        {pos: col.gan for pos, col in columns.items()}, {pos: col.zhi for pos, col in columns.items()}
+    )
+
+
+def _changes(
+    previous: tuple[Relation, ...], current: tuple[Relation, ...], through: RelationScope
+) -> tuple[RelationChange, ...]:
+    # 按柱位顺序枚举，新加入的柱一定排在最后。同字出现在多个位置时，分别匹配原有组合。
+    eligible = {
+        e.participants: e for e in previous if e.pattern in _PARTIAL or e.pattern == RelationPattern.DIZHI_ZI_XING
+    }
+    changes = []
+    for event in current:
+        if event.participants[-1].position != through:
+            continue
+        if event.pattern == RelationPattern.DIZHI_SAN_HE:
+            kind = RelationChangeKind.COMPLETED
+        elif event.pattern == RelationPattern.DIZHI_ZI_XING:
+            kind = RelationChangeKind.EXPANDED
+        else:
+            continue
+        before = eligible.get(event.participants[:-1])
+        if before is not None:
+            changes.append(RelationChange(kind, before, event))
+    return tuple(changes)
 
 
 def dynamic_relations(
     natal: FourPillars,
     major: SixtyJiazi | None,
-    year: SixtyJiazi,
+    year: SixtyJiazi | None = None,
     *,
     through: RelationScope,
     month: SixtyJiazi | None = None,
     day: SixtyJiazi | None = None,
     hour: SixtyJiazi | None = None,
-) -> tuple[Relation, ...]:
-    # 必须在选定范围内重新求组合。加入流月后，原有半合或拱合可能变成三合。
+) -> FlowRelations:
+    """原局、实际大运、流年、流月、流日、流时依次加入。童限没有大运柱。"""
+    through = relation_scope(through)
+    layers = {
+        PillarPosition.MAJOR: major,
+        PillarPosition.FLOW_YEAR: year,
+        PillarPosition.FLOW_MONTH: month,
+        PillarPosition.FLOW_DAY: day,
+        PillarPosition.FLOW_HOUR: hour,
+    }
+    added = layers[through]
+    if added is None:
+        if through == PillarPosition.MAJOR:
+            return FlowRelations(through, ())
+        raise ValueError(f"missing pillar for {through}")
     columns = dict(zip(NATAL_POSITIONS, natal, strict=True))
-    for pos, value in (
-        (PillarPosition.MAJOR, major),
-        (PillarPosition.FLOW_YEAR, year),
-        (PillarPosition.FLOW_MONTH, month),
-        (PillarPosition.FLOW_DAY, day),
-        (PillarPosition.FLOW_HOUR, hour),
-    ):
-        if value is not None:
-            columns[pos] = value
+    against = RelationBaseline.NATAL
+    for pos, value in layers.items():
         if pos == through:
             break
-    events = find_relations(
-        {pos: col.gan for pos, col in columns.items()}, {pos: col.zhi for pos, col in columns.items()}
+        if value is None:
+            if pos != PillarPosition.MAJOR:
+                raise ValueError(f"missing pillar for {pos}")
+            continue
+        columns[pos] = value
+        against = RelationBaseline(pos.value)
+
+    # 比较前保留纯原局事件，否则原局半合被补齐时会丢失 before。
+    previous = column_relations(columns)
+    columns[through] = added
+    current = column_relations(columns)
+    comparison = RelationComparison(against, _changes(previous, current, through))
+    return FlowRelations(
+        through=through,
+        events=tuple(e for e in current if any(p not in NATAL_POSITIONS for p in e.positions)),
+        pillar_matches=tuple(
+            m for m in find_pillar_matches(columns) if any(p not in NATAL_POSITIONS for p in m.positions)
+        ),
+        comparison=comparison,
     )
-    return tuple(e for e in events if any(p.position not in NATAL_POSITIONS for p in e.participants))
 
 
 def _participants(
@@ -216,7 +425,7 @@ def find_relations(
             events.append(
                 Relation(RelationPattern.DIZHI_SAN_XING, _participants(triple, group), qualifier=_DIZHI_SANXING[key])
             )
-    for target in DIZHI_SELF_XING:
+    for target in _SELF_XING_ORDER:
         matched = tuple(pos for pos, branch in branches.items() if branch == target)
         if len(matched) >= 2:
             events.append(
@@ -228,6 +437,8 @@ def find_relations(
             )
     return tuple(events)
 
+
+_SELF_XING_ORDER = tuple(sorted(DIZHI_SELF_XING, key=lambda branch: branch.num))
 
 _TIANGAN_CHONG = {
     frozenset((Tiangan.Jia, Tiangan.Geng)),

@@ -99,8 +99,10 @@ src/divicast/
 │   └── output.py             # Terminal rendering and legacy output
 └── birth_chart/              # Eight-character birth chart (八字排盘)
     ├── birth.py              # BirthChart factories, queries & report assembly
-    ├── output.py             # BirthChartReport 1.0 and optional sections
-    └── geju.py               # Fortune pattern (格局) calculation
+    ├── luck.py               # Major cycles, yearly intervals and optional month segments
+    ├── relations.py          # Dynamic relations, pillar matches and adjacent layer comparisons
+    ├── output.py             # BirthChartReport 1.1 and optional sections
+    ├── geju.py               # Fortune pattern (格局) calculation
     └── ...                   # Other files for 八字排盘
 ```
 
@@ -113,6 +115,7 @@ src/divicast/
 - Share `SixtyJiazi` and domain `FourPillars` between chart systems. Keep Pydantic output models separate from these domain values.
 - Use frozen dataclasses for birth-chart results. Reuse full `PillarDetails` and `Relation.participants` throughout. The shared serialization base hides underscore-prefixed fields, including nested values and computed properties. Only opt in computed fields that belong in the output.
 - For Python consumers, use `chart.natal`, `chart.luck` and `chart.at(target_dt)` from `divicast.birth_chart`. In `chart.report()`, load cycles, annual periods, target flows and scoring only when requested. Use actual transfer instants for active cycles.
+- `flow.relations(through)` returns `FlowRelations`. Compare full adjacent layers before omitting purely natal events. Keep direct and background filters Python-only. Intersect each solar month with the actual yearly segments, preserving nonempty half-open intervals. Embedded current and next cycles omit their own relations.
 
 - Six-line queries use `SixLineRules` and immutable results. `MonthDay` records have no timestamp or full pillars. Never invent historical values. Keep actual transformed lines separate from static positions in the full variant. Use the original palace for both sides' relatives. Hidden lines retain their source hexagram without its subject/object flags.
 - Six-line casting conversion and validation belong to `sixline/casting.py`. CLI/MCP adapters consume the library's structured output directly and reuse its input and calendar models.

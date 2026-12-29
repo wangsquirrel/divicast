@@ -1,4 +1,4 @@
-"""Public consumers of the 1.0 JSON contract."""
+"""Public consumers of the 1.1 JSON contract."""
 
 import json
 import unittest
@@ -73,7 +73,7 @@ class TestSerializable(unittest.TestCase):
         self.assertEqual(wrapper.rows[0].to_dict(include={"_cache", "label", "_internal"}), {"label": "时点"})
         self.assertEqual(
             flow.relations(PillarPosition.FLOW_YEAR),
-            self.chart.report(TRANSFER, relations_through=PillarPosition.FLOW_YEAR).flow.relations.events,
+            self.chart.report(TRANSFER, relations_through=PillarPosition.FLOW_YEAR).flow.relations,
         )
 
     def test_nested_projection_and_consumer_schema(self):
@@ -194,7 +194,7 @@ class TestReports(unittest.TestCase):
             with self.subTest(position=position):
                 if position.value in allowed:
                     report = self.chart.report(TRANSFER, relations_through=position)
-                    self.assertEqual(report.flow.relations.events, flow.relations(position))
+                    self.assertEqual(report.flow.relations, flow.relations(position))
                     self.assertEqual(self.check_report(report)["flow"]["relations"]["through"], position.value)
                 else:
                     with self.assertRaises(ValueError):
@@ -207,15 +207,18 @@ class TestReports(unittest.TestCase):
                     payload["flow"]["relations"]["through"] = position.value
                     self.assertFalse(self.validator.is_valid(payload))
 
-    def test_all_sixteen_section_combinations(self):
+    def test_all_section_combinations(self):
         base = {"schema_version", "library_version", "birth", "rules", "natal"}
-        for flags in product((False, True), repeat=4):
+        # The cycle and year sections each have three states: absent, basic, detailed.
+        for flags in product((False, True), range(3), range(3), (False, True)):
             at, luck, year, analysis = flags
             with self.subTest(flags=flags):
                 result = self.chart.report(
                     TRANSFER if at else None,
                     cycle_count=3 if luck else None,
                     flow_year=2026 if year else None,
+                    include_cycle_relations=luck == 2,
+                    include_month_relations=year == 2,
                     include_analysis=analysis,
                 )
                 d = self.check_report(result)
@@ -225,7 +228,11 @@ class TestReports(unittest.TestCase):
                     if enabled
                 }
                 self.assertEqual(set(d), base | extra)
-                self.assertEqual(d["schema_version"], "1.0")
+                self.assertEqual(d["schema_version"], "1.1")
+                if luck:
+                    self.assertEqual({"relations" in c for c in d["luck"]["major_cycles"]}, {luck == 2})
+                if year:
+                    self.assertEqual({"segments" in m for m in d["period"]["months"]}, {year == 2})
                 self.assertEqual(d["library_version"], __version__)
                 self.assertEqual(d["rules"], BirthChartRules().to_dict())
                 self.assertIsNone(d["rules"]["month_commander"])
@@ -247,12 +254,96 @@ class TestReports(unittest.TestCase):
             for dt in (part.start_at, part.end_at - TICK):
                 f = self.chart.at(dt)
                 self.assertEqual(f.major_cycle, part.major_cycle)
-                self.assertEqual(f.relations(PillarPosition.FLOW_YEAR), part.relations.events)
+                self.assertEqual(f.relations(PillarPosition.FLOW_YEAR), part.relations)
         self.assertEqual(p.months[0].start.at, p.start_at)
         self.assertEqual(p.months[-1].end.at, p.end_at)
         self.assertEqual(len(p.months), 12)
         for left, right in pairwise(p.months):
             self.assertEqual(left.end, right.start)
+
+    def test_nested_relations_match_independent_queries_and_projections(self):
+        dt = datetime(2026, 3, 10, 12)
+        report = self.chart.report(
+            dt, cycle_count=4, flow_year=2026, include_cycle_relations=True, include_month_relations=True
+        )
+        data = self.check_report(report)
+        period = self.chart.luck.period(2026, include_month_relations=True)
+        self.assertEqual(report.period, period)
+        self.assertEqual(report.flow.relations, period.months[1].segments[0].relations)
+        self.assertEqual(report.luck.major_cycles[2].relations, self.chart.at(dt).relations(PillarPosition.MAJOR))
+        for cycle in (
+            data["flow"]["major_cycle"],
+            data["flow"]["next_major_cycle"],
+            data["period"]["segments"][0]["major_cycle"],
+            data["period"]["months"][1]["segments"][0]["major_cycle"],
+        ):
+            self.assertNotIn("relations", cycle)
+            self.assertEqual(set(cycle["pillar"]), set(data["natal"]["pillars"]["day"]))
+        for value in (
+            report.luck.major_cycles[2],
+            period.months[1],
+            period.months[1].segments[0],
+            report.flow.relations,
+            report.flow.relations.comparison,
+            report.flow.relations.comparison.changes[0],
+            report.flow.relations.pillar_matches[0],
+            report.flow.relations.pillar_matches[0].participants[0],
+        ):
+            with self.subTest(value=type(value).__name__):
+                document = json.loads(value.to_json())
+                self.assertEqual(value.to_dict(), document)
+                Draft202012Validator(value.json_schema()).validate(document)
+        self.assertEqual(report.flow.relations.to_dict(include={"direct", "background", "direct_matches"}), {})
+        event_mask = {"relations": {"comparison": {"changes": {"__all__": {"kind"}}}}}
+        projected = report.to_dict(include={"period": {"months": {1: {"segments": {0: event_mask}}}}})
+        self.assertEqual(
+            projected["period"]["months"][0]["segments"],
+            [
+                {"relations": {"comparison": {"changes": [{"kind": "completed"}]}}},
+            ],
+        )
+        self.assertEqual(
+            report.luck.major_cycles[2].to_dict(exclude={"relations"}),
+            self.chart.luck.major_cycle(3).to_dict(),
+        )
+
+    def test_schema_rejects_invalid_relation_contexts(self):
+        data = self.chart.report(
+            datetime(2026, 3, 10, 12),
+            cycle_count=3,
+            flow_year=2026,
+            include_cycle_relations=True,
+            include_month_relations=True,
+        ).to_dict()
+        cycle = data["luck"]["major_cycles"][2]
+        for path, bad in (
+            ("schema_version", "1.0"),
+            ("luck.major_cycles.0.relations", None),
+            ("luck.major_cycles.0.relations.through", "flow_year"),
+            ("flow.major_cycle", cycle),
+            ("flow.next_major_cycle", cycle),
+            ("period.segments.0.major_cycle", cycle),
+            ("period.months.1.segments.0.major_cycle", cycle),
+            ("period.segments.0.relations.comparison.against", "natal"),
+            ("period.months.1.segments", None),
+            ("period.months.1.segments", []),
+            ("period.months.1.segments", data["period"]["segments"]),
+            ("period.segments", data["period"]["months"][1]["segments"]),
+            ("flow.relations.direct", []),
+            ("flow.relations.comparison", None),
+            ("flow.relations.comparison.against", "major"),
+            ("flow.relations.comparison.changes.0.kind", "expanded"),
+            ("flow.relations.pillar_matches.0.participants.0.value", "壬"),
+            ("flow.relations.pillar_matches.0.participants", []),
+        ):
+            with self.subTest(path=path):
+                changed = deepcopy(data)
+                node = changed
+                *keys, last = path.split(".")
+                for key in keys:
+                    node = node[int(key) if isinstance(node, list) else key]
+                node[last] = bad
+                self.assertFalse(self.validator.is_valid(changed))
 
     def test_month_and_year_recompute_in_the_selected_scope(self):
         dt = datetime(2026, 3, 10, 12)
@@ -329,6 +420,10 @@ class TestReports(unittest.TestCase):
             {"flow_year": False},
             {"relations_through": "flow_month"},
             {"include_analysis": 1},
+            {"include_cycle_relations": True},
+            {"include_month_relations": True},
+            {"cycle_count": 1, "include_cycle_relations": 1},
+            {"flow_year": 2008, "include_month_relations": "true"},
         ):
             with self.subTest(args=args), self.assertRaises((TypeError, ValueError)):
                 self.chart.report(**args)

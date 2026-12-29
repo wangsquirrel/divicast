@@ -375,6 +375,25 @@
     },
     "FlowMonth": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "properties": {
+            "segments": {
+              "items": {
+                "properties": {
+                  "relations": {
+                    "properties": {
+                      "through": {
+                        "const": "flow_month"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "description": "十二节月之一。按 start.at 至 end.at 判断归属，calendar_start 是历日。",
       "properties": {
         "index": {
@@ -396,6 +415,14 @@
           "format": "date",
           "title": "Calendar Start",
           "type": "string"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/PeriodSegment"
+          },
+          "minItems": 1,
+          "title": "Segments",
+          "type": "array"
         }
       },
       "required": [
@@ -410,7 +437,157 @@
     },
     "FlowRelations": {
       "additionalProperties": false,
-      "description": "按 through 指定的末层重新计算，排除纯原局关系。",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "comparison": {
+                "const": null
+              }
+            },
+            "required": [
+              "comparison"
+            ]
+          },
+          "then": {
+            "properties": {
+              "events": {
+                "maxItems": 0
+              },
+              "pillar_matches": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "through": {
+                "const": "major"
+              }
+            },
+            "required": [
+              "through"
+            ]
+          },
+          "then": {
+            "properties": {
+              "comparison": {
+                "properties": {
+                  "against": {
+                    "enum": [
+                      "natal"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "through": {
+                "const": "flow_year"
+              }
+            },
+            "required": [
+              "through"
+            ]
+          },
+          "then": {
+            "properties": {
+              "comparison": {
+                "properties": {
+                  "against": {
+                    "enum": [
+                      "natal",
+                      "major"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "through": {
+                "const": "flow_month"
+              }
+            },
+            "required": [
+              "through"
+            ]
+          },
+          "then": {
+            "properties": {
+              "comparison": {
+                "properties": {
+                  "against": {
+                    "enum": [
+                      "flow_year"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "through": {
+                "const": "flow_day"
+              }
+            },
+            "required": [
+              "through"
+            ]
+          },
+          "then": {
+            "properties": {
+              "comparison": {
+                "properties": {
+                  "against": {
+                    "enum": [
+                      "flow_month"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "through": {
+                "const": "flow_hour"
+              }
+            },
+            "required": [
+              "through"
+            ]
+          },
+          "then": {
+            "properties": {
+              "comparison": {
+                "properties": {
+                  "against": {
+                    "enum": [
+                      "flow_day"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "计算至 through 的全部动态关系。comparison 只比较最后加入的一层。",
       "properties": {
         "through": {
           "enum": [
@@ -429,11 +606,32 @@
           },
           "title": "Events",
           "type": "array"
+        },
+        "pillar_matches": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PillarMatch"
+          },
+          "title": "Pillar Matches",
+          "type": "array"
+        },
+        "comparison": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RelationComparison"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
         "through",
-        "events"
+        "events",
+        "pillar_matches",
+        "comparison"
       ],
       "title": "FlowRelations",
       "type": "object"
@@ -563,7 +761,13 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "not": {
+            "required": [
+              "relations"
+            ],
+            "type": "object"
+          }
         },
         "next_major_cycle": {
           "anyOf": [
@@ -573,7 +777,13 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "not": {
+            "required": [
+              "relations"
+            ],
+            "type": "object"
+          }
         },
         "minor": {
           "anyOf": [
@@ -1006,6 +1216,22 @@
     },
     "MajorCycle": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "properties": {
+            "relations": {
+              "properties": {
+                "through": {
+                  "const": "major"
+                },
+                "comparison": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      ],
       "description": "第 number 步为 [start_at, end_at)。表内年份和年龄为首末编号，均含端点。",
       "properties": {
         "number": {
@@ -1070,6 +1296,9 @@
           ],
           "title": "Age Range",
           "type": "array"
+        },
+        "relations": {
+          "$ref": "#/$defs/FlowRelations"
         }
       },
       "required": [
@@ -1543,6 +1772,13 @@
           "title": "Relations",
           "type": "array"
         },
+        "pillar_matches": {
+          "items": {
+            "$ref": "#/$defs/PillarMatch"
+          },
+          "title": "Pillar Matches",
+          "type": "array"
+        },
         "day_master": {
           "enum": [
             "甲",
@@ -1573,6 +1809,7 @@
         "elements",
         "shensha",
         "relations",
+        "pillar_matches",
         "day_master"
       ],
       "title": "NatalDetails",
@@ -1580,6 +1817,25 @@
     },
     "PeriodDetails": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "properties": {
+            "segments": {
+              "items": {
+                "properties": {
+                  "relations": {
+                    "properties": {
+                      "through": {
+                        "const": "flow_year"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "description": "从本年立春到下年立春的全年排盘，按出生和交运时刻分段，并列十二流月。",
       "properties": {
         "annual": {
@@ -1655,6 +1911,13 @@
             "properties": {
               "major_cycle": {
                 "type": "null"
+              },
+              "relations": {
+                "properties": {
+                  "comparison": {
+                    "type": "null"
+                  }
+                }
               }
             }
           }
@@ -1674,6 +1937,38 @@
             "properties": {
               "major_cycle": {
                 "type": "null"
+              },
+              "relations": {
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "through": {
+                          "const": "flow_year"
+                        }
+                      },
+                      "required": [
+                        "through"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "comparison": {
+                          "properties": {
+                            "against": {
+                              "const": "natal"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "properties": {
+                  "comparison": {
+                    "type": "object"
+                  }
+                }
               }
             }
           }
@@ -1693,6 +1988,38 @@
             "properties": {
               "major_cycle": {
                 "type": "object"
+              },
+              "relations": {
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "through": {
+                          "const": "flow_year"
+                        }
+                      },
+                      "required": [
+                        "through"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "comparison": {
+                          "properties": {
+                            "against": {
+                              "const": "major"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "properties": {
+                  "comparison": {
+                    "type": "object"
+                  }
+                }
               }
             }
           }
@@ -1702,14 +2029,17 @@
             "relations": {
               "properties": {
                 "through": {
-                  "const": "flow_year"
+                  "enum": [
+                    "flow_year",
+                    "flow_month"
+                  ]
                 }
               }
             }
           }
         }
       ],
-      "description": "左闭右开的流年分段，major_cycle 保留该步大运的真实交运边界。",
+      "description": "左闭右开的流年或节月分段，major_cycle 保留该步大运的真实交运边界。",
       "properties": {
         "start_at": {
           "anyOf": [
@@ -1746,7 +2076,13 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "not": {
+            "required": [
+              "relations"
+            ],
+            "type": "object"
+          }
         },
         "relations": {
           "$ref": "#/$defs/FlowRelations"
@@ -2163,6 +2499,131 @@
         "hour"
       ],
       "title": "PillarGroup",
+      "type": "object"
+    },
+    "PillarMatch": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "properties": {
+            "participants": {
+              "uniqueItems": true
+            }
+          }
+        }
+      ],
+      "description": "两柱干支相同、天合地合或天冲地冲。",
+      "properties": {
+        "pattern": {
+          "enum": [
+            "干支相同",
+            "天合地合",
+            "天冲地冲"
+          ],
+          "title": "Pattern",
+          "type": "string"
+        },
+        "participants": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/PillarMatchParticipant"
+            },
+            {
+              "$ref": "#/$defs/PillarMatchParticipant"
+            }
+          ],
+          "title": "Participants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pattern",
+        "participants"
+      ],
+      "title": "PillarMatch",
+      "type": "object"
+    },
+    "PillarMatchParticipant": {
+      "additionalProperties": false,
+      "description": "整柱匹配的参与柱位及其完整干支。",
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/PillarPosition"
+        },
+        "value": {
+          "enum": [
+            "甲子",
+            "乙丑",
+            "丙寅",
+            "丁卯",
+            "戊辰",
+            "己巳",
+            "庚午",
+            "辛未",
+            "壬申",
+            "癸酉",
+            "甲戌",
+            "乙亥",
+            "丙子",
+            "丁丑",
+            "戊寅",
+            "己卯",
+            "庚辰",
+            "辛巳",
+            "壬午",
+            "癸未",
+            "甲申",
+            "乙酉",
+            "丙戌",
+            "丁亥",
+            "戊子",
+            "己丑",
+            "庚寅",
+            "辛卯",
+            "壬辰",
+            "癸巳",
+            "甲午",
+            "乙未",
+            "丙申",
+            "丁酉",
+            "戊戌",
+            "己亥",
+            "庚子",
+            "辛丑",
+            "壬寅",
+            "癸卯",
+            "甲辰",
+            "乙巳",
+            "丙午",
+            "丁未",
+            "戊申",
+            "己酉",
+            "庚戌",
+            "辛亥",
+            "壬子",
+            "癸丑",
+            "甲寅",
+            "乙卯",
+            "丙辰",
+            "丁巳",
+            "戊午",
+            "己未",
+            "庚申",
+            "辛酉",
+            "壬戌",
+            "癸亥"
+          ],
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "position",
+        "value"
+      ],
+      "title": "PillarMatchParticipant",
       "type": "object"
     },
     "PillarPosition": {
@@ -2852,6 +3313,138 @@
         "missing_branch"
       ],
       "title": "Relation",
+      "type": "object"
+    },
+    "RelationBaseline": {
+      "description": "加入本层前的有效范围。natal 表示以原局四柱整体为基准。",
+      "enum": [
+        "natal",
+        "major",
+        "flow_year",
+        "flow_month",
+        "flow_day"
+      ],
+      "title": "RelationBaseline",
+      "type": "string"
+    },
+    "RelationChange": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "completed"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "before": {
+                "properties": {
+                  "pattern": {
+                    "enum": [
+                      "地支半合",
+                      "地支拱合"
+                    ]
+                  }
+                }
+              },
+              "after": {
+                "properties": {
+                  "pattern": {
+                    "const": "地支三合"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "expanded"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "before": {
+                "properties": {
+                  "pattern": {
+                    "const": "地支自刑"
+                  }
+                }
+              },
+              "after": {
+                "properties": {
+                  "pattern": {
+                    "const": "地支自刑"
+                  },
+                  "participants": {
+                    "minItems": 3
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "加入一个柱位后，原有半合、拱合补齐为三合，或自刑增加参与柱。",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/RelationChangeKind"
+        },
+        "before": {
+          "$ref": "#/$defs/Relation"
+        },
+        "after": {
+          "$ref": "#/$defs/Relation"
+        }
+      },
+      "required": [
+        "kind",
+        "before",
+        "after"
+      ],
+      "title": "RelationChange",
+      "type": "object"
+    },
+    "RelationChangeKind": {
+      "enum": [
+        "completed",
+        "expanded"
+      ],
+      "title": "RelationChangeKind",
+      "type": "string"
+    },
+    "RelationComparison": {
+      "additionalProperties": false,
+      "description": "与上一有效计算层级比较，普通新增关系由 FlowRelations.direct 读取。",
+      "properties": {
+        "against": {
+          "$ref": "#/$defs/RelationBaseline"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/RelationChange"
+          },
+          "title": "Changes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "against",
+        "changes"
+      ],
+      "title": "RelationComparison",
       "type": "object"
     },
     "RelationParticipant": {
@@ -3558,7 +4151,7 @@
   "description": "带版本的输出。未请求的章节省略，章节内部有含义的 null 保留。",
   "properties": {
     "schema_version": {
-      "const": "1.0",
+      "const": "1.1",
       "title": "Schema Version",
       "type": "string"
     },

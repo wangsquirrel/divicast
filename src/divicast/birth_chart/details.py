@@ -17,7 +17,7 @@ from ..entities.trigram import Trigram
 from ..entities.wuxing import Wuxing, YinYang
 from .daemon import ShenshaHit, collect_shensha
 from .local_time import UTC8, CivilDateTime, TimeContext
-from .relations import NATAL_POSITIONS, PillarPosition, Relation, find_relations
+from .relations import NATAL_POSITIONS, PillarMatch, PillarPosition, Relation, column_relations, find_pillar_matches
 from .rules import LifeStageMethod
 from .serialization import Serializable, Symbol, computed_property, value_config, when
 from .terms import SeasonalState, SolarMonth, solar_month
@@ -238,6 +238,7 @@ class NatalDetails(FourPillarDetails):
     elements: Annotated[tuple[ElementCount, ...], Field(min_length=5, max_length=5)]
     shensha: tuple[ShenshaHit, ...]
     relations: tuple[Relation, ...]
+    pillar_matches: tuple[PillarMatch, ...]
 
     @computed_property
     def day_master(self) -> Symbol[Tiangan]:
@@ -282,6 +283,7 @@ def build_natal(chart: BirthChart) -> NatalDetails:
         )
         for element in Wuxing
     )
+    ganzhi = dict(zip(NATAL_POSITIONS, chart.pillars, strict=True))
     return NatalDetails(
         pillars=columns,
         solar_month=solar,
@@ -293,8 +295,6 @@ def build_natal(chart: BirthChart) -> NatalDetails:
         roots=roots,
         elements=elements,
         shensha=collect_shensha(chart.pillars, chart.gender, rules.tianyi, rules.sanqi),
-        relations=find_relations(
-            {key: col.gan for key, col in by_position.items()},
-            {key: col.zhi for key, col in by_position.items()},
-        ),
+        relations=column_relations(ganzhi),
+        pillar_matches=find_pillar_matches(ganzhi),
     )

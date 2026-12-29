@@ -91,10 +91,21 @@ class BirthChart:
         cycle_count: int | None = None,
         flow_year: int | None = None,
         relations_through: RelationScope | None = None,
+        include_cycle_relations: bool = False,
+        include_month_relations: bool = False,
         include_analysis: bool = False,
     ) -> BirthChartReport:
         """默认导出出生信息、规则和原局。时点、大运表、整年和评分可独立请求。"""
-        return build_report(self, target_dt, cycle_count, flow_year, relations_through, include_analysis)
+        return build_report(
+            self,
+            target_dt,
+            cycle_count,
+            flow_year,
+            relations_through,
+            include_cycle_relations=include_cycle_relations,
+            include_month_relations=include_month_relations,
+            include_analysis=include_analysis,
+        )
 
     @classmethod
     def from_normalized_time(

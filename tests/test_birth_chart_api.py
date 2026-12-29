@@ -321,15 +321,16 @@ class TestCrossRelations(unittest.TestCase):
         chart = chart_for()
         f = chart.at(TARGET)
         natal = (POS.YEAR, POS.MONTH, POS.DAY, POS.HOUR)
-        keys = {(e.name, e.positions) for e in f.relations()}
+        events = f.relations().events
+        keys = {(e.name, e.positions) for e in events}
         self.assertIn(("地支六冲", (POS.MAJOR, POS.FLOW_YEAR)), keys)
         self.assertIn(("地支三刑", (POS.MONTH, POS.FLOW_YEAR, POS.FLOW_MONTH)), keys)
         self.assertNotIn(("地支六冲", (POS.YEAR, POS.DAY)), keys)
-        self.assertTrue(all(set(e.positions).difference(natal) for e in f.relations()))
-        self.assertTrue(all(POS.FLOW_MONTH not in e.positions for e in f.relations(POS.FLOW_YEAR)))
-        self.assertTrue(any(POS.FLOW_HOUR in e.positions for e in f.relations(POS.FLOW_HOUR)))
-        self.assertEqual(chart.at(BIRTH).relations(POS.MAJOR), ())
-        self.assertEqual(chart.at(BIRTH - timedelta(seconds=1)).relations(), ())
+        self.assertTrue(all(set(e.positions).difference(natal) for e in events))
+        self.assertTrue(all(POS.FLOW_MONTH not in e.positions for e in f.relations(POS.FLOW_YEAR).events))
+        self.assertTrue(any(POS.FLOW_HOUR in e.positions for e in f.relations(POS.FLOW_HOUR).events))
+        self.assertEqual(chart.at(BIRTH).relations(POS.MAJOR).events, ())
+        self.assertEqual(chart.at(BIRTH - timedelta(seconds=1)).relations().events, ())
         with self.assertRaises(ValueError):
             f.relations(POS.DAY)
 

@@ -13,6 +13,7 @@ from divicast.birth_chart import (
     DayHourBasis,
     DayRollover,
     FlowMonth,
+    FlowRelations,
     Geju,
     Gender,
     LuckPhase,
@@ -26,9 +27,17 @@ from divicast.birth_chart import (
     MonthCommanderMethod,
     NatalDetails,
     PeriodDetails,
+    PeriodSegment,
     PillarDetails,
+    PillarMatch,
+    PillarMatchParticipant,
+    PillarMatchPattern,
     PillarPosition,
     Relation,
+    RelationBaseline,
+    RelationChange,
+    RelationChangeKind,
+    RelationComparison,
     RelationScope,
     TargetFlowDetails,
 )
@@ -58,7 +67,35 @@ assert_type(flow, TargetFlowDetails)
 assert_type(flow.phase, LuckPhase)
 assert_type(flow.major_cycle, MajorCycle | None)
 assert_type(flow.minor, PillarDetails | None)
-assert_type(flow.relations(through=PillarPosition.FLOW_YEAR), tuple[Relation, ...])
+relations = flow.relations(through=PillarPosition.FLOW_YEAR)
+assert_type(relations, FlowRelations)
+assert_type(relations.events, tuple[Relation, ...])
+assert_type(relations.direct, tuple[Relation, ...])
+assert_type(relations.background, tuple[Relation, ...])
+assert_type(chart.natal.pillar_matches, tuple[PillarMatch, ...])
+assert_type(relations.pillar_matches, tuple[PillarMatch, ...])
+assert_type(relations.direct_matches, tuple[PillarMatch, ...])
+assert_type(relations.background_matches, tuple[PillarMatch, ...])
+for match in relations.pillar_matches:
+    assert_type(match.pattern, PillarMatchPattern)
+    assert_type(match.participants[0], PillarMatchParticipant)
+    assert_type(match.values, tuple[SixtyJiazi, SixtyJiazi])
+assert_type(relations.comparison, RelationComparison | None)
+if relations.comparison is not None:
+    assert_type(relations.comparison.against, RelationBaseline)
+    for change in relations.comparison.changes:
+        assert_type(change, RelationChange)
+        assert_type(change.kind, RelationChangeKind)
+        assert_type(change.before, Relation)
+        assert_type(change.after, Relation)
+assert_type(chart.luck.major_cycle(2, include_relations=True).relations, FlowRelations | None)
+assert_type(chart.luck.major_cycles(3, include_relations=True), tuple[MajorCycle, ...])
+months = chart.luck.period(2026, include_month_relations=True).months
+assert_type(months[0].segments, tuple[PeriodSegment, ...] | None)
+assert_type(
+    chart.report(cycle_count=3, flow_year=2026, include_cycle_relations=True, include_month_relations=True),
+    BirthChartReport,
+)
 scope: RelationScope = PillarPosition.FLOW_DAY
 point = chart.report(when, relations_through=scope)
 if point.flow is not None:

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from enum import StrEnum
+
 from ..base.symbol import MetaphysicalSymbol
 from .analysis_enums import GanZhi
 
 
 class RelationType(MetaphysicalSymbol):
-    """关系的大类标签，用于输出中的 relation 字段。"""
+    """由 RelationPattern.relation_type 读取的关系大类。"""
 
     HE = (0, "合")
     CHONG = (1, "冲")
@@ -19,7 +21,7 @@ class RelationPattern(MetaphysicalSymbol):
     """具体关系模式。
 
     这里表示的是“哪一种关系规则”，例如天干五合、地支三刑。
-    输出中的 `name` 直接来自这里，`relation` 则由它映射到 `RelationType`。
+    JSON 的 `pattern` 和 Python 的 `Relation.name` 都使用本枚举的中文名称。
     """
 
     TIANGAN_CHONG = (0, "天干冲")
@@ -54,6 +56,29 @@ class RelationQualifier(MetaphysicalSymbol):
     SHI_SHI_ZHI_XING = (1, "恃势之刑")
     WU_LI_ZHI_XING = (2, "无礼之刑")
     ZI_XING = (3, "自刑")
+
+
+class PillarMatchPattern(MetaphysicalSymbol):
+    """同一对柱位的整柱匹配，保留独立的干、支关系。"""
+
+    SAME_GANZHI = (0, "干支相同")
+    STEM_BRANCH_COMBINATION = (1, "天合地合")
+    STEM_BRANCH_CLASH = (2, "天冲地冲")
+
+
+class RelationBaseline(StrEnum):
+    """加入本层前的有效范围。natal 表示以原局四柱整体为基准。"""
+
+    NATAL = "natal"
+    MAJOR = "major"
+    FLOW_YEAR = "flow_year"
+    FLOW_MONTH = "flow_month"
+    FLOW_DAY = "flow_day"
+
+
+class RelationChangeKind(StrEnum):
+    COMPLETED = "completed"
+    EXPANDED = "expanded"
 
 
 _RELATION_TYPES: dict[RelationPattern, RelationType] = {
