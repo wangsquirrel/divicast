@@ -1,6 +1,6 @@
 [project]
 name = "divicast"
-version = "0.3.0"
+version = "0.4.0"
 description = "BaZi and six-line divination charts with per-chart rules and structured JSON reports"
 readme = "README.md"
 authors = [
@@ -36,7 +36,7 @@ test = [
 line-length = 120
 
 [tool.mypy]
-files = ["src/divicast", "tests/typecheck"]
+files = ["src/divicast", "tests/typecheck", "examples/bazi_chart_api.py", "examples/bazi_example.py"]
 
 # Only these two third-party libraries lack type information.
 [[tool.mypy.overrides]]

@@ -12,8 +12,8 @@ from ..entities.pillars import FourPillars
 from ..time_utils import four_pillars_from_tyme
 from .details import FourPillarDetails, PillarDetails, PillarGroup
 from .local_time import UTC8, TimeContext, resolve_local_time
-from .luck import LuckPhase, MajorCycle
-from .relations import PillarPosition, Relation, RelationScope, dynamic_relations, relation_scope
+from .luck import CycleReference, LuckPhase
+from .relations import FlowRelations, PillarPosition, RelationScope, dynamic_relations
 from .serialization import value_config, when
 from .terms import CalendarInstant, CalendarTime, JulianLeapTime, flow_year_number, solar_month
 
@@ -45,11 +45,13 @@ class FlowData(FourPillarDetails):
     lunar_date: str
     flow_year: int
     phase: LuckPhase
-    major_cycle: MajorCycle | None
-    next_major_cycle: MajorCycle | None
+    major_cycle: CycleReference
+    next_major_cycle: CycleReference
     minor: PillarDetails | None
 
     def __post_init__(self) -> None:
+        if any(c is not None and c.relations is not None for c in (self.major_cycle, self.next_major_cycle)):
+            raise ValueError("a flow cannot embed major cycle relations")
         if (self.phase == LuckPhase.MAJOR) != (self.major_cycle is not None):
             raise ValueError("major_cycle disagrees with phase")
         if (self.phase == LuckPhase.BEFORE_BIRTH) != (self.minor is None):
@@ -72,11 +74,10 @@ class TargetFlowDetails(FlowData):
 
     _natal: FourPillars = field(repr=False)
 
-    def relations(self, through: RelationScope = PillarPosition.FLOW_MONTH) -> tuple[Relation, ...]:
-        """查询至指定层级，包括原局与岁运、岁运之间的关系，排除纯原局组合。"""
-        through = relation_scope(through)
+    def relations(self, through: RelationScope = PillarPosition.FLOW_MONTH) -> FlowRelations:
+        """返回指定层级的动态关系、整柱匹配和相对上一有效层级的组合变化。"""
         if self.phase == LuckPhase.BEFORE_BIRTH:
-            return ()
+            return FlowRelations(through, ())
         return dynamic_relations(
             self._natal,
             self.major_cycle.pillar.ganzhi if self.major_cycle else None,

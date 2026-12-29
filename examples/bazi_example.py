@@ -1,4 +1,4 @@
-"""导出八字标准报告。标准输出只有一份 JSON，可直接保存到文件。"""
+"""导出八字 1.1 标准报告。标准输出只有一份 JSON，可直接保存到文件。"""
 
 from datetime import datetime
 
@@ -23,7 +23,9 @@ def main() -> None:
         target_dt=datetime(2008, 7, 3, 16, 56),  # 指定时刻的流运
         relations_through=PillarPosition.FLOW_YEAR,  # 时点关系只算到流年
         cycle_count=3,  # 首运、童限和前三步大运
+        include_cycle_relations=True,  # 大运表中每一步与原局的关系
         flow_year=2008,  # 全年分段和十二节月
+        include_month_relations=True,  # 每个节月内按实际交运时刻分段
     )
     print(report.to_json(indent=2))
 

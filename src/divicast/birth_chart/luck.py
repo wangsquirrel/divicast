@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timezone
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated
 
-from pydantic import Field
+from pydantic import ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
 from tyme4py.eightchar import ChildLimitInfo
 from tyme4py.eightchar.provider.impl import (
     DefaultChildLimitProvider,
@@ -17,12 +17,14 @@ from tyme4py.eightchar.provider.impl import (
 from tyme4py.sixtycycle import SixtyCycleYear
 from tyme4py.solar import SolarTerm, SolarTime, SolarYear
 
+from ..base.serialization import optional_section
 from ..entities.ganzhi import SixtyJiazi
 from ..entities.misc import Gender
 from ..entities.pillars import FourPillars
 from .details import PillarDetails, describe
 from .local_time import UTC8
-from .relations import FlowRelations, PillarPosition, Relation, RelationScope, dynamic_relations
+from .relation_models import RelationBaseline
+from .relations import FlowRelations, PillarPosition, RelationScope, dynamic_relations
 from .rules import BirthChartRules, LuckStartMethod, MinorFortuneMethod
 from .serialization import Serializable, value_config, when
 from .terms import (
@@ -107,16 +109,47 @@ class LuckOffset(Serializable):
     minutes: int
 
 
+def _relation_scope_schema(through: RelationScope) -> dict:
+    fields = {"through": {"const": through.value}}
+    if through == PillarPosition.MAJOR:
+        fields["comparison"] = {"type": "object"}
+    return {"properties": {"relations": {"properties": fields}}}
+
+
 @dataclass(frozen=True, slots=True)
 class MajorCycle(Serializable):
     """第 number 步为 [start_at, end_at)。表内年份和年龄为首末编号，均含端点。"""
 
+    __pydantic_config__ = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"allOf": [_relation_scope_schema(PillarPosition.MAJOR)]},
+    )
     number: Annotated[int, Field(ge=1)]
     pillar: PillarDetails
     start_at: CalendarInstant
     end_at: CalendarInstant | None
     year_range: tuple[int, int]
     age_range: tuple[int, int]
+    relations: Annotated[FlowRelations | None, Field(json_schema_extra=optional_section)] = None
+
+    def __post_init__(self) -> None:
+        if self.relations is not None and (
+            self.relations.through != PillarPosition.MAJOR or self.relations.comparison is None
+        ):
+            raise ValueError("major cycle relations must compare the active major cycle with the natal chart")
+
+    @model_serializer(mode="wrap")
+    def _omit_unrequested(self, handler: SerializerFunctionWrapHandler):
+        result = handler(self)
+        if self.relations is None:
+            result.pop("relations", None)
+        return result
+
+
+# 时点和分段内的大运只描述该步本身，动态关系由上层计算。
+CycleReference = Annotated[
+    MajorCycle | None, Field(json_schema_extra={"not": {"type": "object", "required": ["relations"]}})
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,17 +172,6 @@ class ChildhoodYear(Serializable):
 
 
 @dataclass(frozen=True, slots=True)
-class FlowMonth(Serializable):
-    """十二节月之一。按 start.at 至 end.at 判断归属，calendar_start 是历日。"""
-
-    index: Annotated[int, Field(ge=1, le=12)]
-    pillar: PillarDetails
-    start: TermInstant
-    end: TermInstant
-    calendar_start: date
-
-
-@dataclass(frozen=True, slots=True)
 class LuckStart(Serializable):
     """起运顺逆、所选节令、折算间隔、实际交首运时刻与表龄。"""
 
@@ -161,37 +183,121 @@ class LuckStart(Serializable):
     start_age: int
 
 
+def _segment_phase(phase: LuckPhase) -> dict:
+    if phase == LuckPhase.BEFORE_BIRTH:
+        return when(
+            "phase",
+            phase.value,
+            major_cycle={"type": "null"},
+            relations={"properties": {"comparison": {"type": "null"}}},
+        )
+    # 童限的流年直接与原局比较。流月的上一层固定为流年。
+    baseline = RelationBaseline.MAJOR if phase == LuckPhase.MAJOR else RelationBaseline.NATAL
+    return when(
+        "phase",
+        phase.value,
+        major_cycle={"type": "object" if phase == LuckPhase.MAJOR else "null"},
+        relations={
+            "properties": {"comparison": {"type": "object"}},
+            "allOf": [when("through", "flow_year", comparison={"properties": {"against": {"const": baseline.value}}})],
+        },
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class PeriodSegment(Serializable):
-    """左闭右开的流年分段，major_cycle 保留该步大运的真实交运边界。"""
+    """左闭右开的流年或节月分段，major_cycle 保留该步大运的真实交运边界。"""
 
     __pydantic_config__ = value_config(
-        when("phase", "before_birth", major_cycle={"type": "null"}),
-        when("phase", "childhood", major_cycle={"type": "null"}),
-        when("phase", "major", major_cycle={"type": "object"}),
-        {"properties": {"relations": {"properties": {"through": {"const": "flow_year"}}}}},
+        *(_segment_phase(phase) for phase in LuckPhase),
+        {"properties": {"relations": {"properties": {"through": {"enum": ["flow_year", "flow_month"]}}}}},
     )
     start_at: CalendarInstant
     end_at: CalendarInstant
     phase: LuckPhase
-    major_cycle: MajorCycle | None
+    major_cycle: CycleReference
     relations: FlowRelations
+
+    def __post_init__(self) -> None:
+        if (self.phase == LuckPhase.MAJOR) != (self.major_cycle is not None):
+            raise ValueError("major_cycle disagrees with phase")
+        if self.major_cycle is not None and self.major_cycle.relations is not None:
+            raise ValueError("a segment cannot embed major cycle relations")
+        if self.relations.through not in (PillarPosition.FLOW_YEAR, PillarPosition.FLOW_MONTH):
+            raise ValueError("segment relations must stop at flow_year or flow_month")
+        if (self.phase == LuckPhase.BEFORE_BIRTH) != (self.relations.comparison is None):
+            raise ValueError("only a segment before birth has no comparison")
+        if self.relations.through == PillarPosition.FLOW_YEAR and self.relations.comparison is not None:
+            baseline = RelationBaseline.MAJOR if self.major_cycle else RelationBaseline.NATAL
+            if self.relations.comparison.against != baseline:
+                raise ValueError("flow year baseline disagrees with the active major cycle")
+
+
+def _segment_scope(through: RelationScope) -> dict:
+    return {"properties": {"segments": {"items": _relation_scope_schema(through)}}}
+
+
+@dataclass(frozen=True, slots=True)
+class FlowMonth(Serializable):
+    """十二节月之一。按 start.at 至 end.at 判断归属，calendar_start 是历日。"""
+
+    __pydantic_config__ = ConfigDict(
+        extra="forbid", json_schema_extra={"allOf": [_segment_scope(PillarPosition.FLOW_MONTH)]}
+    )
+    index: Annotated[int, Field(ge=1, le=12)]
+    pillar: PillarDetails
+    start: TermInstant
+    end: TermInstant
+    calendar_start: date
+    segments: Annotated[
+        Annotated[tuple[PeriodSegment, ...], Field(min_length=1)] | None,
+        Field(json_schema_extra=optional_section),
+    ] = None
+
+    def __post_init__(self) -> None:
+        if self.segments is not None:
+            _check_segments(self.segments, self.start.at, self.end.at, PillarPosition.FLOW_MONTH)
+
+    @model_serializer(mode="wrap")
+    def _omit_unrequested(self, handler: SerializerFunctionWrapHandler):
+        result = handler(self)
+        if self.segments is None:
+            result.pop("segments", None)
+        return result
 
 
 @dataclass(frozen=True, slots=True)
 class PeriodDetails(Serializable):
     """从本年立春到下年立春的全年排盘，按出生和交运时刻分段，并列十二流月。"""
 
+    __pydantic_config__ = value_config(_segment_scope(PillarPosition.FLOW_YEAR))
     annual: FlowYear
     start_at: CalendarInstant
     end_at: CalendarInstant
     segments: Annotated[tuple[PeriodSegment, ...], Field(min_length=1)]
     months: Annotated[tuple[FlowMonth, ...], Field(min_length=12, max_length=12)]
 
+    def __post_init__(self) -> None:
+        _check_segments(self.segments, self.start_at, self.end_at, PillarPosition.FLOW_YEAR)
+
 
 def _clock_key(value: CalendarTime) -> tuple[int, int, int, time]:
     """仅比较同盘的历法钟面，均无时区或均为固定东八区。"""
     return value.year, value.month, value.day, value.timetz()
+
+
+def _check_segments(
+    segments: tuple[PeriodSegment, ...], start: CalendarTime, end: CalendarTime, through: RelationScope
+) -> None:
+    left = start
+    for segment in segments:
+        if segment.relations.through != through:
+            raise ValueError(f"expected relations through {through}")
+        if segment.start_at != left or _clock_key(segment.end_at) <= _clock_key(left):
+            raise ValueError("segments must be contiguous and nonempty")
+        left = segment.end_at
+    if not segments or left != end:
+        raise ValueError("segments must cover the entire period")
 
 
 def _anniversary(first: CalendarTime, years: int) -> CalendarTime:
@@ -278,27 +384,34 @@ class LuckTimeline:
         step = step if self.forward else -step
         return self._describe(SixtyJiazi(pillar.gan.next(step), pillar.zhi.next(step)))
 
-    def major_cycle(self, number: int) -> MajorCycle:
+    def major_cycle(self, number: int, *, include_relations: bool = False) -> MajorCycle:
         if type(number) is not int or number < 1:
             raise ValueError("major cycle number starts at 1")
+        if type(include_relations) is not bool:
+            raise TypeError("include_relations must be a bool")
         years = (number - 1) * 10
         start = _anniversary(self.start_at, years)
         age = self.start_age + years
         # 已经开始的最后一步仍能查询，超出 datetime 上界的终点不虚构时间。
         end = _anniversary(self.start_at, years + 10) if start.year + 10 <= datetime.max.year else None
+        pillar = self._step(self.pillars.month, number)
+        relations = (
+            dynamic_relations(self.pillars, pillar.ganzhi, through=PillarPosition.MAJOR) if include_relations else None
+        )
         return MajorCycle(
             number,
-            self._step(self.pillars.month, number),
+            pillar,
             start,
             end,
             (start.year, start.year + 9),
             (age, age + 9),
+            relations,
         )
 
-    def major_cycles(self, count: int = 10) -> tuple[MajorCycle, ...]:
+    def major_cycles(self, count: int = 10, *, include_relations: bool = False) -> tuple[MajorCycle, ...]:
         if type(count) is not int or count < 1:
             raise ValueError("count must be a positive integer")
-        return tuple(self.major_cycle(i) for i in range(1, count + 1))
+        return tuple(self.major_cycle(i, include_relations=include_relations) for i in range(1, count + 1))
 
     def _cycle_at(self, instant: CalendarTime) -> tuple[LuckPhase, MajorCycle | None, MajorCycle | None]:
         if _clock_key(instant) < _clock_key(self.birth_at):
@@ -375,30 +488,57 @@ class LuckTimeline:
             start = end
         return tuple(results)
 
-    def period(self, year: int) -> PeriodDetails:
-        """按立春取全年，按出生、交运时刻分段。每段的关系只计算至流年。"""
+    def period(self, year: int, *, include_month_relations: bool = False) -> PeriodDetails:
+        """按立春取全年，按出生、交运时刻分段。按需将分段与每个节月取交集。"""
         if type(year) is not int or not max(1, self.birth_flow_year) <= year < datetime.max.year:
             raise ValueError("flow_year must be between max(1, birth_flow_year) and 9998")
+        if type(include_month_relations) is not bool:
+            raise TypeError("include_month_relations must be a bool")
         annual = self.annual(year)
         months = self.flow_months(year)
         begin, end = months[0].start.at, months[-1].end.at
         segments = []
         left = begin
-        through: RelationScope = PillarPosition.FLOW_YEAR
         while _clock_key(left) < _clock_key(end):
             phase, active, _ = self._cycle_at(left)
             if phase == LuckPhase.BEFORE_BIRTH:
                 boundary: CalendarTime | None = self.birth_at
-                events: tuple[Relation, ...] = ()
             else:
                 boundary = active.end_at if active else self.start_at
-                events = dynamic_relations(
-                    self.pillars,
-                    active.pillar.ganzhi if active else None,
-                    annual.pillar.ganzhi,
-                    through=through,
-                )
             right = min(boundary, end, key=_clock_key) if boundary is not None else end
-            segments.append(PeriodSegment(left, right, phase, active, FlowRelations(through, events)))
+            segments.append(self._segment(left, right, phase, active, annual))
             left = right
+        if include_month_relations:
+            months = tuple(self._with_segments(month, annual, segments) for month in months)
         return PeriodDetails(annual, begin, end, tuple(segments), months)
+
+    def _segment(
+        self,
+        left: CalendarTime,
+        right: CalendarTime,
+        phase: LuckPhase,
+        active: MajorCycle | None,
+        annual: FlowYear,
+        month: FlowMonth | None = None,
+    ) -> PeriodSegment:
+        through: RelationScope = PillarPosition.FLOW_MONTH if month else PillarPosition.FLOW_YEAR
+        if phase == LuckPhase.BEFORE_BIRTH:
+            relations = FlowRelations(through, ())
+        else:
+            relations = dynamic_relations(
+                self.pillars,
+                active.pillar.ganzhi if active else None,
+                annual.pillar.ganzhi,
+                through=through,
+                month=month.pillar.ganzhi if month else None,
+            )
+        return PeriodSegment(left, right, phase, active, relations)
+
+    def _with_segments(self, month: FlowMonth, annual: FlowYear, segments: list[PeriodSegment]) -> FlowMonth:
+        parts = []
+        for segment in segments:
+            left = max(month.start.at, segment.start_at, key=_clock_key)
+            right = min(month.end.at, segment.end_at, key=_clock_key)
+            if _clock_key(left) < _clock_key(right):
+                parts.append(self._segment(left, right, segment.phase, segment.major_cycle, annual, month))
+        return replace(month, segments=tuple(parts))

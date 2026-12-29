@@ -1,4 +1,4 @@
-# divicast 八字模块 · Python API 与输出 Schema 1.0
+# divicast 八字模块 · Python API 与输出 Schema 1.1
 
 [标准报告示例](../examples/bazi_example.py) · [领域查询示例](../examples/bazi_chart_api.py) · [输出 JSON Schema](../src/divicast/birth_chart/schema.json) · [覆盖范围](bazi_output_coverage.md)
 
@@ -16,20 +16,24 @@ chart = BirthChart.from_normalized_time(
     rules=BirthChartRules(month_commander=MonthCommanderMethod.SAN_MING_TONG_HUI),
 )
 
-# 已有的领域查询
-month = chart.natal.month
+# 原局月柱与指定时刻的岁运
+natal_month = chart.natal.month
 flow = chart.at(datetime(2008, 7, 3, 16, 56))
 current = flow.major_cycle
-events = flow.relations(through=PillarPosition.FLOW_YEAR)
+relations = flow.relations(through=PillarPosition.FLOW_YEAR)
+for event in relations.direct:
+    print(event.name, event.positions, *event.values)
 
 # 独立导出和组合报告
-month.to_dict(include={"ganzhi", "ten_god"})
+natal_month.to_dict(include={"ganzhi", "ten_god"})
 chart.report().to_json(indent=2)
 
 report = chart.report(
     datetime(2008, 7, 3, 16, 56),
     cycle_count=3,
+    include_cycle_relations=True,
     flow_year=2008,
+    include_month_relations=True,
     relations_through=PillarPosition.FLOW_YEAR,
 )
 report.to_dict()
@@ -48,6 +52,8 @@ report.to_json(indent=2)
 | 时间与节月 | `CalendarTime`、`JulianLeapTime`、`TimeContext`、`BirthInfo`、`TermInstant`、`SolarMonth`、`MonthCommander`、`SeasonalState` |
 | 原局与通用值 | `NatalDetails`、`PillarGroup`、`PillarDetails`、`HiddenStem`、`ElementCount`、`StemMatch`、`ShenshaHit` |
 | 关系 | `PillarPosition`、`RelationScope`、`RelationPattern`、`RelationQualifier`、`RelationParticipant`、`Relation`、`FlowRelations` |
+| 整柱匹配 | `PillarMatch`、`PillarMatchParticipant`、`PillarMatchPattern` |
+| 层级比较 | `RelationComparison`、`RelationChange`、`RelationChangeKind`、`RelationBaseline` |
 | 排运与查询 | `LuckTimeline`、`LuckStart`、`LuckOffset`、`LuckPhase`、`MajorCycle`、`ChildhoodYear`、`FlowYear`、`FlowMonth`、`TargetFlowDetails`、`PeriodSegment`、`PeriodDetails` |
 | 组合报告 | `BirthChartReport`、`LuckReport`、`FlowReport` |
 | 可选分析 | `HeuristicAnalysis`、格局候选枚举 `Geju` |
@@ -92,14 +98,14 @@ BirthChart.from_local_time(
 | `chart.natal` | `NatalDetails` | 原局由 `pillars` 持有四个明细，保留便捷属性 |
 | `chart.luck` | `LuckTimeline` | 现有排运查询入口，无隐含的导出范围 |
 | `chart.luck.start` | `LuckStart` | 返回首运的时间、选节和折算依据 |
-| `chart.luck.major_cycle(number)` | `MajorCycle` | 从第 1 步开始 |
-| `chart.luck.major_cycles(count=10)` | `tuple[MajorCycle, ...]` | 按正整数指定从首运开始的步数 |
+| `chart.luck.major_cycle(number, *, include_relations=False)` | `MajorCycle` | 从第 1 步开始，可选该步大运与原局的关系 |
+| `chart.luck.major_cycles(count=10, *, include_relations=False)` | `tuple[MajorCycle, ...]` | 从首运开始的前 N 步，可逐步计算关系 |
 | `chart.luck.childhood_years()` | `tuple[ChildhoodYear, ...]` | 出生至交首运间按立春裁剪的区间，出生即交运时为空 |
 | `chart.luck.annual(year)` | `FlowYear` | 以立春年份查流年与小运，最早为出生所属立春年 |
 | `chart.luck.flow_months(year)` | `tuple[FlowMonth, ...]` | 本年立春至次年立春的十二节月，年份 1 至 9998 |
-| `chart.luck.period(year)` | `PeriodDetails` | 整年明细、交运分段和十二月表，按年查询时无需随意指定一天 |
+| `chart.luck.period(year, *, include_month_relations=False)` | `PeriodDetails` | 整年明细、交运分段和十二节月，可逐月计算分段与关系 |
 | `chart.at(target_dt)` | `TargetFlowDetails` | 现有时点查询，按实际瞬间确定阶段及当时生效的大运 |
-| `flow.relations(through=PillarPosition.FLOW_MONTH)` | `tuple[Relation, ...]` | 现有按层级重新求关系的接口，返回结构调整为参与者列表 |
+| `flow.relations(through=PillarPosition.FLOW_MONTH)` | `FlowRelations` | 查询到指定层级，包含动态关系、整柱匹配和上一有效层级的组合变化 |
 | `chart.heuristic_analysis` | `HeuristicAnalysis` | 按需计算并缓存原局的启发式分析结果 |
 | `chart.report(...)` | `BirthChartReport` | 唯一的标准报告组装入口 |
 
@@ -134,6 +140,8 @@ chart.report(
     cycle_count: int | None = None,
     flow_year: int | None = None,
     relations_through: RelationScope | None = None,
+    include_cycle_relations: bool = False,
+    include_month_relations: bool = False,
     include_analysis: bool = False,
 ) -> BirthChartReport
 ```
@@ -142,8 +150,10 @@ chart.report(
 |---|---|
 | 无参数 | `schema_version`、`library_version`、`birth`、`rules`、`natal` |
 | `cycle_count=n` | 加 `luck`，含首运、童限和前 n 步大运，n 为正整数 |
+| `include_cycle_relations=True` | 需同时给出 `cycle_count`，对 `luck.major_cycles[]` 每一步增加 `relations`，截止层级为 `major` |
 | `target_dt=t` | 加 `flow`，含实际阶段、当前与下一步大运、小运、目标四柱、节月和限定范围的动态关系 |
 | `flow_year=y` | 加 `period`，含本立春流年、实际阶段分段和十二流月 |
+| `include_month_relations=True` | 需同时给出 `flow_year`，对 `period.months[]` 每个节月增加 `segments`，每段算到 `flow_month` |
 | `relations_through=...` | 只改变 `flow.relations` 的计算范围，省略时算至流月。显式指定时必须同时提供 `target_dt` |
 | `include_analysis=True` | 附加原局的启发式评分、喜忌和格局候选。默认关闭 |
 
@@ -162,6 +172,30 @@ chart.report(
 
 `period.segments[]` 是流年与实际排运阶段的交集。每段有裁剪后的 `start_at` 和 `end_at`，内部 `major_cycle` 始终保留这步大运的真实起止时间。`period.months[]` 是同一流年的独立节月表，月内也可能交运。月首历日 `calendar_start` 适合日期表，时刻归属读取 `start.at` 和 `end.at`。
 
+### 逐月查交运
+
+`chart.luck.flow_months(year)` 只查节月日历。`chart.luck.period(year, include_month_relations=True)` 把每个节月与当年各排运阶段求交集，为每段计算原局、生效大运、流年和流月的关系。两个查询都保留十二个节月。首个节月从立春开始，`index` 为 1，对应 Python 的 `months[0]`。
+
+沿用上面的命盘，2008 年第五节月为戊午月。芒种到小暑之间恰好交运一次。
+
+| `period.months[4].segments` | 起点（含） | 终点（不含） | 大运 |
+|---|---|---|---|
+| 第 1 段 | 2008-06-05 15:11:44 | 2008-07-03 16:56:00 | 乙酉 |
+| 第 2 段 | 2008-07-03 16:56:00 | 2008-07-07 01:26:49 | 丙戌 |
+
+普通节月只有一段。交运恰在节月边界时，新月第一段直接使用新运。每段连续且非空，无需取月中某一天代表全月。流年和节月都用 `PeriodSegment`，分别算到 `flow_year` 和 `flow_month`。查询某个时刻时，使用与分段相同的截止层级即可核对关系。
+
+```python
+period = chart.luck.period(2008, include_month_relations=True)
+month = period.months[4]
+if month.segments:
+    for part in month.segments:
+        print(part.start_at, part.end_at, part.phase, part.relations.direct)
+        assert chart.at(part.start_at).relations() == part.relations
+```
+
+### 排运阶段
+
 | `phase` | `major_cycle` | `next_major_cycle` | `minor` | 岁运关系 |
 |---|---|---|---|---|
 | `before_birth` | null | null | null | 空数组 |
@@ -170,15 +204,41 @@ chart.report(
 
 表龄等于立春年编号或大运表年编号减出生历法公历年再加一。首个立春年可能为表龄 0。`year_range` 和 `age_range` 为两个含端点的表格编号，不能据此推断交运。`period.annual.minor` 是该年的表中小运，仅在出生后有效。按实际时刻判断以 `flow.minor` 为准。
 
-### 关系范围
+### 关系范围与层级比较
 
-`Relation.participants` 是参与者的唯一存储，每项绑定 `position` 和 `value`。`positions`、`values` 只作 Python 派生属性。同字不同柱各占一项。原局的 `natal.relations` 只有原局事件。`flow.relations.events` 与各 `segment.relations.events` 只保留含岁运参与者的事件。
+`chart.at(t).relations(through=...)` 返回 `FlowRelations`。同样的对象可从 `report.flow.relations`、大运明细和任一流年、节月分段的 `relations` 读取。时点对象的 `relations()` 是按需查询方法，直接导出 `chart.at(t).to_dict()` 不会执行它。需要带关系的时点报告时，使用 `chart.report(target_dt=t, relations_through=...)`。
 
-`RelationScope` 是 `PillarPosition` 中五个动态位置的类型别名。调用 `flow.relations(through=...)` 和 `chart.report(relations_through=...)` 时，用 `PillarPosition.MAJOR`、`FLOW_YEAR`、`FLOW_MONTH`、`FLOW_DAY` 或 `FLOW_HOUR` 指定截止位置。原局四柱可以参与关系，不能作为截止位置。计算按顺序加入各柱，跳过当时不生效的大运。小运不参与这条关系链。流年分段只算到 `FLOW_YEAR`。
+| `FlowRelations` 的导出字段 | 含义 |
+|---|---|
+| `through` | 截止柱位。依次为 `PillarPosition.MAJOR`、`FLOW_YEAR`、`FLOW_MONTH`、`FLOW_DAY`、`FLOW_HOUR`，这五项构成 `RelationScope`。小运不参与计算 |
+| `events` | 当前仍成立、至少有一个岁运柱参与的基础关系。纯原局关系存于 `natal.relations` |
+| `pillar_matches` | 至少有一个岁运柱参与的整柱匹配。纯原局匹配存于 `natal.pillar_matches` |
+| `comparison` | 与加入最后一柱之前的有效范围相比，哪些组合被补齐或扩展。尚未出生，或童限时单查大运，返回 `null` |
 
-例如 2026-03-10 12:00 的样例中，原局未与大运亥在流年范围构成拱合，加入卯月后在流月范围构成三合。缩小范围时需要重新查询，直接过滤已有事件会漏掉拱合。
+Python 的 `direct`、`background` 按参与柱位是否包含 `through` 把 `events` 分成互斥的两组，保留各自的原有顺序。`direct_matches`、`background_matches` 对 `pillar_matches` 做相同筛选。四个属性不重复写入 JSON。原始记录的 `participants[]` 逐项绑定 `position` 和 `value`，同字不同柱位分别保留。`name`、`positions`、`values` 仅供 Python 便捷读取。
 
-通过 `chart.at(t).to_dict()` 导出一个时点时，只导出确定的时点字段，不自动执行 `relations()`。`report.flow` 复用同一组时点字段，在同级补入 `relations = {through, events}`。`TargetFlowDetails` 的 `relations()` 是查询方法，`FlowReport` 的 `relations` 是已经算好的数据。两者不共用一个同名方法和字段。
+`comparison.against` 以 `RelationBaseline` 标记上一有效层级。大运对照 `natal`，流年对照 `major`（童限时对照 `natal`），流月、流日、流时依次对照 `flow_year`、`flow_month`、`flow_day`。基准取同一时间范围内少加一层时的结果，不能将其理解为上一个月或上一年。
+
+| `comparison.changes[].kind` | `before` | `after` |
+|---|---|---|
+| `completed` | 缺一支的半合或拱合 | 原有两柱加上本层补入的缺支，构成三合 |
+| `expanded` | 已有自刑 | 同一支增加本层柱位，原参与柱全部保留 |
+
+两端均为完整 `Relation`。计算先比较两个范围的全部关系，再筛出动态事件，因而 `before` 可以是一条纯原局关系。`after` 是本层直接参与的事件。普通新出现的合冲等只在当前关系中列出，未发生上述两类变化时 `changes` 为空数组。
+
+以本页命盘的 2026-03-10 12:00 为例，计算到流年时有 7 条动态关系。加入卯月后，时支未与大运亥的拱合由亥卯未三合取代。当前仍在的背景关系有 6 条，流月直接参与 5 条，共 11 条。若需要原来的 7 条，应重新调用 `flow.relations(PillarPosition.FLOW_YEAR)`，仅筛选背景会漏掉先前的拱合。
+
+### 整柱匹配
+
+`PillarMatch.participants` 恰有两个不同的柱位，每项的 `value` 为 `SixtyJiazi`，JSON 中写完整干支。基础关系中的参与值仍是单个天干或地支。
+
+| `PillarMatchPattern` | JSON | 同一对柱必须满足的条件 |
+|---|---|---|
+| `SAME_GANZHI` | 干支相同 | 两个完整干支相同。若位置是大运与流年，可据此识别岁运并临 |
+| `STEM_BRANCH_COMBINATION` | 天合地合 | 天干五合且地支六合 |
+| `STEM_BRANCH_CLASH` | 天冲地冲 | 天干冲且地支六冲。单有五行相克不满足条件 |
+
+例如癸巳与戊申匹配天合地合，基础关系中的戊癸五合、巳申六合和巳申六破同时保留。库只记录匹配条件，不推断成化、力度或吉凶。
 
 ## 6. 字段组织和序列化
 
@@ -231,11 +291,12 @@ candidate = geju.to_dict()
 | 情况 | 数据语义 |
 |---|---|
 | 未请求的可选章节 | 省略该键，例如只查原局就没有 `flow` |
+| 未请求大运或流月关系 | Python 属性为 `None`，JSON 省略 `major_cycles[].relations` 或 `months[].segments`。时点和分段内引用的大运始终不带自己的 `relations` |
 | 已请求的字段当时不适用、明确关闭或不可表示 | 保留 `null`，例如童限时的 `major_cycle` |
 | 完成计算但没有匹配 | 使用 `[]`，例如出生即交运的童限表 |
 | 按选择器删除字段 | 结果是调用者选择的片段，不能用整份报告的 Schema 宣称完整性 |
 
-完整报告根固定写 `schema_version="1.0"` 和实际包版本。单柱等独立值不重复写版本。未来新增可选字段更新次版本，删除、改名、改变类型或语义更新主版本。每份严格校验文件只对应声明的版本。业务自定义报告自行管理版本。
+完整报告根固定写 `schema_version="1.1"` 和实际包版本。单柱等独立值不重复写版本。每份严格校验文件只对应声明的版本。业务自定义报告自行管理版本。
 
 ### 时间与精度
 
@@ -244,6 +305,12 @@ candidate = geju.to_dict()
 `CalendarTime` 通常表现为时间字符串。儒略历有而 Python datetime 无法表达的世纪闰日使用 `JulianLeapTime` 对象，禁止以相邻日期替代。十年交运周年、1582 年缺失历日、9999 年上界沿用 [历法边界规则](#历法边界)。`solar_month.within_bounds` 为 false 时保留有符号间隔，司令为空，沿用[已确认的历史偏差](known_issues.md)。
 
 ## 7. 与旧版的差异
+
+### 从 0.3.x 升级
+
+0.4.0 的 `flow.relations(...)` 直接返回 `FlowRelations`。原先遍历元组的代码应改为遍历 `flow.relations(...).events`。原局的 `natal.relations` 仍是元组。八字报告 1.1 新增原局整柱匹配，动态关系增加 `pillar_matches` 与 `comparison`。大运和流月的扩展字段按需生成。校验旧存档时使用其对应版本的 Schema，无需重算。
+
+### 从 0.2.x 升级
 
 | 旧版写法 | 当前写法 |
 |---|---|
@@ -261,9 +328,9 @@ candidate = geju.to_dict()
 
 ## 8. 验证与计算依据
 
-运行 `uv run python -m unittest tests.test_birth_report` 可核对组合、字段、关系范围、区间和输出 Schema。修改模型后，在仓库根目录运行 `uv run python scripts/generate_schemas.py`，从公开类型重新生成随包发布的 Schema。
+运行 `uv run python -m unittest tests.test_birth_flow_relations tests.test_birth_month_segments tests.test_birth_report` 可核对整柱匹配、层级变化、月内分段和输出 Schema。修改模型后，在仓库根目录运行 `uv run python scripts/generate_schemas.py`，从公开类型重新生成随包发布的 Schema。
 
-Schema 1.0 只约定数据导出。可以用 `BirthChartReport.json_schema()` 检查完整报告的 JSON 结构。库不支持从报告或独立片段反序列化出 Python 排盘对象。时点 JSON 省略了后续关系查询所需的原局状态。要查询其他时间、重新选择关系范围或更改计算规则，请保留原始出生记录和配置，通过时间工厂建盘。`BirthChartRules` 仍支持从配置构造。
+Schema 1.1 只约定数据导出。可以用 `BirthChartReport.json_schema()` 检查完整报告的 JSON 结构。库不支持从报告或独立片段反序列化出 Python 排盘对象。时点 JSON 省略了后续关系查询所需的原局状态。要查询其他时间、重新选择关系范围或更改计算规则，请保留原始出生记录和配置，通过时间工厂建盘。`BirthChartRules` 仍支持从配置构造。
 
 ### 历法边界
 

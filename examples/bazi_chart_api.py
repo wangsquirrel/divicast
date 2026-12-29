@@ -1,4 +1,4 @@
-"""从八字原局查到 2008 年，比较同一流年交运前一秒和交运当秒的大运。"""
+"""从原局查到大运、月内交运和指定时点，最后核对流月补齐的组合。"""
 
 from datetime import datetime, timedelta
 
@@ -25,13 +25,13 @@ def main() -> None:
     print("月柱", natal.month.to_dict(include={"ganzhi", "ten_god", "nayin", "xun_void"}))
     for hidden in natal.month.hidden_stems:
         print("藏干", hidden.role, hidden.stem, hidden.element, hidden.ten_god)
-    month = natal.solar_month
-    if month.commander:
-        print("节月", month.start.name, "至", month.end.name)
-        print("司令", month.commander.name, "月支本气", natal.month.main_stem.stem)
-    for match in natal.exposures:
-        if match.branch_position == PillarPosition.MONTH:
-            print("月支藏干", match.hidden.stem, "透于", match.stem_position)
+    solar_month = natal.solar_month
+    if solar_month.commander:
+        print("节月", solar_month.start.name, "至", solar_month.end.name)
+        print("司令", solar_month.commander.name, "月支本气", natal.month.main_stem.stem)
+    for exposure in natal.exposures:
+        if exposure.branch_position == PillarPosition.MONTH:
+            print("月支藏干", exposure.hidden.stem, "透于", exposure.stem_position)
     for hit in natal.shensha:
         if hit.target == PillarPosition.MONTH:
             print("月柱神煞", hit.star, hit.basis, "见", hit.matched)
@@ -41,15 +41,26 @@ def main() -> None:
     if geju.candidate:
         print("候选格局", geju.candidate.value, *geju.basis)
 
-    # 查全年用立春年。年内可能交运，十二节月和大运分段各有自己的起止时刻。
+    # 先查三步大运。每一步只与原局比较，无需挑选代表日期。
     luck = chart.luck
     print("顺行" if luck.forward else "逆行", "交首运", luck.start_at)
-    print("前三步大运", *(cycle.pillar for cycle in luck.major_cycles(count=3)))
-    period = luck.period(2008)
+    for cycle in luck.major_cycles(3, include_relations=True):
+        if cycle.relations:
+            print("大运", cycle.number, cycle.pillar, *(event.name for event in cycle.relations.events))
+
+    # 2008 立春年的第五节月跨过交运时刻，不能只选月中一天代表整月。
+    period = luck.period(2008, include_month_relations=True)
     print("流年", period.annual.pillar, "小运", period.annual.minor, "十二流月", *(m.pillar for m in period.months))
     for segment in period.segments:
         active = segment.major_cycle.pillar if segment.major_cycle else segment.phase.value
         print(segment.start_at, "至", segment.end_at, active)
+    for month in period.months:
+        if month.segments and len(month.segments) > 1:
+            for part in month.segments:
+                active = part.major_cycle.pillar if part.major_cycle else part.phase.value
+                print(
+                    month.pillar, part.start_at, "至", part.end_at, active, "流月直接参与", len(part.relations.direct)
+                )
 
     # 按真实交运时刻判断大运。本例当天从乙酉运进入丙戌运。
     transfer = luck.major_cycle(2).start_at
@@ -60,8 +71,19 @@ def main() -> None:
     flow = chart.at(transfer)
     if flow.major_cycle:
         print("交运当秒", flow.major_cycle.pillar, "流年流月流日流时", flow.pillars)
-    for event in flow.relations(through=PillarPosition.FLOW_YEAR):
+    year = flow.relations(through=PillarPosition.FLOW_YEAR)
+    print("流年直接参与", len(year.direct), "背景", len(year.background))
+    for event in year.direct:
         print(event.name, "、".join(f"{p.position.value}({p.value})" for p in event.participants))
+
+    # 同一张盘的 2026 年。日柱壬子与流年丙午天冲地冲，卯月补齐时支未与大运亥的拱合。
+    spring = chart.at(datetime(2026, 3, 10, 12))
+    for match in spring.relations(PillarPosition.FLOW_YEAR).direct_matches:
+        print(match.name, match.to_dict()["participants"])
+    monthly = spring.relations()  # 默认算到流月
+    if monthly.comparison:
+        for change in monthly.comparison.changes:
+            print(change.kind.value, change.before.name, "→", change.after.name, *change.after.values)
 
 
 if __name__ == "__main__":

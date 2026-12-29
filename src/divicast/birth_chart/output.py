@@ -1,4 +1,4 @@
-"""八字标准报告 1.0。报告只组合本盘的查询结果，不持有计算器。"""
+"""八字标准报告 1.1。报告只组合本盘的查询结果，不持有计算器。"""
 
 from __future__ import annotations
 
@@ -54,10 +54,9 @@ class FlowReport(FlowData):
 
     @classmethod
     def from_flow(cls, flow: TargetFlowDetails, through: RelationScope) -> FlowReport:
-        events = flow.relations(through)
         return cls(
             **{f.name: getattr(flow, f.name) for f in fields(FlowData)},
-            relations=FlowRelations(through, events),
+            relations=flow.relations(through),
         )
 
 
@@ -249,7 +248,7 @@ class BirthChartReport(_Report):
             ],
         }
     )
-    schema_version: Literal["1.0"]
+    schema_version: Literal["1.1"]
     library_version: str
     birth: BirthInfo
     rules: BirthChartRules
@@ -289,10 +288,21 @@ def build_report(
     cycle_count: int | None,
     flow_year: int | None,
     relations_through: RelationScope | None,
+    *,
+    include_cycle_relations: bool,
+    include_month_relations: bool,
     include_analysis: bool,
 ) -> BirthChartReport:
     if type(include_analysis) is not bool:
         raise TypeError("include_analysis must be a bool")
+    if type(include_cycle_relations) is not bool:
+        raise TypeError("include_cycle_relations must be a bool")
+    if type(include_month_relations) is not bool:
+        raise TypeError("include_month_relations must be a bool")
+    if include_cycle_relations and cycle_count is None:
+        raise ValueError("include_cycle_relations requires cycle_count")
+    if include_month_relations and flow_year is None:
+        raise ValueError("include_month_relations requires flow_year")
     if cycle_count is not None and (type(cycle_count) is not int or cycle_count < 1):
         raise ValueError("cycle_count must be a positive integer")
     if relations_through is not None and target_dt is None:
@@ -307,16 +317,18 @@ def build_report(
         luck = LuckReport(
             start=timeline.start,
             childhood=timeline.childhood_years(),
-            major_cycles=timeline.major_cycles(cycle_count),
+            major_cycles=timeline.major_cycles(cycle_count, include_relations=include_cycle_relations),
         )
     return BirthChartReport(
-        schema_version="1.0",
+        schema_version="1.1",
         library_version=__version__,
         birth=chart.birth,
         rules=chart.rules,
         natal=chart.natal,
         luck=luck,
         flow=flow,
-        period=chart.luck.period(flow_year) if flow_year is not None else None,
+        period=chart.luck.period(flow_year, include_month_relations=include_month_relations)
+        if flow_year is not None
+        else None,
         heuristic_analysis=chart.heuristic_analysis if include_analysis else None,
     )

@@ -21,8 +21,24 @@ from .luck import (
     PeriodSegment,
 )
 from .output import BirthChartReport, FlowReport, HeuristicAnalysis, LuckReport
-from .relation_models import RelationPattern, RelationQualifier
-from .relations import FlowRelations, PillarPosition, Relation, RelationParticipant, RelationScope
+from .relation_models import (
+    PillarMatchPattern,
+    RelationBaseline,
+    RelationChangeKind,
+    RelationPattern,
+    RelationQualifier,
+)
+from .relations import (
+    FlowRelations,
+    PillarMatch,
+    PillarMatchParticipant,
+    PillarPosition,
+    Relation,
+    RelationChange,
+    RelationComparison,
+    RelationParticipant,
+    RelationScope,
+)
 from .rules import (
     BirthChartRules,
     DayHourBasis,
@@ -77,8 +93,15 @@ __all__ = [
     "PeriodSegment",
     "PillarDetails",
     "PillarGroup",
+    "PillarMatch",
+    "PillarMatchParticipant",
+    "PillarMatchPattern",
     "PillarPosition",
     "Relation",
+    "RelationBaseline",
+    "RelationChange",
+    "RelationChangeKind",
+    "RelationComparison",
     "RelationParticipant",
     "RelationPattern",
     "RelationQualifier",

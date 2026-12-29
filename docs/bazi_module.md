@@ -1,12 +1,12 @@
 # 八字排盘与启发式分析
 
-公开入口见[八字 Python API 与字段约定](bazi_chart_api.md)。机器接口见 [Schema 1.0](../src/divicast/birth_chart/schema.json)。本页说明数据来源、分析算法与校验范围。
+公开入口见[八字 Python API 与字段约定](bazi_chart_api.md)。机器接口见 [Schema 1.1](../src/divicast/birth_chart/schema.json)。本页说明数据来源、分析算法与校验范围。
 
 ## 数据如何生成
 
 1. [建盘工厂](../src/divicast/birth_chart/birth.py)确定历法时刻、日时柱钟面与四柱，保存实际生效的计算规则。时间与交节边界见[起运折算方案](bazi_time_and_luck_design.md)。
 2. [原局](../src/divicast/birth_chart/details.py)和[时点](../src/divicast/birth_chart/flow.py)共用完整的单柱模型。每一柱都以出生盘日主为参照。八字和六爻共享原始四柱值。
-3. [排运](../src/divicast/birth_chart/luck.py)用真实交运时刻判断阶段。立春流年分别与童限和每一步大运求交集，十二流月另按交节时间排列。
+3. [排运](../src/divicast/birth_chart/luck.py)用真实出生和交运时刻切分立春流年。请求流月关系时，再将各段与十二节月求交集。保留所有非空的左闭右开区间，包括出生前和童限。
 4. [报告](../src/divicast/birth_chart/output.py)组合已请求的章节。原局、排运和评分首次读取时各自计算。单独查原局不会展开大运和流月。
 5. [序列化](../src/divicast/base/serialization.py)将八字值中的干支与符号编码为中文，排除下划线开头的字段。调用者可以裁剪独立对象或报告。
 
@@ -14,7 +14,9 @@
 
 [神煞](../src/divicast/birth_chart/daemon.py)按查法分别记录名称、参照柱、落柱、依据和命中内容。天乙与三奇可选择计算规则。原局与岁运共用[干支关系规则](../src/divicast/birth_chart/relations.py)。按位置保存每个参与者。同支在多个位置出现时分别参与组合。三合齐全时抑制同组半合和拱合，变更计算范围须重新求关系。天干五合与地支六合标明对应五行，不判断成化。
 
-完整的神煞、十三种关系与五行统计口径见[输出集合与回归范围](bazi_output_coverage.md)。
+按[岁运层级](bazi_chart_api.md#关系范围与层级比较)分别计算加入末柱前后的完整关系。通过参与位置及值，识别半合或拱合补齐、已有自刑增加参与柱两类变化。纯原局组合可以出现在变化的起点，动态事件列表只保留含岁运柱的组合。整柱匹配按同一对柱位的干、支判断，保留并存的基础关系。
+
+完整的神煞、十三种基础关系与五行统计口径见[输出集合与回归范围](bazi_output_coverage.md)。
 
 ## 启发式分析
 
